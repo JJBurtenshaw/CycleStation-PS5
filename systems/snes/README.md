@@ -9,6 +9,8 @@ the interface of [SwanStationPS5](https://github.com/darkxex/SwanStationPS5) by 
 Nintendo.
 
 <p align="center">
+  <img src="systems/snes/docs/screenshots/shelf.jpg" width="49%" alt="The shelf: Mega Man X3's box in front">
+  <img src="systems/snes/docs/screenshots/open-box.jpg" width="49%" alt="Kirby's Dream Land 3's box open, its cartridge out in front, with its details">
   <img src="systems/snes/docs/screenshots/yoshis-island.jpg" width="49%" alt="Yoshi's Island running at 60 frames a second, the Super FX 2 chip emulated">
   <img src="systems/snes/docs/screenshots/game-menu.jpg" width="49%" alt="The game menu over A.S.P. Air Strike Patrol, with its save state slots">
 </p>
