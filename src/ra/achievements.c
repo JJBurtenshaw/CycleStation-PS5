@@ -658,6 +658,12 @@ void ra_init(const Paths *p)
     signed_in = false;
     quitting = false;
     worker = NULL;
+#if defined(SwanStationPS5_STATION)
+    /* YmirStation: not yet. The Saturn core doesn't give RetroAchievements the game's memory, and RetroAchievements
+     * hasn't approved YmirStation: it doesn't sign in or contact the server (every ra_ call does nothing) */
+    SwanStationPS5_log("ra: off in this version");
+    return;
+#endif
     load_ini();
     if (!user[0] || !token[0])
     {

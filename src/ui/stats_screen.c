@@ -108,23 +108,31 @@ void library_stats_screen(uint32_t pressed)
     text_draw(TH_MARGIN, 40, 44, FONT_BOLD, TH_TEXT, ALIGN_LEFT, tr("Your library"));
 
     char value[64], label[96];
-    const float gap = 24, w = (plat_width() - 2 * TH_MARGIN - 3 * gap) / 4, y = 130;
+#if SwanStationPS5_STATION
+    const int tiles = 3; /* no achievements in this version */
+#else
+    const int tiles = 4;
+#endif
+    const float gap = 24, w = (plat_width() - 2 * TH_MARGIN - (tiles - 1) * gap) / tiles, y = 130;
     snprintf(value, sizeof(value), "%d", L.games);
     snprintf(label, sizeof(label), tr("games, %d played"), L.played);
     tile(TH_MARGIN, y, w, ICON_DISC, value, label);
     stats_format_time((uint32_t)(L.seconds > 0xffffffffu ? 0xffffffffu : L.seconds), value, sizeof(value));
     if (!L.seconds)
         str_copy(value, sizeof(value), "0");
-    tile(TH_MARGIN + (w + gap), y, w, ICON_CLOCK, value, tr("played in SwanStationPS5"));
-    snprintf(value, sizeof(value), "%d", L.ach_unlocked);
-    if (L.ach_total)
-        snprintf(label, sizeof(label), tr("of %d achievements, in %d games"), L.ach_total, L.games_with_ach);
-    else
-        str_copy(label, sizeof(label), tr("achievements"));
-    tile(TH_MARGIN + 2 * (w + gap), y, w, ICON_TROPHY, value, label);
+    tile(TH_MARGIN + (w + gap), y, w, ICON_CLOCK, value, tr("played in " SwanStationPS5_TITLE));
+    if (tiles == 4)
+    {
+        snprintf(value, sizeof(value), "%d", L.ach_unlocked);
+        if (L.ach_total)
+            snprintf(label, sizeof(label), tr("of %d achievements, in %d games"), L.ach_total, L.games_with_ach);
+        else
+            str_copy(label, sizeof(label), tr("achievements"));
+        tile(TH_MARGIN + 2 * (w + gap), y, w, ICON_TROPHY, value, label);
+    }
     snprintf(value, sizeof(value), "%d", L.favorites);
     str_copy(label, sizeof(label), tr("favorites"));
-    tile(TH_MARGIN + 3 * (w + gap), y, w, ICON_STAR, value, label);
+    tile(TH_MARGIN + (tiles - 1) * (w + gap), y, w, ICON_STAR, value, label);
 
     /* the most played, with their covers */
     const float ty = 330, cw = (plat_width() - 2 * TH_MARGIN - 4 * gap) / TOP;

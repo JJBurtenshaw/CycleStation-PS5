@@ -37,6 +37,10 @@ float text_width(float size, int weight, const char *s);
 void text_draw_fit(float x, float y, float size, int weight, uint32_t argb, int align,
                    float max_width, const char *s);
 
+/* Where the next line of `s` ends (bytes): the longest start that fits in max_width as `width` measures it, ending at
+ * a space or between Japanese characters (never inside a character); at least one character. */
+size_t text_wrap_point(const char *s, float max_width, float (*width)(const char *s, size_t n, void *ctx), void *ctx);
+
 /* CPU text into an RGBA image, word-wrapped to max_width, centred per line.
  * Used to make cover placeholders. Returns the height used. */
 int text_render_rgba(uint8_t *rgba, int width, int height, int y, float size, int weight,

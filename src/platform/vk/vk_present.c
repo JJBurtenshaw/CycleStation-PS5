@@ -16,6 +16,10 @@
  * onto that device (vkp_adopt_device) and draws the core's image under the
  * canvas, which leaves a transparent hole where the game shows.
  */
+/* Vulkan's create-info structs are started as {VK_STRUCTURE_TYPE_...} and the shader tables give each pass only the
+ * fields it uses: the rest is zero on purpose. */
+#pragma GCC diagnostic ignored "-Wmissing-field-initializers"
+
 #include "vk_present.h"
 #include "vk_present_hw.h"
 
@@ -29,6 +33,7 @@
 #include "shaders_spv.h"
 #include "shaders_ui_spv.h"
 
+#include <pthread.h>
 #include <stdio.h>
 #include <time.h>
 #include <stdlib.h>
@@ -54,7 +59,7 @@ VKAPI_ATTR PFN_vkVoidFunction VKAPI_CALL vkGetInstanceProcAddr(VkInstance instan
     X(vkGetDisplayPlaneSupportedDisplaysKHR) X(vkGetDisplayPlaneCapabilitiesKHR)                 \
     X(vkCreateDisplayPlaneSurfaceKHR) X(vkDestroySurfaceKHR)                                       \
     X(vkGetPhysicalDeviceSurfaceSupportKHR) X(vkGetPhysicalDeviceSurfaceCapabilitiesKHR)         \
-    X(vkGetPhysicalDeviceSurfaceFormatsKHR)
+    X(vkGetPhysicalDeviceSurfaceFormatsKHR) X(vkEnumerateDeviceExtensionProperties) X(vkGetPhysicalDeviceFeatures2)
 
 #define VK_DEVICE_FUNCS(X)                                                                         \
     X(vkDestroyDevice) X(vkGetDeviceQueue) X(vkDeviceWaitIdle) X(vkCreateSwapchainKHR)           \
@@ -165,6 +170,10 @@ static struct
     int fg_state;
     double core_hz, display_hz, speed;
     bool nominal;
+    /* present timing (present_watch) */
+    bool present_wait;
+    PFN_vkWaitForPresentKHR wait_for_present;
+    uint64_t present_id; /* the last present's id (this swapchain's) */
 } V;
 
 static void capture_destroy(void);
@@ -415,6 +424,106 @@ static bool load_device(char *error, size_t size)
     return true;
 }
 
+/* ---------------------------------------------------------------- present timing */
+
+/* When each present really reached the screen (VK_KHR_present_wait, PS5): a thread waits for them one by one and times
+ * them. With VRR the screen follows the presents; at a fixed refresh they land on its vblanks. vkp_present_stats gives
+ * the last 2 s: the median time between two, the shortest, how many, and the window's number. */
+static pthread_mutex_t watch_lock = PTHREAD_MUTEX_INITIALIZER; /* the stats */
+static pthread_mutex_t chain_lock = PTHREAD_MUTEX_INITIALIZER; /* the swapchain waited on: not destroyed meanwhile */
+static uint64_t watch_done; /* the last present seen on the screen */
+static bool watch_started;
+static double watch_median, watch_min;
+static int watch_count;
+static unsigned watch_window;
+
+static int compare_u64(const void *a, const void *b)
+{
+    const uint64_t x = *(const uint64_t *)a, y = *(const uint64_t *)b;
+    return x < y ? -1 : x > y;
+}
+
+static void *present_watch_main(void *arg)
+{
+    (void)arg;
+    uint64_t gaps[400], last = 0, window_start = 0;
+    int n = 0;
+    for (;;)
+    {
+        pthread_mutex_lock(&chain_lock);
+        const VkSwapchainKHR chain = V.swapchain;
+        const uint64_t next = watch_done + 1;
+        const bool ready = chain && __atomic_load_n(&V.present_id, __ATOMIC_ACQUIRE) >= next;
+        VkResult r = VK_TIMEOUT;
+        if (ready)
+            r = V.wait_for_present(V.device, chain, next, 20u * 1000u * 1000u); /* 20 ms, then the lock is let go */
+        if (r == VK_SUCCESS)
+            watch_done = next;
+        pthread_mutex_unlock(&chain_lock);
+        if (!ready || (r != VK_SUCCESS && r != VK_TIMEOUT))
+        {
+            struct timespec pause = {0, 2 * 1000 * 1000};
+            nanosleep(&pause, NULL);
+            if (!ready)
+                last = 0; /* nothing presented: the next gap would span the pause */
+            continue;
+        }
+        if (r != VK_SUCCESS)
+            continue;
+        struct timespec ts;
+        clock_gettime(CLOCK_MONOTONIC, &ts);
+        const uint64_t now = (uint64_t)ts.tv_sec * 1000000u + (uint64_t)ts.tv_nsec / 1000u;
+        if (last && now - last < 200000 && n < 400)
+            gaps[n++] = now - last;
+        last = now;
+        if (!window_start)
+            window_start = now;
+        if (now - window_start >= 2000000)
+        {
+            if (n > 0)
+            {
+                qsort(gaps, (size_t)n, sizeof(gaps[0]), compare_u64);
+                pthread_mutex_lock(&watch_lock);
+                watch_median = gaps[n / 2] / 1000.0;
+                watch_min = gaps[0] / 1000.0;
+                watch_count = n;
+                ++watch_window;
+                pthread_mutex_unlock(&watch_lock);
+            }
+            n = 0;
+            window_start = now;
+        }
+    }
+    return NULL;
+}
+
+static void present_watch_start(void)
+{
+    if (watch_started)
+        return;
+    watch_started = true;
+    pthread_t thread;
+    pthread_attr_t attr;
+    pthread_attr_init(&attr);
+    pthread_attr_setstacksize(&attr, 64u << 10);
+    pthread_attr_setdetachstate(&attr, PTHREAD_CREATE_DETACHED);
+    if (pthread_create(&thread, &attr, present_watch_main, NULL) != 0)
+        SwanStationPS5_log("vulkan: present timing: no thread");
+    pthread_attr_destroy(&attr);
+}
+
+bool vkp_present_stats(double *median_ms, double *min_ms, int *count, unsigned *window)
+{
+    pthread_mutex_lock(&watch_lock);
+    const bool ok = watch_window > 0;
+    *median_ms = watch_median;
+    *min_ms = watch_min;
+    *count = watch_count;
+    *window = watch_window;
+    pthread_mutex_unlock(&watch_lock);
+    return ok;
+}
+
 static bool create_device(char *error, size_t size)
 {
     VkQueueFamilyProperties families[8];
@@ -441,18 +550,59 @@ static bool create_device(char *error, size_t size)
     queue.queueFamilyIndex = V.family;
     queue.queueCount = 1;
     queue.pQueuePriorities = &priority;
-    const char *extensions[] = {VK_KHR_SWAPCHAIN_EXTENSION_NAME};
+    const char *extensions[3] = {VK_KHR_SWAPCHAIN_EXTENSION_NAME};
     VkDeviceCreateInfo info = {VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO};
     info.queueCreateInfoCount = 1;
     info.pQueueCreateInfos = &queue;
     info.enabledExtensionCount = 1;
     info.ppEnabledExtensionNames = extensions;
+    /* VK_KHR_present_id and _wait: when each present reached the screen (the refresh it really has: present_watch) */
+/* Off: on the PS5, RADV reports presents done in bursts, long after they reach the screen (CycleStation's log: a few a
+ * second, microseconds apart), so it can't tell VRR from a fixed refresh. Kept for a driver that reports them as they
+ * show (STATION_PRESENT_TIMING). */
+#if !defined(SS5_VKP_DESKTOP) && defined(STATION_PRESENT_TIMING)
+    static VkPhysicalDevicePresentIdFeaturesKHR id_features = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PRESENT_ID_FEATURES_KHR};
+    static VkPhysicalDevicePresentWaitFeaturesKHR wait_features = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PRESENT_WAIT_FEATURES_KHR};
+    {
+        VkExtensionProperties props[256];
+        uint32_t count = 256;
+        bool has_id = false, has_wait = false;
+        if (vkEnumerateDeviceExtensionProperties(V.gpu, NULL, &count, props) >= 0)
+            for (uint32_t i = 0; i < count; ++i)
+            {
+                has_id |= !strcmp(props[i].extensionName, VK_KHR_PRESENT_ID_EXTENSION_NAME);
+                has_wait |= !strcmp(props[i].extensionName, VK_KHR_PRESENT_WAIT_EXTENSION_NAME);
+            }
+        VkPhysicalDevicePresentWaitFeaturesKHR wait_query = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PRESENT_WAIT_FEATURES_KHR};
+        VkPhysicalDevicePresentIdFeaturesKHR id_query = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PRESENT_ID_FEATURES_KHR, &wait_query};
+        VkPhysicalDeviceFeatures2 features = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2, &id_query};
+        if (has_id && has_wait)
+            vkGetPhysicalDeviceFeatures2(V.gpu, &features);
+        if (has_id && has_wait && id_query.presentId && wait_query.presentWait)
+        {
+            extensions[1] = VK_KHR_PRESENT_ID_EXTENSION_NAME;
+            extensions[2] = VK_KHR_PRESENT_WAIT_EXTENSION_NAME;
+            info.enabledExtensionCount = 3;
+            id_features.presentId = VK_TRUE;
+            wait_features.presentWait = VK_TRUE;
+            id_features.pNext = &wait_features;
+            info.pNext = &id_features;
+            V.present_wait = true;
+        }
+        SwanStationPS5_log("vulkan: present timing (VK_KHR_present_wait) %s", V.present_wait ? "on" : "not available");
+    }
+#endif
 #if defined(SS5_VKP_DESKTOP)
     info.pEnabledFeatures = desktop_device_features(); /* the core's too: it can use this device (vkp_hw_create_device) */
 #endif
     CHECK(vkCreateDevice(V.gpu, &info, NULL, &V.device), "vkCreateDevice");
     if (!load_device(error, size))
         return false;
+    if (V.present_wait)
+    {
+        V.wait_for_present = (PFN_vkWaitForPresentKHR)vkGetDeviceProcAddr(V.device, "vkWaitForPresentKHR");
+        V.present_wait = V.wait_for_present != NULL;
+    }
     vkGetDeviceQueue(V.device, V.family, 0, &V.queue);
     return true;
 }
@@ -2192,7 +2342,18 @@ static void present_frame(bool ui, const uint32_t *pixels, size_t pitch_bytes)
     present.swapchainCount = 1;
     present.pSwapchains = &V.swapchain;
     present.pImageIndices = &index;
+    VkPresentIdKHR present_id = {VK_STRUCTURE_TYPE_PRESENT_ID_KHR};
+    uint64_t id = 0;
+    if (V.present_wait)
+    {
+        id = __atomic_add_fetch(&V.present_id, 1, __ATOMIC_RELEASE);
+        present_id.swapchainCount = 1;
+        present_id.pPresentIds = &id;
+        present.pNext = &present_id;
+    }
     vkQueuePresentKHR(V.queue, &present);
+    if (V.present_wait)
+        present_watch_start();
     V.frame_open = false;
     V.frame = (f + 1) % FRAMES;
 }
@@ -2295,7 +2456,14 @@ static void destroy_device_objects(void)
     if (V.pass)
         vkDestroyRenderPass(V.device, V.pass, NULL);
     if (V.swapchain)
+    {
+        pthread_mutex_lock(&chain_lock); /* not while the watch waits on it */
         vkDestroySwapchainKHR(V.device, V.swapchain, NULL);
+        V.swapchain = VK_NULL_HANDLE;
+        __atomic_store_n(&V.present_id, 0, __ATOMIC_RELEASE);
+        watch_done = 0;
+        pthread_mutex_unlock(&chain_lock);
+    }
     V.commands = VK_NULL_HANDLE;
     V.canvas_view = VK_NULL_HANDLE;
     V.canvas = VK_NULL_HANDLE;

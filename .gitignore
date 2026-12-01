@@ -28,3 +28,8 @@ dist/
 # Claude Code notes (local only)
 CLAUDE.md
 .claude/
+
+# YmirStation: made by the build or beside it
+assets/saturn-*-index.txt
+third_party/cereal/
+ymirstation-kit/

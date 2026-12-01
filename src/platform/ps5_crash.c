@@ -8,6 +8,7 @@
  * symbol map (SwanStationPS5-symbols.txt) turns them into function names.
  */
 #if defined(__PROSPERO__)
+#include <time.h>
 #include "ps5_crash.h"
 
 #include <fcntl.h>
@@ -46,6 +47,11 @@ static void report_address(const char *label, uintptr_t addr)
 static void on_crash(int sig, siginfo_t *info, void *context)
 {
     char line[200];
+    /* the log's own thread writes queued lines: give it a moment to put the last ones down before the report */
+    {
+        struct timespec pause = {0, 150 * 1000 * 1000};
+        nanosleep(&pause, NULL);
+    }
     snprintf(line, sizeof(line), "CRASH: signal %d at address %p during '%s'; main at %p\n", sig,
              info ? info->si_addr : NULL, last_step, (void *)(uintptr_t)&main);
     put(line);

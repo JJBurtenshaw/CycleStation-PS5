@@ -1,6 +1,7 @@
 /*
  * SwanStationPS5 - memory card manager: every game's card, the saves on it, export
- * for other emulators, import from /data/SwanStationPS5/import.
+ * for other emulators, import from /data/SwanStationPS5/import. YmirStation: the Saturn's backup memory instead
+ * (saturn_saves.inc).
  * SPDX-License-Identifier: GPL-3.0-or-later
  *
  * The core keeps one card per game: <saves>/<serial>_1.mcd (raw, 128 KiB).
@@ -24,6 +25,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#if !defined(SwanStationPS5_STATION) /* a Station app: its system's Saves screen instead (below) */
 #define CARD_SIZE (128 * 1024)
 #define MAX_CARDS 256
 #define MAX_IMPORTS 64
@@ -52,6 +54,9 @@ static struct
     int import_count, import_cursor;
 } C;
 
+#endif
+
+#if defined(SwanStationPS5_CORE_YMIR) || !defined(SwanStationPS5_STATION) /* the PS1's and the Saturn's saves */
 /* Save titles are Shift-JIS. Full-width ASCII is turned back into ASCII (most Western games write theirs so);
  * everything else becomes the real character, as UTF-8, which the Japanese font draws. */
 static size_t put_utf8(char *out, size_t o, size_t size, unsigned cp)
@@ -120,7 +125,13 @@ static void sjis_to_utf8(const uint8_t *in, size_t len, char *out, size_t size)
         --o;
     out[o] = '\0';
 }
+#endif
 
+#if defined(SwanStationPS5_CORE_YMIR)
+#include "saturn_saves.inc"
+#elif defined(STATION_SAV_SAVES)
+#include "sav_saves.inc"
+#else
 /* A save's icon, size px square, the frame that is showing now (they animate) */
 static void draw_save_icon(const Card *c, int save, float x, float y, float px)
 {
@@ -357,7 +368,7 @@ void memcards_screen(uint32_t pressed)
         shelf_backdrop();
     text_draw(TH_MARGIN, 40, 44, FONT_BOLD, TH_TEXT, ALIGN_LEFT, tr("Memory cards"));
     text_draw(TH_MARGIN + 2, 100, 22, FONT_REGULAR, TH_TEXT_DIM, ALIGN_LEFT,
-              tr("One card per game. Import from /data/SwanStationPS5/import."));
+              tr("One card per game. Import from " SwanStationPS5_DATA_ROOT "/import."));
 
     /* the cards, on the left */
     const int rows = 10;
@@ -464,3 +475,4 @@ void memcards_screen(uint32_t pressed)
         app_draw_hints(glyphs, labels, 3, NULL);
     app_draw_toast();
 }
+#endif

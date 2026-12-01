@@ -18,10 +18,23 @@ if [[ -f $native/radv-release/.tag && $(cat "$native/radv-release/.tag") == "$ta
 fi
 [[ -d $sdk/target/lib ]] || bash "$root/tools/setup-native-dependencies.sh" >/dev/null
 
-work=$(mktemp -d)
-trap 'rm -rf "$work"' EXIT
-echo "==> [vulkan] downloading $tag"
-gh release download "$tag" -R "${GITHUB_REPOSITORY:-SynoPiia/SwanStationPS5}" -p '*.tar.zst' -D "$work"
+# the two archives are kept in .deps/native/radv-download/<tag>/ once downloaded (tools/station/backup-deps.sh keeps a
+# copy of them in a private repository): from there, else from SwanStationPS5's release they were
+# built in, else from that copy (the "deps" release of DEPS_REPO, for whoever can reach it)
+work="$native/radv-download/$tag"
+mkdir -p "$work"
+if [[ ! -f $work/radv-release.tar.zst || ! -f $work/ps5-payload-sdk.tar.zst ]]; then
+    echo "==> [vulkan] downloading $tag"
+    rm -f "$work"/*.tar.zst
+    own=${DEPS_REPO:-JJBurtenshaw/Station-deps}
+    if ! gh release download "$tag" -R "${GITHUB_REPOSITORY:-darkxex/SwanStationPS5}" -p '*.tar.zst' -D "$work" 2>/dev/null; then
+        rm -f "$work"/*.tar.zst
+        echo "==> [vulkan] SwanStationPS5's release can't be downloaded: $own's copy"
+        [[ $(gh release download deps -R "$own" -p radv-tag.txt -O - 2>/dev/null || true) == "$tag" ]] &&
+            gh release download deps -R "$own" -p radv-release.tar.zst -p ps5-payload-sdk.tar.zst -D "$work" ||
+            { echo "==> [vulkan] no copy of $tag to be had" >&2; exit 1; }
+    fi
+fi
 
 rm -rf "$native/radv-release"
 tar --zstd -xf "$work/radv-release.tar.zst" -C "$native"
@@ -29,9 +42,11 @@ echo "$tag" > "$native/radv-release/.tag"
 
 # Only the platform layer is taken from the fork's SDK: the rest is the same
 # v0.42 release tools/setup-native-dependencies.sh installed.
-tar --zstd -xf "$work/ps5-payload-sdk.tar.zst" -C "$work" \
+platform=$(mktemp -d)
+trap 'rm -rf "$platform"' EXIT
+tar --zstd -xf "$work/ps5-payload-sdk.tar.zst" -C "$platform" \
     ps5-payload-sdk/target/lib/libps5platform.a ps5-payload-sdk/target/include/ps5platform
-cp "$work/ps5-payload-sdk/target/lib/libps5platform.a" "$sdk/target/lib/"
+cp "$platform/ps5-payload-sdk/target/lib/libps5platform.a" "$sdk/target/lib/"
 rm -rf "$sdk/target/include/ps5platform"
-cp -r "$work/ps5-payload-sdk/target/include/ps5platform" "$sdk/target/include/"
+cp -r "$platform/ps5-payload-sdk/target/include/ps5platform" "$sdk/target/include/"
 echo "==> [vulkan] RADV and the platform layer are in $native"

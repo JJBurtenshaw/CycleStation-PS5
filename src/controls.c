@@ -13,12 +13,24 @@
 #include "core/host.h"
 #include "gamedb.h"
 #include "platform/platform.h"
+#include "ui/draw.h"
 
 #include <ctype.h>
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+
+#if defined(STATION_SNES)
+#define STATION_GUN_NAME "Super Scope"
+#define STATION_GUN2_NAME "Justifier"
+#elif defined(STATION_MD)
+#define STATION_GUN_NAME "Menacer"
+#define STATION_GUN2_NAME "Justifier"
+#else
+#define STATION_GUN2_NAME "Justifier"
+#define STATION_GUN_NAME "GunCon"
+#endif
 
 /* ---------------------------------------------------------------- which games */
 
@@ -150,6 +162,13 @@ int controls_kind(const Game *g)
 
 int controls_special_for(const Game *g, const Settings *s)
 {
+#if defined(STATION_SNES)
+    /* CycleStation: the SNES Mouse in port 1, on the touchpad: Settings, or a game that needs it */
+    return s->snes_mouse || (g && (strstr(g->title, "Mario Paint") || strstr(g->title, "Mario & Wario"))) ? 2 : 0;
+#elif defined(SwanStationPS5_STATION)
+    (void)g, (void)s;
+    return 0; /* the NeGcon and the PlayStation Mouse are the PS1's */
+#endif
     if (controls_gun_for(g, s))
         return 0;
     const GameInfo *info = gamedb_get(g->serial);
@@ -162,8 +181,102 @@ int controls_special_for(const Game *g, const Settings *s)
     return 0;
 }
 
+#if defined(SwanStationPS5_CORE_YMIR)
+/* The controllers a game's disc says it works with (its header's codes: G the Virtua Gun, E the 3D Control Pad, A an
+ * analog controller...), read by the core; kept for the last game asked about */
+bool ymir_retro_dp(const char *path, char *out, size_t size);
+
+static const char *saturn_codes(const Game *g)
+{
+    static char path[SwanStationPS5_PATH_MAX], codes[20];
+    if (!g || !g->path[0])
+        return "";
+    if (strcmp(path, g->path) != 0)
+    {
+        str_copy(path, sizeof(path), g->path);
+        if (!ymir_retro_dp(g->path, codes, sizeof(codes)))
+            codes[0] = '\0';
+        SwanStationPS5_log("controls: %s works with \"%s\"", g->path, codes);
+    }
+    return codes;
+}
+
+static char playing_codes[20]; /* the game playing's (controls_start) */
+
+static int saturn_pad_from(int player, const char *codes, const Settings *s)
+{
+    const int choice = player == 0 ? s->saturn_pad1 : player == 1 ? s->saturn_pad2 : 1;
+    if (choice > 0) /* chosen: the settings' order, Automatic first (player 2 has no gun) */
+        return player == 1 && choice == 3 ? SATURN_ARCADE_RACER : player == 1 && choice == 4 ? SATURN_NO_PAD : choice - 1;
+    /* Automatic: a gun game gets the gun (player 1), a game that takes the 3D Control Pad ('E', the "multi
+     * controller") gets it, the others the Control Pad. 'A' is the Mission Stick, which isn't the 3D Control Pad: a
+     * game made for the stick and the pad only (Blast Chamber, "JAT") doesn't see the 3D Control Pad at all. */
+    if (player == 0 && strchr(codes, 'G'))
+        return SATURN_VIRTUA_GUN;
+    if (strchr(codes, 'E'))
+        return SATURN_3D_PAD;
+    return SATURN_CONTROL_PAD;
+}
+
+int controls_saturn_pad_for(int player, const Game *g, const Settings *s)
+{
+    return saturn_pad_from(player, saturn_codes(g), s);
+}
+
+int controls_saturn_pad(int player, const Settings *s)
+{
+    return saturn_pad_from(player, playing_codes, s);
+}
+
+bool controls_saturn_pad2_automatic(const Settings *s)
+{
+    return s->saturn_pad2 == 0;
+}
+#endif
+
 int controls_gun_for(const Game *g, const Settings *s)
 {
+#if defined(STATION_SNES)
+    /* CycleStation: the Super Scope, aimed by tilting player 1's controller (Settings > Controls: Automatic gives it
+     * to the games made for it) */
+    if (s->snes_scope == 2)
+        return 0;
+    if (s->snes_scope == 1 || s->snes_scope == 3)
+        return s->snes_scope == 3 ? 2 : 1; /* 1 the Super Scope, 2 the Justifier */
+    if (g && strstr(g->title, "Lethal Enforcers"))
+        return 2;
+    static const char *const scope_games[] = {"Super Scope 6", "Battle Clash", "Metal Combat", "Yoshi's Safari",
+                                              "X-Zone", "Bazooka Blitzkrieg", "Operation Thunderbolt", "Tin Star",
+                                              "T2 - The Arcade Game", "Hunt for Red October"};
+    for (size_t i = 0; g && i < sizeof(scope_games) / sizeof(scope_games[0]); ++i)
+        if (strstr(g->title, scope_games[i]))
+            return 1;
+    return 0;
+#elif defined(STATION_MD)
+    /* MegaStation: Sega's Menacer or Konami's Justifier in port 2 (BlastEm, cores/blastem/patches), aimed by tilting
+     * player 1's controller; Automatic gives each to the games made for it */
+    if (s->md_gun == 2)
+        return 0;
+    if (s->md_gun == 1 || s->md_gun == 3)
+        return s->md_gun == 3 ? 2 : 1; /* 1 the Menacer, 2 the Justifier */
+    static const char *const justifier_games[] = {"Lethal Enforcers", "Snatcher"};
+    for (size_t i = 0; g && i < sizeof(justifier_games) / sizeof(justifier_games[0]); ++i)
+        if (strstr(g->title, justifier_games[i]))
+            return 2;
+    static const char *const menacer_games[] = {"Menacer", "T2 - The Arcade Game", "Body Count", "Corpse Killer",
+                                                "Crime Patrol", "Mad Dog McCree", "Mad Dog II", "Who Shot Johnny Rock",
+                                                "Space Pirates", "Ultimate Qix"};
+    for (size_t i = 0; g && i < sizeof(menacer_games) / sizeof(menacer_games[0]); ++i)
+        if (strstr(g->title, menacer_games[i]))
+            return 1;
+    return 0;
+#elif defined(SwanStationPS5_CORE_YMIR)
+    /* player 1 holds the Virtua Gun (Settings > Controls, or Automatic for a gun game) */
+    return controls_saturn_pad_for(0, g, s) == SATURN_VIRTUA_GUN ? 1 : 0;
+#elif defined(SwanStationPS5_STATION)
+    (void)g, (void)s;
+    return 0; /* no light gun on this system */
+#endif
     if (s->lightgun == 1)
         return 0;
     int k = controls_kind(g);
@@ -194,6 +307,9 @@ static struct
 void controls_start(const Game *g, const Settings *s)
 {
     memset(&C, 0, sizeof(C));
+#if defined(SwanStationPS5_CORE_YMIR)
+    str_copy(playing_codes, sizeof(playing_codes), saturn_codes(g));
+#endif
     C.gun = controls_gun_for(g, s);
     int kind = controls_kind(g);
     C.racing = (kind & KIND_RACING) != 0;
@@ -202,7 +318,7 @@ void controls_start(const Game *g, const Settings *s)
     plat_pad_motion(C.gun != 0);
     plat_pad_touch(C.special == 2);
     if (C.gun || C.pedal)
-        SwanStationPS5_log("controls: %s%s", C.gun ? (C.gun == 1 ? "GunCon " : "Justifier ") : "",
+        SwanStationPS5_log("controls: %s%s", C.gun ? (C.gun == 1 ? STATION_GUN_NAME " " : STATION_GUN2_NAME " ") : "",
                   C.racing ? "racing" : C.pedal ? "pedal" : "");
 }
 
@@ -336,6 +452,60 @@ static void update_gun(PadState *p, float dt)
     const float crop = plat_game_crop();
     p->gun_y = clamp16(((crop + (C.y + 1.0f) * 0.5f * (1.0f - 2.0f * crop)) * 2.0f - 1.0f) * 32767.0f);
     p->gun_offscreen = C.offscreen || (p->buttons & (BIT(BTN_L2) | BIT(BTN_SQUARE)));
+}
+
+/* ---------------------------------------------------------------- the crosshair */
+
+void controls_draw_crosshair(const Settings *s, int x, int y, int w, int h)
+{
+    if (!C.gun || C.offscreen || s->crosshair <= 0 || w <= 0 || h <= 0)
+        return;
+    static const uint32_t colours[] = {0xfff4f4f4u, 0xffff3b30u, 0xff34d058u, 0xffffd60au, 0xff3ad6ffu, 0xffff4fd8u};
+    const uint32_t ink = colours[(unsigned)s->crosshair_colour % 6], edge = 0xb0000000u;
+    const float cx = x + (C.x + 1.0f) * 0.5f * w, cy = y + (C.y + 1.0f) * 0.5f * h;
+    const float r = h * (s->crosshair_size == 0 ? 0.022f : s->crosshair_size == 2 ? 0.05f : 0.033f);
+    const float t = fmaxf(h / 360.0f, 2.0f); /* the line: a little over a game pixel */
+    /* each mark twice: a dark edge under it, so it shows on any picture */
+    for (int pass = 0; pass < 2; ++pass)
+    {
+        const uint32_t c = pass ? ink : edge;
+        const float th = pass ? t : t + 2.5f;
+        switch (s->crosshair)
+        {
+        case 1: /* a cross, open in the middle */
+        case 3: /* a ring and the cross through it */
+        {
+            const float gap = s->crosshair == 1 ? r * 0.3f : r * 0.45f, reach = s->crosshair == 1 ? r : r * 1.45f;
+            draw_line(cx - reach, cy, cx - gap, cy, th, c);
+            draw_line(cx + gap, cy, cx + reach, cy, th, c);
+            draw_line(cx, cy - reach, cx, cy - gap, th, c);
+            draw_line(cx, cy + gap, cx, cy + reach, th, c);
+            if (s->crosshair == 3)
+                draw_ring(cx, cy, r, th, c);
+            break;
+        }
+        case 2: /* a ring, a dot in it */
+            draw_ring(cx, cy, r, th, c);
+            draw_circle(cx, cy, pass ? t * 0.9f : t * 0.9f + 1.5f, c);
+            break;
+        case 4: /* a dot */
+            draw_circle(cx, cy, pass ? r * 0.32f : r * 0.32f + 1.5f, c);
+            break;
+        case 5: /* four corners round the aim */
+        {
+            const float a = r, b = r * 0.45f;
+            for (int i = 0; i < 4; ++i)
+            {
+                const float sx = i & 1 ? 1.0f : -1.0f, sy = i & 2 ? 1.0f : -1.0f;
+                draw_line(cx + sx * a, cy + sy * a, cx + sx * (a - b), cy + sy * a, th, c);
+                draw_line(cx + sx * a, cy + sy * a, cx + sx * a, cy + sy * (a - b), th, c);
+            }
+            draw_circle(cx, cy, pass ? t * 0.8f : t * 0.8f + 1.5f, c);
+            break;
+        }
+        default: break;
+        }
+    }
 }
 
 /* ---------------------------------------------------------------- each frame */

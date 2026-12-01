@@ -28,31 +28,37 @@ ROOT = Path(__file__).resolve().parent.parent
 APP = "PPSA98510"
 
 
+SYSTEM = os.environ.get("SYSTEM", "saturn")  # the Station app being built (make SYSTEM=...): its profile
+PROFILE = ROOT / "src/profiles" / f"{SYSTEM}.h"
+PARAM = ROOT / ("sce_sys/param.json" if SYSTEM == "saturn" else f"systems/{SYSTEM}/sce_sys/param.json")
+
+
 def read_version():
-    text = (ROOT / "src/SwanStationPS5.h").read_text()
+    text = PROFILE.read_text()
     m = re.search(r'#define\s+SwanStationPS5_VERSION\s+"([^"]+)"', text)
     if not m:
-        sys.exit("error: SwanStationPS5_VERSION not found in src/SwanStationPS5.h")
+        sys.exit(f"error: SwanStationPS5_VERSION not found in {PROFILE.relative_to(ROOT)}")
     return m.group(1)
 
 
 def sync_content_version(version):
-    """Writes SwanStationPS5_VERSION into sce_sys/param.json as contentVersion: 1.0.2 -> 01.000.002."""
-    m = re.fullmatch(r"(\d+)\.(\d+)\.(\d+)", version)
+    """Writes SwanStationPS5_VERSION into sce_sys/param.json as contentVersion: 1.0.2 -> 01.000.002 (a release
+    candidate's suffix, 1.0.0-rc1, isn't part of it)."""
+    m = re.fullmatch(r"(\d+)\.(\d+)\.(\d+)(?:-[0-9A-Za-z.]+)?", version)
     if not m:
         sys.exit(f'error: SwanStationPS5_VERSION "{version}" is not X.Y.Z')
     major, minor, patch = (int(g) for g in m.groups())
     if major > 99 or minor > 999 or patch > 999:
         sys.exit(f'error: SwanStationPS5_VERSION "{version}" does not fit contentVersion (00-99.000-999.000-999)')
     content = f"{major:02d}.{minor:03d}.{patch:03d}"
-    path = ROOT / "sce_sys/param.json"
+    path = PARAM
     text = path.read_text()
     new, n = re.subn(r'("contentVersion"\s*:\s*)"[^"]*"', lambda mm: f'{mm.group(1)}"{content}"', text, count=1)
     if n != 1:
-        sys.exit("error: contentVersion not found in sce_sys/param.json")
+        sys.exit(f"error: contentVersion not found in {path.relative_to(ROOT)}")
     if new != text:
         path.write_text(new)
-    print(f"==> contentVersion {content} (sce_sys/param.json)")
+    print(f"==> contentVersion {content} ({path.relative_to(ROOT)})")
 
 
 def build(jobs, use_nice):

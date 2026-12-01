@@ -49,6 +49,28 @@ static inline long long drive_free_mb(const char *path)
 }
 #endif
 
+/* the drive's size, MB (-1 when it isn't there) */
+static inline long long drive_total_mb(const char *path)
+{
+#if defined(_WIN32)
+    (void)path;
+    return -1;
+#else
+    struct statfs fs;
+    memset(&fs, 0, sizeof(fs));
+    int fd = open(path, O_RDONLY | O_DIRECTORY);
+    if (fd < 0)
+        return -1;
+#ifdef __linux__
+    int measured = fstatfs(fd, &fs);
+#else
+    int measured = drives_fstatfs(fd, &fs);
+#endif
+    close(fd);
+    return measured == 0 ? (long long)((unsigned long long)fs.f_blocks * fs.f_bsize >> 20) : -1;
+#endif
+}
+
 static inline bool drive_usable(int d)
 {
     return drive_free_mb(drive_paths[d]) >= 256;

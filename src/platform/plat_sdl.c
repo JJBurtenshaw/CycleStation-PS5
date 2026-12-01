@@ -81,6 +81,23 @@ const char *plat_screen_info(void)
     return screen_info;
 }
 
+const char *plat_screen_mode(void)
+{
+    /* "Vulkan, 3840x2160 @ 59.94 Hz (frame generation: ...); modes: ..." -> "3840x2160 @ 59.94 Hz" */
+    static char mode[64];
+    if (strncmp(screen_info, "Vulkan, ", 8) != 0)
+        return "";
+    const char *from = screen_info + 8;
+    size_t n = strcspn(from, ";(");
+    while (n > 0 && from[n - 1] == ' ')
+        --n;
+    if (n >= sizeof(mode))
+        n = sizeof(mode) - 1;
+    memcpy(mode, from, n);
+    mode[n] = 0;
+    return mode;
+}
+
 static bool init_failed(const char *stage)
 {
     snprintf(init_error, sizeof(init_error), "%s failed: %s", stage, SDL_GetError());
@@ -431,7 +448,7 @@ void plat_shutdown(void)
 void plat_default_root(char *out, size_t size)
 {
 #if defined(__PROSPERO__)
-    str_copy(out, size, "/data/SwanStationPS5");
+    str_copy(out, size, SwanStationPS5_DATA_ROOT);
 #else
     const char *env = SDL_getenv("SwanStationPS5_ROOT");
     str_copy(out, size, env && *env ? env : "./SwanStationPS5-data");
@@ -449,7 +466,7 @@ const char *plat_sandbox_probe(void)
 /* Settings > System > "Unlock /data with etaHEN": stored as a marker file so
  * it can be read before any unlock (paths that may work while sandboxed). */
 static const char *const NO_UNLOCK_MARKERS[] = {"/download0/SwanStationPS5_no_unlock",
-                                                "/data/SwanStationPS5/no_unlock"};
+                                                SwanStationPS5_DATA_ROOT "/no_unlock"};
 
 bool plat_unlock_disabled(void)
 {
@@ -477,7 +494,7 @@ void plat_set_unlock_disabled(bool disabled)
 #if defined(__PROSPERO__)
 /* How the storage was unlocked, remembered between starts: the way that worked last time goes first. */
 enum { UNLOCK_ROUTE_NONE, UNLOCK_ROUTE_HEN, UNLOCK_ROUTE_LAPY };
-#define UNLOCK_ROUTE_FILE "/data/SwanStationPS5/cache/unlock-route"
+#define UNLOCK_ROUTE_FILE SwanStationPS5_DATA_ROOT "/cache/unlock-route"
 
 static int unlock_route_remembered(void)
 {
@@ -500,7 +517,7 @@ static void unlock_route_remember(int route)
     }
     if (unlock_route_remembered() == route)
         return;
-    mkdir("/data/SwanStationPS5/cache", 0777); /* the folder may not exist yet at the very first start */
+    mkdir(SwanStationPS5_DATA_ROOT "/cache", 0777); /* the folder may not exist yet at the very first start */
     FILE *f = fopen(UNLOCK_ROUTE_FILE, "w");
     if (!f)
         return;
@@ -513,8 +530,10 @@ bool plat_prepare_storage(char *error, size_t size)
 {
 #if defined(__PROSPERO__)
     {
-        FILE *r = fopen("/data/SwanStationPS5/SwanStationPS5.ini", "r");
-        FILE *w = fopen("/data/SwanStationPS5/.sandbox-test", "w");
+        FILE *r = fopen(SwanStationPS5_DATA_ROOT "/" SwanStationPS5_NAME ".ini", "r");
+        if (!r)
+            r = fopen(SwanStationPS5_DATA_ROOT "/SwanStationPS5.ini", "r"); /* before its first start under that name */
+        FILE *w = fopen(SwanStationPS5_DATA_ROOT "/.sandbox-test", "w");
         snprintf(sandbox_probe, sizeof(sandbox_probe), "sandboxed read %s, write %s, list %s",
                  r ? "ok" : "no", w ? "ok" : "no", ps5_data_listable() ? "ok" : "no");
         if (r)
@@ -522,7 +541,7 @@ bool plat_prepare_storage(char *error, size_t size)
         if (w)
         {
             fclose(w);
-            remove("/data/SwanStationPS5/.sandbox-test");
+            remove(SwanStationPS5_DATA_ROOT "/.sandbox-test");
         }
     }
     if (plat_unlock_disabled())
@@ -1114,9 +1133,17 @@ void plat_rumble(int port, uint16_t strong, uint16_t weak)
 
 /* ---------------------------------------------------------------- audio */
 
+static int audio_samples;   /* the device buffer asked for when it was opened */
+static bool audio_low = true; /* plat_audio_low_latency */
+
+void plat_audio_low_latency(bool on)
+{
+    audio_low = on;
+}
+
 bool plat_audio_open(int sample_rate)
 {
-    if (audio_device && audio_rate == sample_rate)
+    if (audio_device && audio_rate == sample_rate && audio_samples == (audio_low ? 512 : 1024))
     {
         SDL_ClearQueuedAudio(audio_device);
         return true;
@@ -1127,7 +1154,7 @@ bool plat_audio_open(int sample_rate)
     want.freq = sample_rate;
     want.format = AUDIO_S16SYS;
     want.channels = 2;
-    want.samples = 1024;
+    want.samples = audio_low ? 512 : 1024;
     audio_device = SDL_OpenAudioDevice(NULL, 0, &want, &have, 0); /* SDL resamples for us */
     if (!audio_device)
     {
@@ -1135,8 +1162,9 @@ bool plat_audio_open(int sample_rate)
         return false;
     }
     audio_rate = sample_rate;
+    audio_samples = want.samples;
     SDL_PauseAudioDevice(audio_device, 0);
-    SwanStationPS5_log("audio: %d Hz", sample_rate);
+    SwanStationPS5_log("audio: %d Hz, a %d-sample buffer", sample_rate, (int)have.samples);
     return true;
 }
 
@@ -1458,6 +1486,18 @@ bool plat_set_output(int resolution)
     return false;
 #else
     (void)resolution;
+    return false;
+#endif
+}
+
+bool plat_present_stats(double *median_ms, double *min_ms, int *count, unsigned *window)
+{
+#if defined(SS5_CANVAS) && defined(__PROSPERO__)
+    return vkp_present_stats(median_ms, min_ms, count, window);
+#else
+    *median_ms = *min_ms = 0.0;
+    *count = 0;
+    *window = 0;
     return false;
 #endif
 }
@@ -2181,7 +2221,7 @@ void plat_end_frame(void)
     preview_clock += 16667;
 #endif
 #if defined(SS5_CANVAS)
-    static uint64_t frame_start, draw_us, present_us;
+    __attribute__((unused)) static uint64_t frame_start, draw_us, present_us; /* read by the timing log, off */
     static int frames;
     uint64_t drawn = plat_ticks_us();
     if (use_vulkan && gpu_ui)
@@ -2465,8 +2505,8 @@ void plat_asset_path(char *out, size_t size, const char *relative)
     /* /app0 exists only inside the sandbox. Once the HEN frees SwanStationPS5 its
      * file system is the console's real one, where the title is mounted at
      * /system_ex/app/<id> (ShadowMountPlus) and stored in /data/homebrew/<id>. */
-    static const char *const bases[] = {"/app0/assets", "/system_ex/app/PPSA98510/assets",
-                                        "/data/homebrew/PPSA98510/assets"};
+    static const char *const bases[] = {"/app0/assets", "/system_ex/app/" SwanStationPS5_TITLE_ID "/assets",
+                                        "/data/homebrew/" SwanStationPS5_TITLE_ID "/assets"};
     static int chosen = -1;
     if (chosen < 0)
     {

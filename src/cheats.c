@@ -250,6 +250,14 @@ static int title_match(const Words *a, const Words *b)
             snprintf(nb + strlen(nb), sizeof(nb) - strlen(nb), "%s.", b->w[i]);
     if (strcmp(na, nb) != 0)
         return 0;
+    /* the same letters, spaced otherwise: "Bomber Man" is "Bomberman" */
+    char ja[160] = "", jb[160] = "";
+    for (int i = 0; i < a->n; ++i)
+        strncat(ja, a->w[i], sizeof(ja) - strlen(ja) - 1);
+    for (int i = 0; i < b->n; ++i)
+        strncat(jb, b->w[i], sizeof(jb) - strlen(jb) - 1);
+    if (strcmp(ja, jb) == 0)
+        return 300;
     const Words *small = a->n <= b->n ? a : b, *large = a->n <= b->n ? b : a;
     int shared = 0;
     for (int i = 0; i < small->n; ++i)
@@ -284,27 +292,70 @@ bool titles_match(const char *a, const char *b)
     return title_match(&wa, &wb) >= 300; /* the same words */
 }
 
-static const char *region_of_serial(const char *serial)
+int titles_similarity(const char *a, const char *b)
 {
-    if (!serial[0])
-        return NULL;
-    if (strncmp(serial, "SLUS", 4) == 0 || strncmp(serial, "SCUS", 4) == 0)
-        return "(USA";
-    if (strncmp(serial, "SLES", 4) == 0 || strncmp(serial, "SCES", 4) == 0 ||
-        strncmp(serial, "SCED", 4) == 0)
-        return "Europe";
-    return "Japan";
+    Words wa, wb;
+    title_words(a, &wa);
+    title_words(b, &wb);
+    if (!wa.n || !wb.n)
+        return 0;
+    int shared = 0;
+    for (int i = 0; i < wa.n; ++i)
+        shared += has_word(&wb, wa.w[i]);
+    int score = 1000 * 2 * shared / (wa.n + wb.n);
+    /* "Sonic 2" asked: "Sonic 3" is further than "Sonic the Hedgehog 2" */
+    for (int i = 0; i < wa.n; ++i)
+        if (isdigit((unsigned char)wa.w[i][0]) && !has_word(&wb, wa.w[i]))
+            score = score * 2 / 3;
+    return score;
+}
+
+/* The shelf's cover search: how well a name answers the words typed, 0-1000. Every typed word counts, whole or as the
+ * start of one of the name's ("sonic hedge" finds "Sonic the Hedgehog"; "ff7" doesn't, "final fantasy 7" does), half
+ * of them at least; then, as many found, the name with fewer other words first, so the game beats its sequels' and
+ * compilations' longer names. */
+int titles_query_score(const char *query, const char *name)
+{
+    Words q, n;
+    title_words(query, &q);
+    title_words(name, &n);
+    if (!q.n || !n.n)
+        return 0;
+    int found = 0, used = 0;
+    for (int i = 0; i < q.n; ++i)
+    {
+        const size_t len = strlen(q.w[i]);
+        const bool prefix = len >= 3 && !isdigit((unsigned char)q.w[i][0]);
+        int at = -1;
+        for (int k = 0; k < n.n && at < 0; ++k)
+            if (!(used & 1 << k) && (!strcmp(n.w[k], q.w[i]) || (prefix && !strncmp(n.w[k], q.w[i], len))))
+                at = k;
+        const bool hit = at >= 0;
+        if (hit)
+            used |= 1 << at;
+        found += hit;
+        /* a number typed and missing: another game of the series */
+        if (!hit && isdigit((unsigned char)q.w[i][0]))
+            return 0;
+    }
+    if (found * 2 < q.n)
+        return 0;
+    const int extra = n.n - found;
+    int score = 1000 * found / q.n - 15 * (extra < 10 ? extra : 10);
+    return score > 0 ? score : 1;
 }
 
 typedef struct
 {
     Words title, disc;
+    int region; /* library_game_region */
 } Wanted;
 
 static void wanted_for(const Game *game, Wanted *w)
 {
     title_words(game->title, &w->title);
     title_words(game->disc_name, &w->disc);
+    w->region = library_game_region(game);
 }
 
 /* How well a cheat file name fits the game: 0 for another game. */
@@ -316,21 +367,17 @@ static int score_candidate(const char *file, const Game *game, const Wanted *wan
     if (dot)
         *dot = '\0';
     if (str_icmp(stem, game->disc_name) == 0)
-        return 1000; /* exact No-Intro / Redump name */
+        return 100000; /* exact No-Intro / Redump name */
     Words have;
     title_words(stem, &have);
     int a = title_match(&want->title, &have), b = title_match(&want->disc, &have);
     int score = a > b ? a : b;
     if (!score)
         return 0;
-    /* The disc's region beats other releases; "World" is the next best. */
-    const char *region = region_of_serial(game->serial);
-    if (region && strstr(stem, region))
-        score += 100;
-    else if (strstr(stem, "(World)"))
-        score += 90;
-    else if (!region && strstr(stem, "(USA"))
-        score += 20;
+    /* Among names as close, the disc's region beats other releases, "World" is the next best, and another region's is
+     * behind a name without one (a Japanese box on an American game was the shelf's commonest mix-up). The name comes
+     * first: x4, so "Sonic the Hedgehog (Europe)" still beats "Sonic the Hedgehog Spinball (USA)" for a USA Sonic. */
+    score = score * 4 + library_region_bonus(stem, want->region) + 100;
     /* GameShark sets are the full ones (files without a device are often a
      * code or two): one beats a plain file of the disc's own region. */
     if (strstr(stem, "(GameShark)"))
@@ -377,31 +424,53 @@ static bool find_in_dir(const char *dir, const Game *game, char *best_path, size
 /* assets/cheats-index.txt: every PlayStation cheat file of libretro-database
  * (tools/make-cheat-index.py). The best name for the game, without listing
  * any folder. */
-bool cheats_best_in_index(const Game *game, const char *asset, char *name, size_t size)
+int cheats_top_in_index(const Game *game, const char *asset, char (*names)[256], int *scores, int max)
 {
     char path[SwanStationPS5_PATH_MAX];
     plat_asset_path(path, sizeof(path), asset);
     FILE *f = fopen(path, "r");
-    if (!f)
-        return false;
+    if (!f || max <= 0)
+    {
+        if (f)
+            fclose(f);
+        return 0;
+    }
     Wanted want;
     wanted_for(game, &want);
     char line[256];
-    int best = 0;
+    int n = 0;
     while (fgets(line, sizeof(line), f))
     {
         line[strcspn(line, "\r\n")] = '\0';
         if (!line[0] || line[0] == '#')
             continue;
         int score = score_candidate(line, game, &want);
-        if (score > best)
+        if (score <= 0 || (n == max && score <= scores[max - 1]))
+            continue;
+        int at = n < max ? n : max - 1;
+        while (at > 0 && scores[at - 1] < score)
         {
-            best = score;
-            str_copy(name, size, line);
+            scores[at] = scores[at - 1];
+            memcpy(names[at], names[at - 1], sizeof(names[0]));
+            --at;
         }
+        scores[at] = score;
+        str_copy(names[at], sizeof(names[0]), line);
+        if (n < max)
+            ++n;
     }
     fclose(f);
-    return best > 0;
+    return n;
+}
+
+bool cheats_best_in_index(const Game *game, const char *asset, char *name, size_t size)
+{
+    char best[1][256];
+    int score;
+    if (!cheats_top_in_index(game, asset, best, &score, 1))
+        return false;
+    str_copy(name, size, best[0]);
+    return true;
 }
 
 /* One file from libretro-database, on a thread: the game starts meanwhile and
@@ -620,6 +689,11 @@ bool cheats_load(CheatList *list, const Game *game, const char *cheats_dir)
 {
     cheats_clear(list);
     memset(list->items, 0, sizeof(list->items));
+#if defined(SwanStationPS5_STATION)
+    /* YmirStation: the cheat lists are the PlayStation's, matched by name; none for Saturn games (yet) */
+    (void)game, (void)cheats_dir;
+    return false;
+#endif
 
     char path[SwanStationPS5_PATH_MAX] = "";
     int score = 0;

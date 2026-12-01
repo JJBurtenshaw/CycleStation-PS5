@@ -44,9 +44,16 @@ bool cheats_add_user(CheatList *list, const Game *game, const char *cheats_dir, 
 /* Two titles with the same words ("Disney-Pixar's ..." = "Disney-Pixar ...",
  * "VII" = "7", "The Legend of X" = "Legend of X, The"). */
 bool titles_match(const char *a, const char *b);
+/* How alike two titles are, 0..1000, for a search (looser than titles_match): the words they share (as titles_match sees
+ * words: no brackets, numerals as digits, no "the"), over the words of both; a different number costs a third. */
+int titles_similarity(const char *a, const char *b);
+/* how well a name answers words typed in a search, 0 (not) to 1000 (each of them, and no other) */
+int titles_query_score(const char *query, const char *name);
 /* The best match for the game in a list of Redump-style names (an assets/
  * file, one per line, as cheats-index.txt); false when nothing matches. */
 bool cheats_best_in_index(const Game *game, const char *asset, char *name, size_t size);
+/* the `max` best of them, best first, with their scores; how many */
+int cheats_top_in_index(const Game *game, const char *asset, char (*names)[256], int *scores, int max);
 
 /* Pushes enabled codes into the running core and remembers the selection. */
 void cheats_apply(const CheatList *list);

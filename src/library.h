@@ -18,7 +18,7 @@ typedef struct
     int discs;
 } Game;
 
-/* The console's BIOS booted with no disc (Settings > About > Start BIOS): a Game with no path */
+/* The console's BIOS booted with no disc (Settings > System > Start BIOS): a Game with no path */
 static inline bool game_is_bios(const Game *g)
 {
     return g && !g->path[0];
@@ -33,6 +33,8 @@ typedef struct
 
 /* Scans every existing root. Each root holds one game per folder, or loose
  * images. Multi-disc folders without an .m3u get one written for them. */
+/* Where multi-disc games' playlists go when their folder can't take one (an NFS share): the app's cache. */
+void library_set_playlist_dir(const char *dir);
 void library_scan(Library *lib, const char *const *roots, int root_count);
 /* The same, adding to the games the library already has (from the sync index, when folders can't be listed). */
 void library_scan_append(Library *lib, const char *const *roots, int root_count);
@@ -50,12 +52,47 @@ void library_serial_cache_load(const char *file);
 /* Adds a game that is not in a folder (a disc played from the drive) as the last one; library_remove_path takes it out
  * again by its path. Both leave the games before it where they are. */
 bool library_add_game(Library *lib, const Game *g);
+
+/* Station: which of the system's media a game is, for the art lists it is looked up in (src/covers.c, src/art.c):
+ * 0 for every game of a system with one kind; TurboStation: 0 a HuCard, 1 a CD, 2 a SuperGrafx card; MegaStation:
+ * LIBRARY_MD_* (from the file's own first bytes, not its extension: a .bin is a cartridge or a disc's track). */
+#if defined(STATION_PCE)
+#define LIBRARY_MEDIA_COUNT 3
+#elif defined(STATION_MD)
+#define LIBRARY_MEDIA_COUNT 4
+enum
+{
+    LIBRARY_MD_CART,   /* a Mega Drive / Genesis cartridge */
+    LIBRARY_MD_CD,     /* a Sega CD / Mega-CD disc */
+    LIBRARY_MD_32X,    /* a 32X cartridge */
+    LIBRARY_MD_32X_CD, /* a Sega CD 32X disc */
+};
+/* the same for a file by its path (what the core is given: a cartridge, a .cue, .chd, .iso or .m3u), without reading
+ * it: its extension, its name, and for a .bin its size (one stat: a game on an NFS share costs a round trip, not a read) */
+int library_media_of_path(const char *path);
+/* ...and from the file's own first bytes, as BlastEm tells them apart: for the game being started (src/core/host.c) */
+int library_media_read(const char *path);
+#else
+#define LIBRARY_MEDIA_COUNT 1
+#endif
+int library_media(const Game *g);
+/* The region in a file name's tags: 0 none, 1 USA, 2 Europe, 3 Japan. No-Intro and Redump's "(USA)", "(Japan, USA)",
+ * "(Europe)"..., and TOSEC's "(US)", "(JP)", "(EU)", "(JP-US)"... (the first tag with a region; lower-case tags such as
+ * TOSEC's languages, "(en)", are not regions). */
+int library_name_region(const char *name);
+/* A game's region, 0 unknown, 1 USA, 2 Europe, 3 Japan: from its serial, or its file name's tags without one */
+int library_game_region(const Game *g);
+/* the id a game without a serial had before 0.9.0: its title's (library_migrate_ids moves what it kept) */
+void library_title_id(const Game *g, char *out, size_t size);
+/* what a picture's or a cheat file's name with region tags scores for a game of that region: +100 its own, +90 World,
+ * -60 another's */
+int library_region_bonus(const char *candidate, int want);
+/* the key its cover is kept under: its id, with its region after it when it has no serial */
+void library_cover_key(const Game *g, char *out, size_t size);
 bool library_remove_path(Library *lib, const char *path);
 
-/* Deletes the files that make the game appear on the shelf: the file the core loads (.cue, .m3u, .chd, .pbp, .iso...),
- * what a .cue or .m3u lists (its .bin, its discs), and the .sbi beside it. Only files inside the game's folder;
- * the folder goes too when it is one SwanStationPS5 made ("Title [serial]") and nothing else is left in it. Saves,
- * states and covers are not touched. Returns how many files were deleted. */
-int library_delete_game_files(const Game *g);
+/* The .txt files the last scan saw in `folder` (their names, up to `max`), and whether it has a "guides" folder:
+ * -1 when the scan didn't list that folder */
+int library_folder_texts(const char *folder, char (*names)[256], int max, bool *has_guides);
 
 #endif

@@ -16,6 +16,7 @@
 #include "stb_image.h"
 #include "text.h"
 #include "theme.h"
+#include <SDL2/SDL.h>
 #include <dirent.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -99,8 +100,53 @@ static void scan(const Game *g)
     }
 }
 
+/* as guides (guide_prefetch): the game's manual folder read as the game starts, on a thread of its own */
+static struct
+{
+    SDL_Thread *thread;
+    SDL_atomic_t done;
+    const Game *game;
+    Game copy; /* the thread reads its own copy: the library may be listed again meanwhile */
+} P;
+
+static int prefetch_thread(void *unused)
+{
+    (void)unused;
+    scan(&P.copy);
+    N.scanned_for = P.game;
+    SDL_AtomicSet(&P.done, 1);
+    return 0;
+}
+
+static void prefetch_join(bool wait)
+{
+    if (P.thread && (wait || SDL_AtomicGet(&P.done)))
+    {
+        SDL_WaitThread(P.thread, NULL);
+        P.thread = NULL;
+    }
+}
+
+void manual_prefetch(const Game *g)
+{
+    prefetch_join(true);
+    N.scanned_for = NULL;
+    N.count = 0;
+    if (!g)
+        return;
+    P.game = g;
+    P.copy = *g;
+    SDL_AtomicSet(&P.done, 0);
+    P.thread = SDL_CreateThread(prefetch_thread, "manual", NULL);
+    if (!P.thread)
+        scan(g);
+}
+
 int manual_page_count(void)
 {
+    prefetch_join(false);
+    if (P.thread)
+        return 0; /* still reading: the menu shows Manual once it's done */
     if (N.scanned_for != app.game)
         scan(app.game);
     return N.count;

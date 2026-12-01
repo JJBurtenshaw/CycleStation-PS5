@@ -179,6 +179,13 @@ if (( ${#pacbrew_packages[@]} > 0 || ${#pacbrew_includes[@]} > 0 || ${#pacbrew_a
 fi
 
 objects=()
+# the last patch applied, in the log's build line (src/main.c): written only when it changes, so main.c is rebuilt then
+mkdir -p "$build/gen"
+patch_subject=$(git -C "$root" log -1 --format=%s 2>/dev/null | tr -cd 'A-Za-z0-9 .,:;()/+_-' | cut -c1-120)
+printf '#define BUILD_PATCH "%s"\n' "${patch_subject:-unknown patch}" >"$build/gen/build_patch.h.new"
+if cmp -s "$build/gen/build_patch.h.new" "$build/gen/build_patch.h"; then rm -f "$build/gen/build_patch.h.new"
+else mv "$build/gen/build_patch.h.new" "$build/gen/build_patch.h"; fi
+
 for source in "${sources[@]}"; do
     [[ $source =~ ^[A-Za-z0-9_.-]+(/[A-Za-z0-9_.-]+)*\.(c|cc|cpp)$ &&
         -f $root/$source ]] || {
@@ -201,7 +208,7 @@ for source in "${sources[@]}"; do
         }
         args+=("-I$root/$include")
     done
-    args+=("${pacbrew_cflags[@]}")
+    args+=("${pacbrew_cflags[@]}" "-I$build/gen")
     ninja_inputs=("$root/$source" "$root/tooling/prospero-clang18" "$target_compiler")
     ninja_edge CC "$object" env PS5_PAYLOAD_SDK="$sdk_root" \
         PS5_CLANG="$target_compiler" USE_CCACHE="${USE_CCACHE:-1}" \
@@ -344,6 +351,19 @@ for asset in icon0.png pic0.dds pic1.dds snd0.at9; do
     [[ -f $root/$app_sce_sys/$asset ]] && cp "$root/$app_sce_sys/$asset" "$app/sce_sys/$asset"
 done
 [[ -z $app_assets ]] || cp -a "$root/$app_assets" "$app/assets"
+# a system's own pictures over the shared ones (TurboStation: systems/pce/assets, its case art and HuCard; Makefile)
+if [[ -n $app_assets && -n ${APP_ASSETS_OVERLAY:-} ]]; then
+    [[ $APP_ASSETS_OVERLAY =~ ^[A-Za-z0-9_.-]+(/[A-Za-z0-9_.-]+)*$ && -d $root/$APP_ASSETS_OVERLAY ]] || {
+        echo "invalid assets overlay directory: $APP_ASSETS_OVERLAY" >&2
+        exit 2
+    }
+    cp -a "$root/$APP_ASSETS_OVERLAY/." "$app/assets/"
+fi
+# assets the app doesn't use (YmirStation: the PS1 data; Makefile)
+for excluded in ${APP_ASSETS_EXCLUDE:-}; do
+    [[ $excluded =~ ^[A-Za-z0-9_.-]+(/[A-Za-z0-9_.-]+)*$ ]] || { echo "invalid excluded asset: $excluded" >&2; exit 2; }
+    rm -rf -- "$app/assets/$excluded"
+done
 
 root_files=()
 [[ -z ${APP_ROOT_FILES:-} ]] || read -r -a root_files <<< "$APP_ROOT_FILES"
@@ -372,13 +392,27 @@ assert manifest["target_title"] == app.name and manifest["mode"] == "elf-helper"
 PY
 fi
 
-# Licences of SwanStationPS5 and what it's built from (GPL: the texts travel with it).
+# Licences of SwanStationPS5 and what it's built from (GPL: the texts travel with it). The core's: SwanStation's, or
+# what the Makefile names in APP_CORE_LICENSES (YmirStation: Ymir's), a source path (absolute, or in this tree) and the
+# name it takes.
 mkdir -p "$app/licenses"
-cp "$root/docs/THIRD-PARTY.txt" "$app/licenses/THIRD-PARTY.txt"
+# the app's own list (TurboStation: systems/pce/THIRD-PARTY.txt; Makefile, APP_THIRD_PARTY)
+third_party=${APP_THIRD_PARTY:-docs/THIRD-PARTY.txt}
+[[ $third_party =~ ^[A-Za-z0-9_./-]+$ && $third_party != *..* && -f $root/$third_party ]] || {
+    echo "invalid third-party notice: $third_party" >&2
+    exit 2
+}
+cp "$root/$third_party" "$app/licenses/THIRD-PARTY.txt"
 cp "$root/LICENSE" "$app/licenses/LICENSE-SwanStationPS5.txt"
-for pair in "third_party/swanstation/LICENSE:LICENSE-swanstation.txt" \
-    "third_party/rcheevos/LICENSE:LICENSE-rcheevos.txt"; do
-    if [[ -f $root/${pair%%:*} ]]; then cp "$root/${pair%%:*}" "$app/licenses/${pair##*:}"; fi
+core_licenses=${APP_CORE_LICENSES:-third_party/swanstation/LICENSE:LICENSE-swanstation.txt}
+for pair in $core_licenses "third_party/rcheevos/LICENSE:LICENSE-rcheevos.txt"; do
+    source=${pair%%:*}
+    [[ $source == /* ]] || source=$root/$source
+    if [[ -f $source ]]; then
+        cp "$source" "$app/licenses/${pair##*:}"
+    else
+        echo "warning: licence not found: $source" >&2
+    fi
 done
 
 [[ -f $root/runtime/libc.prx ]] || bash "$root/tools/rebuild-libc.sh"
@@ -416,6 +450,60 @@ done
 
 printf '==> [zip] Archiving the application folder\n'
 (cd "$dist" && python3 -m zipfile -c "$title_id.zip" "$title_id")
+# the same zip under a name for a release download: <title>-PS5-v<version>.zip (the folder inside stays $title_id)
+release_zip=""
+app_header="$root/src/profiles/${SYSTEM:-saturn}.h" # the system's profile (make SYSTEM=...)
+if [[ -f $app_header ]]; then
+    app_title=$(sed -n 's/^#define SwanStationPS5_TITLE "\([A-Za-z0-9._-]*\)".*/\1/p' "$app_header" | head -n 1)
+    app_version=$(sed -n 's/^#define SwanStationPS5_VERSION "\([A-Za-z0-9._-]*\)".*/\1/p' "$app_header" | head -n 1)
+    if [[ -n $app_title && -n $app_version ]]; then
+        release_zip="$dist/$app_title-PS5-v$app_version.zip"
+        cp -- "$dist/$title_id.zip" "$release_zip"
+    fi
+fi
+# a system's own test games (StubStation's) go in its release zip beside the app folder, in test-games/: the in-app
+# updater installs only what is inside the app folder, so they change nothing there
+add_test_games() {
+    local games="$root/systems/${SYSTEM:-saturn}/test-games"
+    [[ -n $1 && -f $1 && -d $games ]] || return 0
+    python3 - "$1" "$games" <<'PY'
+import sys, zipfile
+from pathlib import Path
+out, games = sys.argv[1], Path(sys.argv[2])
+with zipfile.ZipFile(out, "a", zipfile.ZIP_DEFLATED) as zf:
+    for path in sorted(games.iterdir()):
+        if path.is_file():
+            zf.write(path, f"test-games/{path.name}")
+PY
+}
+add_test_games "$release_zip"
+
+# The 120 Hz package (every Station app): the same app, its param.json's attribute3 changed (Makefile,
+# APP_COMPAT_ATTRIBUTE3: 64, a fixed 120 Hz without VRR, for black frame insertion): dist/120hz/<title ID>/ and
+# <title>-PS5-v<version>-120hz.zip
+if [[ -n ${APP_COMPAT_ATTRIBUTE3:-} ]]; then
+    [[ $APP_COMPAT_ATTRIBUTE3 =~ ^[0-9]+$ ]] || { echo "invalid APP_COMPAT_ATTRIBUTE3: $APP_COMPAT_ATTRIBUTE3" >&2; exit 2; }
+    compat="$dist/120hz"
+    rm -rf -- "$compat"
+    mkdir -p "$compat"
+    cp -a -- "$app" "$compat/$title_id"
+    python3 - "$compat/$title_id/sce_sys/param.json" "$APP_COMPAT_ATTRIBUTE3" <<'PY'
+import json, sys
+path, value = sys.argv[1], int(sys.argv[2])
+with open(path, encoding="utf-8") as f:
+    param = json.load(f)
+param["attribute3"] = value
+with open(path, "w", encoding="utf-8") as f:
+    json.dump(param, f, indent=2, ensure_ascii=False)
+    f.write("\n")
+PY
+    (cd "$compat" && python3 -m zipfile -c "$title_id.zip" "$title_id")
+    if [[ -n $release_zip ]]; then
+        cp -- "$compat/$title_id.zip" "${release_zip%.zip}-120hz.zip"
+        add_test_games "${release_zip%.zip}-120hz.zip"
+    fi
+    printf '120 Hz package (attribute3 %s): %s\n' "$APP_COMPAT_ATTRIBUTE3" "$compat/$title_id"
+fi
 
 if [[ $format == ffpkg || $format == all ]]; then
     ufs2tool=$(bash "$root/tools/setup-packaging-dependencies.sh" ffpkg)
@@ -440,5 +528,6 @@ fi
 
 printf 'Build complete.\nApp folder: %s\n' "$app"
 printf 'Folder ZIP: %s\n' "$dist/$title_id.zip"
+[[ -z $release_zip ]] || printf 'Release:    %s\n' "$release_zip"
 [[ $format != ffpkg && $format != all ]] || printf 'FFPKG:     %s\n' "$dist/$title_id.ffpkg"
 [[ $format != ffpfsc && $format != all ]] || printf 'FFPFSC:    %s\n' "$dist/$title_id.ffpfsc"

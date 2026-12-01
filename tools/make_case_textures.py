@@ -1,22 +1,22 @@
 #!/usr/bin/env python3
-"""Makes assets/psx_case_{front.png,back.jpg,inner.jpg,hinge.png} for the 3D jewel case (src/ui/case3d.c) from the
+"""Makes assets/case_{front.png,back.jpg,inner.jpg,hinge.png} for the 3D jewel case (src/ui/case3d.c) from the
 textures of "Hypnagogia Boundless Dreams Jewel Case" (sodaraptor, CC-BY 4.0), the glTF download of
 https://sketchfab.com/3d-models/hypnagogia-boundless-dreams-jewel-case-20e4780167b6441fb364060c79870378 unzipped next to
 this repository (the generated assets are committed; it is only needed to make them again):
 
   python3 tools/make_case_textures.py [hypnagogia__boundless_dreams_jewel_case]
 
-Its textures are the UV atlases of assets/psx_case_NTSC.obj (the same case), flipped upside down by the glTF's
+Its textures are the UV atlases of assets/case.obj (the same case), flipped upside down by the glTF's
 convention and at 1024x512; they are put back as 1698x1000 pictures first.
 
- - psx_case_front.png: the lid. Its printed area (the art and the black banner) is transparent: the downloaded cover
+ - case_front.png: the lid. Its printed area (the art and the black banner) is transparent: the downloaded cover
    shows through it, from the plane behind (ntsc_case_promo), which is what gives the case its depth.
- - psx_case_back.jpg: the back of the case, and the case's edges: the sides' black cards without the model's texts or the
+ - case_back.jpg: the back of the case, and the case's edges: the sides' black cards without the model's texts or the
    PAL box, with the app's own ("SwanStationPS5" in the PlayStation font, "By AngelXex" labels) and SLUS-00000 kept.
- - psx_case_hinge.png: the lid's front over the ribbed strip (the hinge) at the left of the case, from the tray's atlas.
- - psx_case_inner.jpg: the tray, as it is.
- - psx_case_lidback.png: the lid's paper seen from behind when the case is open: black, with the app's name in the middle.
- - psx_disc.png: the CD's top, with its printed art cut out (transparent) so the game's cover shows through it.
+ - case_hinge.png: the lid's front over the ribbed strip (the hinge) at the left of the case, from the tray's atlas.
+ - case_inner.jpg: the tray, as it is.
+ - case_lidback.png: the lid's paper seen from behind when the case is open: black, with the app's name in the middle.
+ - case_disc.png: the CD's top, with its printed art cut out (transparent) so the game's cover shows through it.
 SPDX-License-Identifier: GPL-3.0-or-later
 """
 import sys
@@ -145,7 +145,7 @@ def lid_back():
     margin = int(w * 0.05)
     layer.paste(sig, (w - margin - sig.width, h - margin - sig.height), sig)
     img.paste(Image.new("RGB", (w, h), (236, 236, 240)), (0, 0), layer)
-    img.save(OUT / "psx_case_lidback.png", optimize=True)
+    img.save(OUT / "case_lidback.png", optimize=True)
 
 
 def disc_top():
@@ -161,7 +161,7 @@ def disc_top():
     a = 1.0 - art  # so it is transparent there
     rgba = np.asarray(img).copy()
     rgba[..., 3] = (a * 255).astype(np.uint8)
-    Image.fromarray(rgba, "RGBA").save(OUT / "psx_disc.png", optimize=True)
+    Image.fromarray(rgba, "RGBA").save(OUT / "case_disc.png", optimize=True)
 
 
 def main():
@@ -169,7 +169,7 @@ def main():
     disc_top()
     lid, tray, back = atlas("front"), atlas("inner"), atlas("back")
     x0, y0, x1, y1 = COVER
-    # the model's UV: u = 0.4834 + x * 0.011715 over the front plane, v = 0.5 + y / 56.48 (see psx_case_NTSC.obj)
+    # the model's UV: u = 0.4834 + x * 0.011715 over the front plane, v = 0.5 + y / 56.48 (see case.obj)
     print("cover area: x %.2f .. %.2f, y %.2f .. %.2f (model units)" % (
         (x0 / W - 0.4834) / 0.011715, (x1 / W - 0.4834) / 0.011715, (0.5 - y1 / H) * 56.48, (0.5 - y0 / H) * 56.48))
 
@@ -180,18 +180,18 @@ def main():
     rgba[inside, :3] = 0
     rgba[inside, 3] = 0
     rgba[~inside, 3] = 255
-    Image.fromarray(rgba, "RGBA").resize((OUT_W, OUT_H), Image.LANCZOS).save(OUT / "psx_case_front.png", optimize=True)
+    Image.fromarray(rgba, "RGBA").resize((OUT_W, OUT_H), Image.LANCZOS).save(OUT / "case_front.png", optimize=True)
 
     # the lid's front over the ribbed strip at the left: the tray's ribs, clean (the lid atlas' copy has cracks)
-    tray.crop(HINGE).save(OUT / "psx_case_hinge.png", optimize=True)
+    tray.crop(HINGE).save(OUT / "case_hinge.png", optimize=True)
 
     # the back, and the case's edges: the model's back_01 mesh (sides, top, bottom) uses the lid's atlas
     back.paste(edges_of(lid).crop(EDGES), EDGES[:2])
     back.paste(lid.crop(TOP_BOTTOM), TOP_BOTTOM[:2])
-    back.resize((OUT_W, OUT_H), Image.LANCZOS).save(OUT / "psx_case_back.jpg", quality=88, optimize=True)
+    back.resize((OUT_W, OUT_H), Image.LANCZOS).save(OUT / "case_back.jpg", quality=88, optimize=True)
 
-    tray.resize((OUT_W, OUT_H), Image.LANCZOS).save(OUT / "psx_case_inner.jpg", quality=88, optimize=True)
-    for name in ("psx_case_front.png", "psx_case_back.jpg", "psx_case_inner.jpg", "psx_case_hinge.png", "psx_case_lidback.png", "psx_disc.png"):
+    tray.resize((OUT_W, OUT_H), Image.LANCZOS).save(OUT / "case_inner.jpg", quality=88, optimize=True)
+    for name in ("case_front.png", "case_back.jpg", "case_inner.jpg", "case_hinge.png", "case_lidback.png", "case_disc.png"):
         print(name, (OUT / name).stat().st_size // 1024, "KB")
 
 

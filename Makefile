@@ -7,26 +7,177 @@ SHELL := /bin/bash
 
 -include .env
 
+# Station: which system's app to build (its profile is src/profiles/<SYSTEM>.h): saturn, YmirStation with Ymir (the
+# default), or pce, TurboStation with Geargrafx. Each has its own title ID, data folder and sce_sys art.
+SYSTEM ?= saturn
+ifeq ($(SYSTEM),saturn)
+STATION_DEFINITIONS :=
+else ifeq ($(SYSTEM),pce)
+STATION_DEFINITIONS := STATION_SYSTEM_PCE=1
+APP_CORE ?= geargrafx
+APP_PARAM ?= systems/pce/sce_sys/param.json
+APP_SCE_SYS ?= systems/pce/sce_sys
+else ifeq ($(SYSTEM),stub)
+# StubStation: the built-in test core (src/core/stub_core.c), no emulator to build
+STATION_DEFINITIONS := STATION_SYSTEM_STUB=1
+APP_CORE ?= stub
+APP_PARAM ?= systems/stub/sce_sys/param.json
+APP_SCE_SYS ?= systems/stub/sce_sys
+else ifeq ($(SYSTEM),md)
+# MegaStation: BlastEm, the Mega Drive / Genesis and Sega CD emulator
+STATION_DEFINITIONS := STATION_SYSTEM_MD=1
+APP_CORE ?= blastem
+APP_PARAM ?= systems/md/sce_sys/param.json
+APP_SCE_SYS ?= systems/md/sce_sys
+else ifeq ($(SYSTEM),snes)
+# CycleStation: bsnes, the cycle-accurate Super Nintendo emulator
+STATION_DEFINITIONS := STATION_SYSTEM_SNES=1
+APP_CORE ?= bsnes
+APP_PARAM ?= systems/snes/sce_sys/param.json
+APP_SCE_SYS ?= systems/snes/sce_sys
+# NEW-STATION: a new system's block goes here (tools/new-station.py writes it)
+else
+$(error SYSTEM must be saturn, pce, md, snes or stub (or a system tools/new-station.py added))
+endif
+export SYSTEM
+
 # v2: Vulkan through the linked RADV driver (APP_VULKAN=0 builds without it).
 APP_VULKAN ?= 1
 ifeq ($(APP_VULKAN),1)
-APP_DEFINITIONS ?= SwanStationPS5_HAVE_CURL=1 SwanStationPS5_VULKAN=1
+APP_DEFINITIONS ?= SwanStationPS5_HAVE_CURL=1 SwanStationPS5_VULKAN=1 $(STATION_DEFINITIONS)
 SwanStationPS5_VULKAN_INCLUDE := .deps/native/radv-release/include
 else
-APP_DEFINITIONS ?= SwanStationPS5_HAVE_CURL=1
+APP_DEFINITIONS ?= SwanStationPS5_HAVE_CURL=1 $(STATION_DEFINITIONS)
 endif
 # RetroAchievements: rcheevos (MIT), built by tools/build-rcheevos.sh.
 SwanStationPS5_RCHEEVOS := build/rcheevos-ps5/librcheevos.a
 # Games on NFS servers: libnfs (LGPL-2.1-or-later), built by tools/build-libnfs.sh.
 SwanStationPS5_LIBNFS := build/libnfs-ps5/libnfs.a
-APP_INCLUDE_PATHS ?= third_party/swanstation/dep/libretro-common/include third_party/stb examples/update-check third_party/rcheevos/include third_party/swanstation/dep/libchdr/include third_party/libnfs/include third_party/libnfs/mount $(SwanStationPS5_VULKAN_INCLUDE)
+# YmirStation: the emulator. ymir (Ymir, the Sega Saturn emulator: tools/build-ymir.sh) is the only one built and linked;
+# swanstation builds SwanStationPS5 as it was. src/SwanStationPS5.h picks the same core (SwanStationPS5_CORE_YMIR).
+# geargrafx (SYSTEM=pce): Geargrafx, the PC Engine emulator, built by tools/build-geargrafx.sh.
+# blastem (SYSTEM=md): BlastEm, the Mega Drive / Genesis and Sega CD emulator, built by tools/build-blastem.sh.
+# bsnes (SYSTEM=snes): bsnes, the Super Nintendo emulator, built by tools/build-bsnes.sh.
+APP_CORE ?= ymir
+ifeq ($(APP_CORE),geargrafx)
+# libchdr's headers are Geargrafx's own, copied by tools/build-geargrafx.sh (src/ra/chd_reader.c calls its gg_chd_*)
+SwanStationPS5_CHDR_INCLUDE := build/geargrafx-ps5/include
+SwanStationPS5_GEARGRAFX := build/geargrafx-ps5/libgeargrafx.a
+# as the Saturn's: the PS1 data the app doesn't use, and the Saturn's picture lists
+APP_ASSETS_EXCLUDE ?= sbi_files cheats-index.txt chtdb-index.txt chtdb-patches-index.txt bezels-index.txt \
+	boxarts-index.txt snaps-index.txt titles-index.txt game-kinds.txt game-tips.txt qr-github.png \
+	saturn-bezels-index.txt saturn-boxarts-index.txt saturn-snaps-index.txt saturn-titles-index.txt \
+	md-bezels-index.txt md-boxarts-index.txt md-snaps-index.txt md-titles-index.txt \
+	mdcd-bezels-index.txt mdcd-boxarts-index.txt mdcd-snaps-index.txt mdcd-titles-index.txt \
+	32x-bezels-index.txt 32x-boxarts-index.txt 32x-snaps-index.txt 32x-titles-index.txt \
+	snes-bezels-index.txt snes-boxarts-index.txt snes-snaps-index.txt snes-titles-index.txt \
+	fonts/IBMPlexSans-400.ttf fonts/IBMPlexSans-600.ttf fonts/Fraunces-600.ttf fonts/WorkSans-400.ttf \
+	fonts/FiraSans-400.ttf fonts/FiraSans-600.ttf \
+	fonts/Roboto-400.ttf fonts/Roboto-600.ttf case_lidback_tall.png case_spine.png
+# TurboStation's case art and its HuCard (tools/make-ymirstation-case-textures.py --system pce) and its theme fonts
+# (tools/make-turbostation-fonts.py), over the shared assets; YmirStation's theme fonts left out above
+APP_ASSETS_OVERLAY ?= systems/pce/assets
+GEARGRAFX_SOURCE ?= third_party/geargrafx
+APP_CORE_LICENSES ?= $(GEARGRAFX_SOURCE)/LICENSE:LICENSE-Geargrafx.txt
+APP_THIRD_PARTY ?= systems/pce/THIRD-PARTY.txt
+else ifeq ($(APP_CORE),stub)
+# the tall case's pictures, left out of a system whose profile keeps every game in a jewel case (STATION_JEWEL_ONLY)
+ifeq ($(shell grep -q '^.define STATION_JEWEL_ONLY' src/profiles/$(SYSTEM).h 2>/dev/null && echo yes),yes)
+STATION_TALL_ART_EXCLUDE := case_lidback_tall.png case_spine.png
+endif
+# StubStation: the built-in test core, no emulator archive and no libchdr (src/ra/chd_reader.c does without); the PS1's,
+# the Saturn's and the PC Engine's data left out, as are YmirStation's and TurboStation's theme fonts
+APP_ASSETS_EXCLUDE ?= sbi_files cheats-index.txt chtdb-index.txt chtdb-patches-index.txt bezels-index.txt \
+	boxarts-index.txt snaps-index.txt titles-index.txt game-kinds.txt game-tips.txt qr-github.png \
+	saturn-bezels-index.txt saturn-boxarts-index.txt saturn-snaps-index.txt saturn-titles-index.txt \
+	pce-bezels-index.txt pce-boxarts-index.txt pce-snaps-index.txt pce-titles-index.txt \
+	pcecd-bezels-index.txt pcecd-boxarts-index.txt pcecd-snaps-index.txt pcecd-titles-index.txt \
+	sgx-bezels-index.txt sgx-boxarts-index.txt sgx-snaps-index.txt sgx-titles-index.txt \
+	md-bezels-index.txt md-boxarts-index.txt md-snaps-index.txt md-titles-index.txt \
+	mdcd-bezels-index.txt mdcd-boxarts-index.txt mdcd-snaps-index.txt mdcd-titles-index.txt \
+	32x-bezels-index.txt 32x-boxarts-index.txt 32x-snaps-index.txt 32x-titles-index.txt \
+	snes-bezels-index.txt snes-boxarts-index.txt snes-snaps-index.txt snes-titles-index.txt \
+	fonts/IBMPlexSans-400.ttf fonts/IBMPlexSans-600.ttf fonts/Fraunces-600.ttf fonts/WorkSans-400.ttf \
+	$(STATION_TALL_ART_EXCLUDE)
+# its case art and no-cover picture (tools/make-station-art.py, tools/make-ymirstation-case-textures.py --system), over
+# the shared assets. A new system (tools/new-station.py) builds this way, with its own folder, until its emulator is in.
+APP_ASSETS_OVERLAY ?= systems/$(SYSTEM)/assets
+APP_THIRD_PARTY ?= systems/$(SYSTEM)/THIRD-PARTY.txt
+APP_CORE_LICENSES ?= LICENSE:LICENSE-$(SYSTEM).txt
+else ifeq ($(APP_CORE),blastem)
+# MegaStation: BlastEm's libretro core and its libchdr (headers copied by tools/build-blastem.sh, for src/ra/chd_reader.c's
+# md_chd_*); the PS1's, the Saturn's and the PC Engine's data left out, as are the other apps' theme fonts
+SwanStationPS5_CHDR_INCLUDE := build/blastem-ps5/include
+SwanStationPS5_BLASTEM := build/blastem-ps5/libblastem.a
+APP_ASSETS_EXCLUDE ?= sbi_files cheats-index.txt chtdb-index.txt chtdb-patches-index.txt bezels-index.txt \
+	boxarts-index.txt snaps-index.txt titles-index.txt game-kinds.txt game-tips.txt qr-github.png \
+	saturn-bezels-index.txt saturn-boxarts-index.txt saturn-snaps-index.txt saturn-titles-index.txt \
+	pce-bezels-index.txt pce-boxarts-index.txt pce-snaps-index.txt pce-titles-index.txt \
+	pcecd-bezels-index.txt pcecd-boxarts-index.txt pcecd-snaps-index.txt pcecd-titles-index.txt \
+	sgx-bezels-index.txt sgx-boxarts-index.txt sgx-snaps-index.txt sgx-titles-index.txt \
+	snes-bezels-index.txt snes-boxarts-index.txt snes-snaps-index.txt snes-titles-index.txt \
+	fonts/IBMPlexSans-400.ttf fonts/IBMPlexSans-600.ttf fonts/Fraunces-600.ttf fonts/WorkSans-400.ttf
+# its case art (tall and jewel) and no-cover picture, over the shared assets
+APP_ASSETS_OVERLAY ?= systems/md/assets
+BLASTEM_SOURCE ?= third_party/blastem
+APP_CORE_LICENSES ?= $(BLASTEM_SOURCE)/COPYING:LICENSE-BlastEm.txt
+APP_THIRD_PARTY ?= systems/md/THIRD-PARTY.txt
+else ifeq ($(APP_CORE),bsnes)
+# CycleStation: bsnes's libretro core (tools/build-bsnes.sh), no libchdr (src/ra/chd_reader.c does without); the other
+# systems' data and theme fonts left out, and the tall case's pictures (every game is in a box)
+SwanStationPS5_BSNES := build/bsnes-ps5/libbsnes.a
+APP_ASSETS_EXCLUDE ?= sbi_files cheats-index.txt chtdb-index.txt chtdb-patches-index.txt bezels-index.txt \
+	boxarts-index.txt snaps-index.txt titles-index.txt game-kinds.txt game-tips.txt qr-github.png \
+	saturn-bezels-index.txt saturn-boxarts-index.txt saturn-snaps-index.txt saturn-titles-index.txt \
+	pce-bezels-index.txt pce-boxarts-index.txt pce-snaps-index.txt pce-titles-index.txt \
+	pcecd-bezels-index.txt pcecd-boxarts-index.txt pcecd-snaps-index.txt pcecd-titles-index.txt \
+	sgx-bezels-index.txt sgx-boxarts-index.txt sgx-snaps-index.txt sgx-titles-index.txt \
+	md-bezels-index.txt md-boxarts-index.txt md-snaps-index.txt md-titles-index.txt \
+	mdcd-bezels-index.txt mdcd-boxarts-index.txt mdcd-snaps-index.txt mdcd-titles-index.txt \
+	32x-bezels-index.txt 32x-boxarts-index.txt 32x-snaps-index.txt 32x-titles-index.txt \
+	fonts/IBMPlexSans-400.ttf fonts/IBMPlexSans-600.ttf fonts/Fraunces-600.ttf fonts/WorkSans-400.ttf \
+	case_lidback_tall.png case_spine.png
+APP_ASSETS_OVERLAY ?= systems/snes/assets
+BSNES_SOURCE ?= third_party/bsnes
+APP_CORE_LICENSES ?= $(BSNES_SOURCE)/LICENSE.txt:LICENSE-bsnes.txt $(BSNES_SOURCE)/GPLv3.txt:LICENSE-bsnes-GPLv3.txt
+APP_THIRD_PARTY ?= systems/snes/THIRD-PARTY.txt
+else ifeq ($(APP_CORE),ymir)
+# libretro.h still comes from SwanStation's source (headers only); libchdr's headers are Ymir's own, copied by
+# tools/build-ymir.sh, so src/ra/chd_reader.c reads its structures as the libchdr it calls lays them out.
+SwanStationPS5_CHDR_INCLUDE := build/ymir-ps5/include
+SwanStationPS5_YMIR := build/ymir-ps5/libymir.a
+# PS1 data the Saturn app doesn't use, left out of its folder: LibCrypt patches, PS1 cheat lists, the PS1 artwork lists
+# (the Saturn's are saturn-*-index.txt), PS1 game kinds and tips, SwanStationPS5's theme fonts (YmirStation's themes have
+# their own). The app does without each of them.
+APP_ASSETS_EXCLUDE ?= sbi_files cheats-index.txt chtdb-index.txt chtdb-patches-index.txt bezels-index.txt \
+	boxarts-index.txt snaps-index.txt titles-index.txt game-kinds.txt game-tips.txt qr-github.png \
+	pce-bezels-index.txt pce-boxarts-index.txt pce-snaps-index.txt pce-titles-index.txt \
+	pcecd-bezels-index.txt pcecd-boxarts-index.txt pcecd-snaps-index.txt pcecd-titles-index.txt \
+	sgx-bezels-index.txt sgx-boxarts-index.txt sgx-snaps-index.txt sgx-titles-index.txt \
+	md-bezels-index.txt md-boxarts-index.txt md-snaps-index.txt md-titles-index.txt \
+	mdcd-bezels-index.txt mdcd-boxarts-index.txt mdcd-snaps-index.txt mdcd-titles-index.txt \
+	32x-bezels-index.txt 32x-boxarts-index.txt 32x-snaps-index.txt 32x-titles-index.txt \
+	snes-bezels-index.txt snes-boxarts-index.txt snes-snaps-index.txt snes-titles-index.txt \
+	fonts/IBMPlexSans-400.ttf fonts/IBMPlexSans-600.ttf fonts/Fraunces-600.ttf fonts/WorkSans-400.ttf
+# The licences of what is built in: Ymir (GPL-3.0) instead of SwanStation, which isn't
+YMIR_SOURCE ?= third_party/ymir
+APP_CORE_LICENSES ?= $(YMIR_SOURCE)/LICENSE:LICENSE-Ymir.txt
+else
+SwanStationPS5_CHDR_INCLUDE := third_party/swanstation/dep/libchdr/include
+endif
+# Every Station app's param.json asks for VRR (attribute3 524352: the PS5 then offers 60 Hz modes the TV follows). A
+# second package with another attribute3 (APP_COMPAT_ATTRIBUTE3, tools/build.sh: dist/120hz/) is built only when set: 64
+# alone only takes VRR away, and the flag that gives a fixed 120 Hz is not known yet.
+APP_INCLUDE_PATHS ?= third_party/swanstation/dep/libretro-common/include third_party/stb examples/update-check third_party/rcheevos/include $(SwanStationPS5_CHDR_INCLUDE) third_party/libnfs/include third_party/libnfs/mount $(SwanStationPS5_VULKAN_INCLUDE)
 ifeq ($(APP_VULKAN),1)
+ifeq ($(APP_CORE),swanstation)
 # SwanStation (Vulkan renderer), built by tools/build-swanstation.sh
 SwanStationPS5_SWANSTATION := build/swanstation-ps5/libswanstation.a
+endif
 # Frame generation (AMD FSR 3's frame interpolation, from PS5SX2), built by tools/build-framegen.sh
 SwanStationPS5_FRAMEGEN := build/framegen-ps5/libframegen.a
 endif
-APP_STATIC_ARCHIVES ?= $(SwanStationPS5_LIBNFS) $(SwanStationPS5_RCHEEVOS) $(SwanStationPS5_SWANSTATION) $(SwanStationPS5_FRAMEGEN)
+APP_STATIC_ARCHIVES ?= $(SwanStationPS5_LIBNFS) $(SwanStationPS5_RCHEEVOS) $(SwanStationPS5_YMIR) $(SwanStationPS5_GEARGRAFX) $(SwanStationPS5_BLASTEM) $(SwanStationPS5_BSNES) $(SwanStationPS5_SWANSTATION) $(SwanStationPS5_FRAMEGEN)
 APP_RUNTIME_MODULES ?=
 # fcntl: console_curl. The allocator family: ps5_heap.c (the C heap is too small). The file family: src/nfs/nfs.cpp
 # (a game on an /nfs share is read through libnfs by the scan and by the core alike).
@@ -69,7 +220,7 @@ USE_CCACHE ?= 1
 export BUILD_JOBS USE_CCACHE
 export HOST_CC HOST_CXX HOST_TEST_CFLAGS HOST_TEST_CXXFLAGS HOST_TEST_LDFLAGS
 export APP_VULKAN APP_DEFINITIONS APP_INCLUDE_PATHS APP_STATIC_ARCHIVES APP_RUNTIME_MODULES APP_WRAP_SYMBOLS
-export APP_SOURCE_DIR APP_PARAM APP_SCE_SYS APP_ASSETS APP_ROOT_FILES
+export APP_COMPAT_ATTRIBUTE3 APP_SOURCE_DIR APP_PARAM APP_SCE_SYS APP_ASSETS APP_ASSETS_OVERLAY APP_THIRD_PARTY APP_ROOT_FILES APP_ASSETS_EXCLUDE APP_CORE_LICENSES
 export APP_LAPY_HELPER
 export PACBREW_PACKAGES PACBREW_INCLUDE_PATHS PACBREW_STATIC_ARCHIVES
 export PS5_HOST FTP_PORT DEPLOY_FORMAT PS5_FTP_USER PS5_FTP_PASSWORD DEPLOY_DRY_RUN
@@ -94,13 +245,26 @@ doctor:
 	@printf '%s\n' '==> [doctor] Checking the Linux/WSL host without changing it'
 	@bash tools/doctor.sh
 
-test: test-unit test-integration test-elevation test-update-check test-self-update test-black-frames test-radv-sync test-stats test-state-save
+test: test-saturn-db test-unit test-integration test-elevation test-update-check test-self-update test-black-frames test-radv-sync test-stats test-state-save
 
 .PHONY: test-black-frames
+# CycleStation: test cartridges checked on real consoles, run through CycleStation's bsnes on this PC
+# (tools/test-snes-accuracy.py; SNES_TEST_ROMS: the folder holding them)
+.PHONY: test-snes-accuracy
+test-snes-accuracy:
+	@python3 tools/test-snes-accuracy.py --roms "$(SNES_TEST_ROMS)"
+
 test-black-frames:
 	@mkdir -p build/tests
 	@$(HOST_CC) -std=c11 -O2 -Wall -Wextra -Wpedantic -Werror -Isrc tests/test_black_frames.c -o build/tests/test_black_frames
 	@build/tests/test_black_frames
+
+.PHONY: test-saturn-db
+# YmirStation: src/saturn_db.c (Redump's Saturn list, titles, regions, picture names) on the PC.
+test-saturn-db:
+	@mkdir -p build/tests
+	@$(HOST_CC) -std=c11 -O2 -Wall -Wextra -Wpedantic -Werror -Isrc tests/test_saturn_db.c src/saturn_db.c -o build/tests/test_saturn_db
+	@cd build/tests && ./test_saturn_db
 
 .PHONY: test-radv-sync
 test-radv-sync:
@@ -316,8 +480,22 @@ endif
 core:
 	@bash tools/build-libnfs.sh
 	@bash tools/build-rcheevos.sh ps5
+ifeq ($(APP_CORE),ymir)
+	@bash tools/build-ymir.sh
+endif
+ifeq ($(APP_CORE),geargrafx)
+	@bash tools/build-geargrafx.sh
+endif
+ifeq ($(APP_CORE),blastem)
+	@bash tools/build-blastem.sh
+endif
+ifeq ($(APP_CORE),bsnes)
+	@bash tools/build-bsnes.sh
+endif
 ifeq ($(APP_VULKAN),1)
+ifeq ($(APP_CORE),swanstation)
 	@bash tools/build-swanstation.sh
+endif
 	@bash tools/build-framegen.sh
 endif
 

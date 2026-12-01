@@ -206,8 +206,11 @@ void draw_circle(float cx, float cy, float radius, uint32_t argb)
 void draw_switch(float x, float y, float h, float t)
 {
     float w = h * 2.1f;
-    draw_rrect(x, y, w, h, h * 0.5f, argb_lerp(TH_SWITCH_OFF, TH_SWITCH_ON, t));
-    draw_circle(x + h * 0.5f + (w - h) * t, y + h * 0.5f, h * 0.36f, 0xffffffffu);
+    const uint32_t track = argb_lerp(TH_SWITCH_OFF, TH_SWITCH_ON, t);
+    draw_rrect(x, y, w, h, h * 0.5f, track);
+    /* the knob white, or black on a track nearly white (Midnight's "on"), so it always stands out */
+    const float lum = (0.2126f * ((track >> 16) & 0xff) + 0.7152f * ((track >> 8) & 0xff) + 0.0722f * (track & 0xff)) / 255.0f;
+    draw_circle(x + h * 0.5f + (w - h) * t, y + h * 0.5f, h * 0.36f, lum > 0.75f ? 0xff000000u : 0xffffffffu);
 }
 
 float draw_choice(float right_x, float y, float h, float text_size, uint32_t fill, uint32_t text_argb,

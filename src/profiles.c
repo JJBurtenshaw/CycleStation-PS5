@@ -65,7 +65,7 @@ static void save_list(void)
     FILE *f = fopen(path, "w");
     if (!f)
         return;
-    fprintf(f, "# SwanStationPS5 profiles (each has a folder in profiles/)\n");
+    fprintf(f, "# " SwanStationPS5_TITLE " profiles (each has a folder in profiles/)\n");
     for (int i = 1; i < count; ++i)
         fprintf(f, "%s\n", names[i]);
     fclose(f);
@@ -189,6 +189,9 @@ bool profiles_switch(int i)
     {
         fclose(f);
         config_load(&app.global, app.paths.config);
+#if defined(STATION_MD)
+        app_md_bios_sync();
+#endif
     }
     else
     {
@@ -202,6 +205,7 @@ bool profiles_switch(int i)
     theme_apply(app.global.theme);
     sfx_configure(app.global.ui_sound, (app.global.ui_volume + 1) * 25);
     stats_load(app.paths.user);
+    app_migrate_ids(); /* this profile's states and records, kept by title before 0.9.0 */
     ra_init(&app.paths);
     char path[SwanStationPS5_PATH_MAX];
     current_path(path, sizeof(path));

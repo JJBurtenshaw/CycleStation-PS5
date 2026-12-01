@@ -183,7 +183,7 @@ void sfx_init(int rate)
     free(disc_sound.frames);
     free(notification_sound.frames);
     char path[512];
-    plat_asset_path(path, sizeof(path), "psxdiscsound.wav");
+    plat_asset_path(path, sizeof(path), "disc_spin.wav");
     disc_sound = load_wav(path, rate);
     plat_asset_path(path, sizeof(path), "notification.wav");
     notification_sound = load_wav(path, rate);

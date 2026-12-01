@@ -43,13 +43,20 @@ ranlib=$(command -v llvm-ranlib-18 || command -v llvm-ranlib || command -v ranli
     exit 2
 }
 
+# a download that fails (its source gone or unreachable): the project's own copy, tools/station/restore-deps.sh
+fetch() { # url file sha256
+    if [[ -f $2 ]] && printf '%s  %s\n' "$3" "$2" | sha256sum --check --strict >/dev/null 2>&1; then return 0; fi
+    rm -f -- "$2"
+    if wget -q "$1" -O "$2.download"; then mv "$2.download" "$2"; return 0; fi
+    rm -f -- "$2.download"
+    echo "==> [deps] $1 can't be downloaded: the project's own copy" >&2
+    bash "$root/tools/station/restore-deps.sh" downloads >&2 && [[ -f $2 ]]
+}
 mkdir -p "$cache"
 if ! $skip_sdk && [[ ! -x "$sdk/bin/prospero-lld" ]]; then
     archive="$cache/ps5-payload-sdk.zip"
-    temporary="$archive.download"
-    wget -q "$sdk_url" -O "$temporary"
-    printf '%s  %s\n' "$sdk_hash" "$temporary" | sha256sum --check --strict
-    mv "$temporary" "$archive"
+    fetch "$sdk_url" "$archive" "$sdk_hash"
+    printf '%s  %s\n' "$sdk_hash" "$archive" | sha256sum --check --strict
     unzip -q -o "$archive" -d "$cache"
 fi
 if ! $skip_sdk && [[ ! -x "$sdk/bin/prospero-lld" || ! -d "$sdk/target/include" ]]; then
@@ -62,15 +69,7 @@ if [[ -z $zlib_library || ! -f $zlib_root/usr/include/zlib.h ||
     ! -f $zlib_stamp || $(<"$zlib_stamp") != "$zlib_version" ]]; then
     echo "==> [deps] Building pinned zlib $zlib_version from source" >&2
     mkdir -p "$zlib_directory"
-    if [[ -f $zlib_archive ]] &&
-        ! printf '%s  %s\n' "$zlib_hash" "$zlib_archive" |
-            sha256sum --check --strict >/dev/null 2>&1; then
-        rm -f -- "$zlib_archive"
-    fi
-    if [[ ! -f $zlib_archive ]]; then
-        wget -q "$zlib_url" -O "$zlib_archive.download"
-        mv "$zlib_archive.download" "$zlib_archive"
-    fi
+    fetch "$zlib_url" "$zlib_archive" "$zlib_hash"
     printf '%s  %s\n' "$zlib_hash" "$zlib_archive" | sha256sum --check --strict >/dev/null
     rm -rf -- "$zlib_source" "$zlib_root"
     tar -xzf "$zlib_archive" -C "$zlib_directory"

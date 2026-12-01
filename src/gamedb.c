@@ -14,6 +14,7 @@
 #include "app.h"
 #include "disc.h"
 #include "net.h"
+#include "saturn_db.h"
 
 #include <SDL2/SDL.h>
 #include <dirent.h>
@@ -23,12 +24,29 @@
 #include <sys/stat.h>
 #include <time.h>
 
+#if defined(SwanStationPS5_CORE_YMIR)
+/* YmirStation: Redump's Saturn list, as libretro-database carries it (YmirPS5's cover catalog uses it too), turned
+ * into the same index by saturn_dat_index: each product number's title, Redump name and region. */
+#define GAMEDB_URL "https://raw.githubusercontent.com/libretro/libretro-database/master/metadat/redump/Sega%20-%20Saturn.dat"
+#define GAMEDB_SATURN 1
+#elif defined(SwanStationPS5_STATION)
+/* a system without a game list here (yet): titles come from the files' names, and nothing is downloaded */
+#define GAMEDB_URL ""
+#define GAMEDB_SATURN 0
+#define GAMEDB_NONE 1
+#else
 #define GAMEDB_URL "https://raw.githubusercontent.com/stenzek/duckstation/master/data/resources/gamedb.yaml"
+#define GAMEDB_SATURN 0
+#endif
 #define REFRESH_DAYS 30
 
 static SDL_atomic_t state; /* 0 idle, 1 downloading, 2 a new index is there */
 /* the index's first line: the version of its format */
+#if GAMEDB_SATURN
+#define GAMEDB_HEADER SATURN_DB_HEADER
+#else
 #define GAMEDB_HEADER "#v13"
+#endif
 
 static char yaml_path[SwanStationPS5_PATH_MAX], index_path[SwanStationPS5_PATH_MAX];
 
@@ -316,7 +334,7 @@ static int fetch_main(void *unused)
     char part[SwanStationPS5_PATH_MAX + 8];
     snprintf(part, sizeof(part), "%s.part", yaml_path);
     NetResult r = net_download(GAMEDB_URL, part);
-    bool ok = r == NET_OK && build_index(part, index_path);
+    bool ok = r == NET_OK && (GAMEDB_SATURN ? saturn_dat_index(part, index_path) > 0 : build_index(part, index_path));
     remove(part);
     SwanStationPS5_log("gamedb: %s", ok ? "index written" : r == NET_OK ? "could not read the database" : "download failed");
     SDL_AtomicSet(&state, ok ? 2 : 0);
@@ -350,9 +368,9 @@ static void load(void)
     while (fgets(line, sizeof(line), f))
     {
         line[strcspn(line, "\r\n")] = '\0';
-        char *field[10] = {0};
+        char *field[12] = {0}; /* the last two: a Saturn disc's Redump name and region */
         char *p = line;
-        for (int i = 0; i < 10 && p; ++i)
+        for (int i = 0; i < 12 && p; ++i)
         {
             field[i] = p;
             p = strchr(p, '\t');
@@ -381,6 +399,10 @@ static void load(void)
         g->min_players = atoi(field[6]);
         g->max_players = atoi(field[7]);
         g->flags = (unsigned)strtoul(field[8], NULL, 16);
+        if (field[10])
+            str_copy(g->full_name, sizeof(g->full_name), field[10]);
+        if (field[11])
+            str_copy(g->region, sizeof(g->region), field[11]);
         for (char *tag = field[9] ? field[9] : (char *)""; *tag;)
         {
             char *end = strchr(tag, ';');
@@ -459,6 +481,9 @@ static void remove_old_indexes(const char *dir)
 
 void gamedb_start(void)
 {
+#if defined(GAMEDB_NONE)
+    return;
+#endif
     path_join(index_path, sizeof(index_path), app.paths.root, "cache/" GAMEDB_INDEX_FILE);
     path_join(yaml_path, sizeof(yaml_path), app.paths.root, "cache/gamedb.yaml");
     char dir[SwanStationPS5_PATH_MAX];
@@ -492,7 +517,10 @@ const GameInfo *gamedb_get(const char *serial)
     if (!loaded)
         load();
     char want[16];
-    if (!serial || !serial[0] || !games || !disc_format_serial(serial, want, sizeof(want)))
+    /* the index's key: a PS1 serial formatted, a Saturn product number as saturn_serial_key writes it */
+    bool keyed = GAMEDB_SATURN ? saturn_serial_key(serial ? serial : "", want, sizeof(want))
+                               : disc_format_serial(serial ? serial : "", want, sizeof(want));
+    if (!serial || !serial[0] || !games || !keyed)
         return NULL;
     int lo = 0, hi = game_count - 1;
     while (lo <= hi)

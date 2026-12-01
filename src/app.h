@@ -25,6 +25,7 @@ enum Screen
     SCREEN_PROFILE,
     SCREEN_RA_LOGIN,
     SCREEN_TEXT_INPUT,
+    SCREEN_SETUP,
     SCREEN_COUNT
 };
 
@@ -39,6 +40,7 @@ typedef struct
     const Game *game;         /* running game, NULL on the shelf */
     const Game *settings_game; /* the shelf's game whose own settings Settings edits (opened from the shelf), else NULL */
     int game_index;           /* its library index */
+    bool md_bios_reload;      /* MegaStation: a Sega CD BIOS chosen while a game ran; Console reset starts it again */
     enum Screen screen;
     enum Screen settings_return;
     bool settings_preview;    /* Settings opened from a game: the touchpad hides it and the game runs, to see the changes live */
@@ -69,7 +71,28 @@ void app_message_box(const char *message);
 void app_draw_game(uint8_t dim);
 void app_state_path(char *out, size_t size, int slot);
 void app_describe_bios(char *out, size_t size);
+#if defined(STATION_SNES) || defined(STATION_MD) || defined(SwanStationPS5_CORE_YMIR)
+/* YmirStation: the Saturn BIOS a row is named after ("Saturn BIOS (Japan)"). CycleStation: the firmware of the coprocessor a Settings row is named after ("Cx4 (Mega Man X2, X3)"): its file and
+ * whether it's in the BIOS folder (src/main.c). MegaStation: the BIOS a row is named after ("Sega CD (USA)"). */
+void app_describe_firmware(const char *row, char *out, size_t size);
+#endif
+#if defined(STATION_MD)
+/* MegaStation: the Sega CD BIOS chosen for each region to the host; Left / Right on a Sega CD row of the BIOS page
+ * (false: not one, or only one BIOS of its region) */
+void app_md_bios_sync(void);
+bool app_md_bios_step(const char *row, int delta);
+#endif
+#if defined(SwanStationPS5_CORE_YMIR)
+/* YmirStation: Left / Right on a Saturn BIOS row of Settings > About (false: not one, or only one BIOS) */
+bool app_saturn_bios_step(const char *row, int delta);
+#endif
 void app_rescan(void);
+/* moves what games without a serial kept under their title before 0.9.0 to each one's own id (main.c) */
+void app_migrate_ids(void);
+void app_rescan_report(void); /* app_rescan, then says how many games there are (once an NFS share's are in) */
+/* True while NFS shares (Settings > System) are being mounted or their games listed: the shelf says so instead of
+ * calling itself empty. */
+bool app_library_loading(void);
 void app_restart_covers(void);
 /* The controller that moves through the app (the shelf, Settings, dialogs): player 1's; the others are only for playing.
  * If player 1's isn't connected, the first one that is, so the console is never left without a way to move. */
@@ -78,7 +101,7 @@ int app_nav_pad(void);
 void app_start_game(int index, bool resume);
 /* X on a game that stands for a disc in the drive not in the library yet: asks about it again (true: nothing else starts) */
 bool app_disc_pending(int index);
-/* Boots the console's BIOS with no disc (Settings > About > Start BIOS) */
+/* Boots the console's BIOS with no disc (Settings > System > Start BIOS) */
 void app_start_bios(void);
 void app_stop_game(void);
 /* Path of a game's own settings file. */
@@ -109,11 +132,13 @@ void library_stats_screen(uint32_t pressed);
 void library_stats_open(enum Screen back_to);
 /* The game's manual: page images in <game folder>/manual/ (0 when none). */
 int manual_page_count(void);
+void manual_prefetch(const Game *g); /* reads the game's manual folder on a thread, as it starts */
 void manual_open(void);
 void manual_screen(uint32_t pressed);
 void cheat_search_open(void);
 /* Text guides beside the game (.txt): how many, and the reader. */
 int guide_count(void);
+void guide_prefetch(const Game *g); /* reads the game's folder for guides on a thread, as it starts */
 void guide_open(void);
 void guide_screen(uint32_t pressed);
 /* Your RetroAchievements profile. */
@@ -123,6 +148,14 @@ typedef void (*TextInputDone)(const char *text);
 void textinput_open(enum Screen back_to, const char *title, const char *prompt, const char *initial,
                     TextInputDone done);
 void textinput_screen(uint32_t pressed);
+/* The first start's setup (ui/setup_screen.c): language, theme, games, BIOS, screen, game menu, online; back to
+ * `back_to` when done or skipped. */
+void setup_open(enum Screen back_to);
+void setup_screen(uint32_t pressed);
+/* VRR as last seen (screen.txt): 1 on, 0 off, -1 not known yet */
+int app_screen_vrr(void);
+/* the package asks for VRR (60 Hz modes the TV follows; no fixed 120 Hz) */
+bool app_vrr_package(void);
 void login_open(enum Screen back_to);   /* RetroAchievements sign-in, typed on the console */
 void login_screen(uint32_t pressed);
 void profile_screen(uint32_t pressed);
@@ -133,9 +166,9 @@ void shelf_init(int last_game);
 void shelf_select_game(int library_index);
 /* Nothing is open on the shelf (no Continue box, no launch under way, no cover picker). */
 bool shelf_idle(void);
-/* The picture the shelf shows for a game without a cover (assets/nocover2.png). Not to be freed. */
+/* The picture the shelf shows for a game without a cover (assets/nocover.png). Not to be freed. */
 struct PlatTexture *shelf_no_cover(void);
-/* A game's cover for screens other than the shelf: assets/nocover2.png when it has none. Not to be freed. */
+/* A game's cover for screens other than the shelf: assets/nocover.png when it has none. Not to be freed. */
 struct PlatTexture *shelf_cover_or_none(int index);
 /* Puts the cursor on the game and starts it: a disc put in the drive. When the game has a quick-resume save, the
  * Continue or Start over box comes first. With `direct` (the app was opened by the disc daemon, nobody is watching) and
@@ -159,5 +192,6 @@ typedef struct
     const char *label;
 } HintCombo;
 void app_draw_hints_right(const HintCombo *items, int count);
+void app_draw_hints_both(const int *glyphs, const char *const *labels, int count, const HintCombo *items, int items_count);
 
 #endif

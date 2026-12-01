@@ -16,6 +16,7 @@
 #define SwanStationPS5_NFS_H
 
 #include <stdbool.h>
+#include <stdint.h>
 #include <stddef.h>
 
 #define NFS_MAX_SHARES 8
@@ -57,6 +58,11 @@ extern "C"
     void nfs_mount_begin(int timeout_ms);
     /* True while the mount begun by nfs_mount_begin has not finished. */
     bool nfs_mount_running(void);
+    bool nfs_mount_busy(void);
+    void nfs_set_whole_file(bool on); /* Settings > System > Load whole disc into memory */
+    /* Settings > System > Keep disc copies on the console: a disc read whole is written to dir, and read from there the
+     * next time; the least recently played go past limit_bytes (0: none kept, the ones there removed) */
+    void nfs_set_disc_copies(const char *dir, uint64_t limit_bytes); /* mounting, or mounted and the rescan for it not run yet */
     /* True once, when the mount begun by nfs_mount_begin has finished. */
     bool nfs_mount_finished(void);
 

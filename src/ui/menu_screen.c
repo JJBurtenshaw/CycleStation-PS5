@@ -82,8 +82,14 @@ static struct
     float cheat_y, cheat_scroll;
 } M;
 
+/* how long the menu takes to come up, in the log (the first L3+R3 of a game waited seconds on an NFS share) */
+static uint64_t opened_us;
+static bool open_logged;
+
 void menu_open(void)
 {
+    opened_us = plat_ticks_us();
+    open_logged = false;
     M.cursor = MI_RESUME;
     M.open_t = 0;
     M.sel_y = 0;
@@ -91,13 +97,34 @@ void menu_open(void)
     M.auto_choice = 0;
     forget_thumbs();
     play_save_resume(true); /* the menu is a good moment: nothing is moving */
+    const double resume_ms = (plat_ticks_us() - opened_us) / 1000.0;
+    if (resume_ms > 50)
+        SwanStationPS5_log("menu: the quick-resume save took %.0f ms", resume_ms);
     app.screen = SCREEN_MENU;
     sfx_play(SFX_SELECT);
 }
 
+static bool item_shown_now(int i);
+
 static bool item_shown(int i)
 {
+    const uint64_t t0 = plat_ticks_us();
+    const bool shown = item_shown_now(i);
+    const double ms = (plat_ticks_us() - t0) / 1000.0;
+    if (ms > 50)
+        SwanStationPS5_log("menu: item %d took %.0f ms to check", i, ms);
+    return shown;
+}
+
+static bool item_shown_now(int i)
+{
     int unlocked, total;
+#if defined(SwanStationPS5_STATION)
+    if (i == MI_CHEATS || i == MI_ACHIEVEMENTS) /* the PS1's cheat library; achievements later (ra_init) */
+        return false;
+    if (i == MI_GUIDE) /* no Guide in the Station apps' game menu */
+        return false;
+#endif
     if (i == MI_MANUAL)
         return manual_page_count() > 0;
     if (i == MI_GUIDE)
@@ -378,6 +405,16 @@ void menu_screen(uint32_t pressed)
             return;
         case MI_RESET:
             state_save_flush();
+            if (app.md_bios_reload && app.game && app.game_index >= 0)
+            {
+                /* a BIOS is read when a game starts: start it again with the one just chosen */
+                const int index = app.game_index;
+                app.md_bios_reload = false;
+                SwanStationPS5_log("reset: started again for the Sega CD BIOS just chosen");
+                app_stop_game();
+                app_start_game(index, false);
+                return;
+            }
             host_reset();
             ra_reset();
             app_toast("Console reset");
@@ -422,7 +459,7 @@ void menu_screen(uint32_t pressed)
         /* the serial and the storage, as pills like the shelf's (the second wraps if it does not fit) */
         char folder[64];
         shelf_folder_tag(g, folder, sizeof(folder));
-        const char *tags[2] = {g->serial[0] ? g->serial : tr("No serial"), folder};
+        const char *tags[2] = {g->serial[0] ? g->serial : STATION_NO_SERIAL_TAG, folder};
         const float limit = px + pw - 40, pill_h = 38;
         float tx = cx, ty = cy + 64;
         for (int i = 0; i < 2; ++i)
@@ -569,6 +606,11 @@ void menu_screen(uint32_t pressed)
     static const char *const labels[] = {"Select", "Resume"};
     app_draw_hints(glyphs, labels, 2, NULL);
     app_draw_toast();
+    if (!open_logged)
+    {
+        open_logged = true;
+        SwanStationPS5_log("menu: up %.0f ms after L3+R3", (plat_ticks_us() - opened_us) / 1000.0);
+    }
 }
 
 /* ---------------------------------------------------------------- cheats */

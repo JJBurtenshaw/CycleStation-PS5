@@ -39,7 +39,7 @@ static void write_records(const char *dest, const GameStats *items, int n)
     FILE *f = fopen(temp, "w");
     if (!f)
         return;
-    fprintf(f, "# SwanStationPS5 play records: id, seconds played, last played, favorite, achievements\n");
+    fprintf(f, "# " SwanStationPS5_TITLE " play records: id, seconds played, last played, favorite, achievements\n");
     for (int i = 0; i < n; ++i)
     {
         const GameStats *g = &items[i];
@@ -104,6 +104,14 @@ static void writer_flush(void)
     SDL_UnlockMutex(lock);
 }
 
+GameStats *stats_find(const char *id)
+{
+    for (int i = 0; id && id[0] && i < count; ++i)
+        if (strcmp(records[i].id, id) == 0)
+            return &records[i];
+    return NULL;
+}
+
 GameStats *stats_get(const char *id)
 {
     if (!id || !id[0])
@@ -142,9 +150,9 @@ void stats_load(const char *root)
     {
         if (line[0] == '#')
             continue;
-        char *fields[6] = {0};
+        char *fields[8] = {0}; /* up to 8 fields (4 to 7 were read past the end of 6) */
         int n = 0;
-        for (char *p = line; p && n < 7;)
+        for (char *p = line; p && n < 8;)
         {
             fields[n++] = p;
             p = strchr(p, '\t');

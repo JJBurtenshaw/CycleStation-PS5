@@ -17,6 +17,11 @@ enum ShelfCategory
     CAT_EUROPE,
     CAT_JAPAN,
     CAT_MULTIPLAYER, /* 2 players or more (DuckStation's database) */
+    CAT_SUPERGRAFX,  /* TurboStation: the SuperGrafx's games (.sgx); none elsewhere, so not shown */
+    CAT_CART,        /* MegaStation: Mega Drive cartridges, Sega CD discs, 32X cartridges, Sega CD 32X discs (library_media) */
+    CAT_DISC,
+    CAT_32X,
+    CAT_32X_DISC,
     CAT_COUNT
 };
 
@@ -33,9 +38,11 @@ enum SortMode
  * selected game's cover colour. */
 void shelf_backdrop(void);
 /* Region name from a serial's prefix ("USA", "Europe", "Japan"), translated. */
-const char *shelf_region_name(const char *serial);
+const char *shelf_region_name(const Game *g);
 /* The name shown for a game: DuckStation's when its database knows the disc, else the file or folder name. */
 const char *shelf_game_title(const Game *g);
+/* The game the shelf's cursor is on, or NULL */
+const Game *shelf_current_game(void);
 /* "Folder: '/data'", the storage a game is loaded from; "" when unknown. */
 void shelf_folder_tag(const Game *g, char *out, size_t size);
 const char *shelf_sort_name(int sort);

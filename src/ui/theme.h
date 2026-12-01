@@ -8,9 +8,29 @@
 #ifndef SwanStationPS5_THEME_H
 #define SwanStationPS5_THEME_H
 
+#include "../SwanStationPS5.h"
+
 #include <stdbool.h>
 #include <stdint.h>
 
+#if SwanStationPS5_STATION
+/* YmirStation's own themes, one per shelf layout */
+enum ThemeId
+{
+    /* (TurboStation's are in the same places: TurboGrafx, PC Engine, Dawn and Slate; theme.c) */
+    THEME_SATURN,      /* near-black and navy, a bright blue: the cover flow on a wall and a floor */
+    THEME_SATURN_GREY, /* light grey, the face buttons' colours as accents: the grid */
+    THEME_DUSK,        /* warm plum and orange under a lamp: the spines on a shelf */
+    THEME_GRANITE,     /* charcoal stone with a feldspar pink: the cover flow on a granite wall and floor */
+    /* every Station app's, after its own four (STATION_SHARED_THEMES in theme.c) */
+    THEME_ARCADE,      /* synthwave: a glowing magenta grid floor, cyan accents */
+    THEME_BUBBLEGUM,   /* the fun one: candy pink, mint and butter yellow, light */
+    THEME_MIDNIGHT,    /* true black for OLED screens, white accents */
+    THEME_TERMINAL,    /* green phosphor on black, a monospaced font, the covers in a grid */
+    THEME_COUNT
+};
+#define THEME_DEFAULT THEME_SATURN
+#else
 enum ThemeId
 {
     THEME_CLASSIC,     /* deep navy, the 1.1 look */
@@ -21,6 +41,8 @@ enum ThemeId
     THEME_GRAYRAT,    /* Grayrat: Classic's look with the colours of Memory Card Dark */
     THEME_COUNT
 };
+#define THEME_DEFAULT THEME_GRAYRAT
+#endif
 
 enum ThemeLayout
 {
@@ -35,7 +57,8 @@ enum ThemeBackdrop
     BACKDROP_GRID,  /* a dark room and a glowing grid floor */
     BACKDROP_FLAT,  /* an even ground, lighter at the top */
     BACKDROP_LAMP,  /* a warm pool of light from above */
-    BACKDROP_FLOOR  /* a wall that lightens to the middle and, from there, a much darker floor */
+    BACKDROP_FLOOR,  /* a wall that lightens to the middle and, from there, a much darker floor */
+    BACKDROP_GRANITE /* BACKDROP_FLOOR in speckled stone: grain, mottling, light and dark flecks */
 };
 
 typedef struct
@@ -48,11 +71,16 @@ typedef struct
     bool shelf_plank;       /* a wooden shelf under the covers */
     int layout;             /* enum ThemeLayout */
     bool light;             /* dark text on a light ground */
+    bool plain_selection;   /* no shadow, glow or border around the selected cover */
+    bool faint_floor_shadow; /* a fainter patch under the 3D cases, for a lit floor */
     const char *font_regular, *font_bold; /* assets/fonts/... */
 } Theme;
 
 extern Theme theme;
 extern const char *const THEME_NAMES[THEME_COUNT];
+#if SwanStationPS5_STATION
+extern const char *const THEME_ABOUT[THEME_COUNT]; /* a line about each, for the setup and Settings */
+#endif
 /* Colours, fonts and backdrop of a theme; reloads the fonts when they change. */
 void theme_apply(int id);
 int theme_current(void);

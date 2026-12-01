@@ -68,6 +68,7 @@ typedef struct
 {
     char serial[16];
     char name[128], genre[64], developer[64], publisher[64];
+    char full_name[160], region[16]; /* YmirStation: the disc's Redump name and the region in it (saturn_db.h) */
     int year, min_players, max_players; /* 0 when unknown */
     unsigned flags;                     /* GDB_* */
     unsigned set;                       /* GDT_*: which of the values below the database gives */

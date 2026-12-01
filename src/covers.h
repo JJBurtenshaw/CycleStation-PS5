@@ -23,6 +23,19 @@ void covers_update_view(const int *view, int count, int center_pos);
 PlatTexture *covers_get(int index);
 /* true when the picture is only a generated title card (no real cover found) */
 bool covers_is_placeholder(int index);
+/* Where a game's cover came from: picked on the shelf, beside the game (cover.png, an image of its name), another
+ * frontend's art (Skraper, ES-DE, RetroArch: covers_local_art), the covers folder, downloaded (libretro-thumbnails), or
+ * none yet (a title card) */
+enum CoverSource
+{
+    COVER_FROM_NONE,
+    COVER_FROM_PICKED,
+    COVER_FROM_BESIDE,
+    COVER_FROM_SCRAPED,
+    COVER_FROM_FOLDER,
+    COVER_FROM_DOWNLOAD
+};
+int covers_source(int index);
 /* Average colour of a loaded cover (0 until it has loaded). */
 uint32_t covers_color(int index);
 
@@ -42,6 +55,44 @@ void covers_reload(int index);
 void covers_custom_dir(char *out, size_t size);
 /* .png / .jpg / .jpeg */
 bool covers_is_image(const char *name);
+
+/* Art another frontend keeps beside the games (RetroPie / EmulationStation's media/ folders as Skraper and Skyscraper
+ * write them, ES-DE's folder names, RetroArch's Named_* thumbnails, images/<name>-thumb): the path of the picture of
+ * that kind for the game in `folder` with that file and disc name; false when there's none. Asks the folder's server:
+ * not for the main thread. */
+enum
+{
+    LOCAL_ART_COVER,
+    LOCAL_ART_SNAP,
+    LOCAL_ART_TITLE,
+    LOCAL_ART_DISC, /* a scan of the disc or cartridge (Skraper's "support" picture, ES-DE's physical media) */
+    LOCAL_ART_LOGO,  /* the game's logo (Skraper's wheel, a marquee) */
+    LOCAL_ART_BACK,  /* the box's back */
+    LOCAL_ART_SPINE, /* the box's spine (side) */
+    LOCAL_ART_TOP    /* the box's top end (CycleStation's cardboard boxes) */
+};
+bool covers_local_art(const char *folder, const char *file_name, const char *disc_name, int kind, char *out,
+                      size_t size);
+/* The art folders are looked for again (after a rescan): covers_start does it */
+void covers_local_forget(void);
+/* The game's file name without its extension */
+void covers_file_name(const Game *g, char *out, size_t size);
+/* Finding a cover: the box art names that match game `index` (or `query`, when given), best first; fetching one of
+ * them into covers/online/ to look at and pick (blocks: a thread's); and every missing cover looked up in the background,
+ * with its progress (false once it's over). */
+/* (-1: the app has no list of box art names to search) */
+int covers_candidates(int index, const char *query, char (*names)[200], int max);
+bool covers_fetch_candidate(int index, const char *name, char *path, size_t size);
+/* again: every game's downloaded cover fetched anew (the old one kept when no other comes; picks stay) */
+bool covers_fetch_all(bool again);
+bool covers_fetch_all_progress(int *done, int *total, int *found);
+/* Settings > Library > Clear all local covers: deletes the covers the app keeps on the console (downloaded, and its copies
+ * of art scraped beside the games) and what it noted as missing; covers picked by hand and the player's own images in
+ * covers/ stay. Returns how many files went (-1: not now, every cover is being looked for). The covers are started again
+ * afterwards by the caller (app_restart_covers). */
+int covers_clear_local(void);
+/* deletes the files directly in `dir` (not its folders), and the folder when it's empty then; how many went */
+int covers_remove_files(const char *dir);
 /* Decodes an image to RGBA, scaled down like the shelf's covers; free() it. */
 uint8_t *covers_decode(const char *path, int *w, int *h);
 

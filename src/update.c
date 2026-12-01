@@ -25,7 +25,7 @@
 #include <string.h>
 #include <sys/stat.h>
 
-#define APP_DIR_DEFAULT "/data/homebrew/PPSA98510"
+#define APP_DIR_DEFAULT "/data/homebrew/" SwanStationPS5_TITLE_ID
 
 static SDL_atomic_t state;
 static char version[32], zip_url[512], message[256];
@@ -149,6 +149,10 @@ static int check_thread(void *unused)
 
 void update_check(void)
 {
+#if defined(SwanStationPS5_NO_UPDATES)
+    /* YmirStation: SwanStationPS5's releases would install SwanStationPS5 over it, so it doesn't look for any. */
+    return;
+#endif
     int s = update_state();
     if (s == UPDATE_CHECKING || s == UPDATE_INSTALLING || s == UPDATE_INSTALLED)
         return;
@@ -258,10 +262,10 @@ static int install_thread(void *unused)
         if (!mz_zip_reader_file_stat(&archive, i, &st) || st.m_is_directory)
             continue;
         /* SwanStationPS5-v1.2.0/PPSA98510/<path> -> <where the app is stored>/<path> */
-        const char *inside = strstr(st.m_filename, "PPSA98510/");
+        const char *inside = strstr(st.m_filename, SwanStationPS5_TITLE_ID "/");
         if (!inside || strstr(inside, ".."))
             continue;
-        inside += strlen("PPSA98510/");
+        inside += strlen(SwanStationPS5_TITLE_ID "/");
         char target[SwanStationPS5_PATH_MAX], temp[SwanStationPS5_PATH_MAX + 8], parent[SwanStationPS5_PATH_MAX];
         path_join(target, sizeof(target), app_dir(), inside);
         str_copy(parent, sizeof(parent), target);
@@ -287,7 +291,7 @@ static int install_thread(void *unused)
         fail(tr("Couldn't write the new files (is /data unlocked?)"));
         return 0;
     }
-    snprintf(message, sizeof(message), tr("SwanStationPS5 %s is installed: restart SwanStationPS5 to use it"), version);
+    snprintf(message, sizeof(message), tr(SwanStationPS5_TITLE " %s is installed: restart " SwanStationPS5_TITLE " to use it"), version);
     SwanStationPS5_log("update: installed %s (%d files)", version, files);
     SDL_AtomicSet(&state, UPDATE_INSTALLED);
     return 0;

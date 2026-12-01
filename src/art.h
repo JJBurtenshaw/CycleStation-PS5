@@ -13,6 +13,11 @@ enum ArtKind
     ART_BEZEL, /* The Bezel Project: artwork around a 4:3 picture, 1920x1080 */
     ART_SNAP,  /* libretro-thumbnails: a gameplay picture */
     ART_TITLE, /* libretro-thumbnails: the title screen */
+    ART_DISC,
+    ART_LOGO,
+    ART_BACK,  /* the box's back, only from another frontend's art beside the game */
+    ART_SPINE, /* the box's spine (side), likewise */
+    ART_TOP,   /* the box's top end (CycleStation's boxes), likewise */  /* the game's logo (a wheel or marquee picture), only from another frontend's art beside the game */  /* a scan of the disc or cartridge, only from another frontend's art beside the game (covers_local_art) */
     ART_KIND_COUNT
 };
 
@@ -21,5 +26,8 @@ enum ArtKind
 PlatTexture *art_get(const Game *g, int kind);
 /* A download for it is waiting or running. */
 bool art_pending(const Game *g, int kind);
+/* Settings > Library > Clear all local covers: the copies of scraped art and the downloaded screenshots and title screens
+ * kept under <root>/art (not the bezels) are deleted and forgotten. Returns how many files went. */
+int art_clear_local(void);
 
 #endif

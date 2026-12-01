@@ -11,6 +11,7 @@ bool plat_init(void);
 const char *plat_init_error(void); /* "SDL window failed: <reason>" after plat_init fails */
 /* How frames reach the screen, for the log (plat_init runs before the log opens). */
 const char *plat_screen_info(void);
+const char *plat_screen_mode(void); /* the output mode in use, "3840x2160 @ 59.94 Hz"; "" when unknown */
 void plat_shutdown(void);
 void plat_release(void);
 
@@ -63,7 +64,11 @@ void plat_set_fsr(bool on); /* FSR 1 before the shader (Vulkan) */
 double plat_framegen_hz(void); /* the display's rate while frames are being generated, else 0 */
 int plat_framegen_times(void); /* the frames shown for each of the game's while frames are being generated, else 0 */
 void plat_set_framegen(int generated, double core_hz, double speed, bool nominal); /* frame interpolation (Vulkan) */
-void plat_want_high_refresh(bool on); /* before plat_init: the 120 Hz mode */
+void plat_want_high_refresh(bool on);
+/* When the presents really reached the screen (PS5, VK_KHR_present_wait): over the last 2 s, the median and the
+ * shortest time between two (ms), how many, and the window's number (counting up). With VRR they follow the presents;
+ * at a fixed refresh they land on its vblanks. False while there's none (or no such thing). */
+bool plat_present_stats(double *median_ms, double *min_ms, int *count, unsigned *window); /* before plat_init: the 120 Hz mode */
 bool plat_gpu_ui_active(void); /* the shelf and the menus are drawn by the GPU (always, once the GPU layer opens) */
 bool plat_set_output(int resolution); /* 0 1080p, 1 1440p, 2 4K, at once (the GPU interface only); false when it can't be done */
 void plat_want_output(int resolution); /* before plat_init: 0 1080p, 1 1440p, 2 4K (with the GPU interface; 1080p when the TV lacks it) */
@@ -87,6 +92,7 @@ void plat_backdrop_changed(void);
 
 /* Audio: interleaved signed 16-bit stereo. */
 bool plat_audio_open(int sample_rate);
+void plat_audio_low_latency(bool on); /* a smaller device buffer at the next plat_audio_open */
 void plat_audio_close(void);
 void plat_audio_push(const int16_t *frames, size_t frame_count);
 size_t plat_audio_queued_frames(void);

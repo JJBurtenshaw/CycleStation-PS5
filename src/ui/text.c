@@ -42,6 +42,15 @@ static bool font_ok[3];
 static Atlas atlases[MAX_ATLASES];
 static int atlas_count;
 
+/* The font before a theme sets one, and when a theme's is missing: Saturn's Montserrat, or Classic's Inter */
+#if SwanStationPS5_STATION
+#define UI_FONT_REGULAR "fonts/Montserrat-500.ttf"
+#define UI_FONT_BOLD "fonts/Montserrat-700.ttf"
+#else
+#define UI_FONT_REGULAR "fonts/Inter-400.ttf"
+#define UI_FONT_BOLD "fonts/Inter-600.ttf"
+#endif
+
 /* Japanese fallback font and the characters packed from it, sorted. */
 static unsigned char *jp_data;
 static stbtt_fontinfo jp_info;
@@ -91,7 +100,7 @@ static bool load_fonts(const char *regular, const char *bold)
             free(data);
             if (font_ok[w])
                 continue; /* keep the current one */
-            plat_asset_path(path, sizeof(path), w ? "fonts/Inter-600.ttf" : "fonts/Inter-400.ttf");
+            plat_asset_path(path, sizeof(path), w ? UI_FONT_BOLD : UI_FONT_REGULAR);
             data = read_file(path);
             ok = data && stbtt_InitFont(&info, data, stbtt_GetFontOffsetForIndex(data, 0));
             if (!ok)
@@ -122,7 +131,7 @@ void text_set_fonts(const char *regular, const char *bold)
 
 bool text_init(void)
 {
-    load_fonts("fonts/Inter-400.ttf", "fonts/Inter-600.ttf");
+    load_fonts(UI_FONT_REGULAR, UI_FONT_BOLD);
     char mono_path[SwanStationPS5_PATH_MAX];
     plat_asset_path(mono_path, sizeof(mono_path), "fonts/IBMPlexMono-400.ttf");
     font_data[FONT_MONO] = read_file(mono_path);
@@ -136,7 +145,7 @@ bool text_init(void)
         font_data[FONT_MONO] = NULL;
     }
     char jp_path[SwanStationPS5_PATH_MAX];
-    plat_asset_path(jp_path, sizeof(jp_path), "fonts/NotoSansJP-SwanStationPS5.ttf");
+    plat_asset_path(jp_path, sizeof(jp_path), "fonts/NotoSansJP-subset.ttf");
     jp_data = read_file(jp_path);
     jp_ok = jp_data && stbtt_InitFont(&jp_info, jp_data, stbtt_GetFontOffsetForIndex(jp_data, 0));
     if (!jp_ok)
@@ -360,6 +369,74 @@ static int next_cp(const char **p)
     return decode(p);
 }
 
+/* Line breaking. Japanese has no spaces between words: a line may end between two characters when either is
+ * Japanese (kana, kanji, full-width punctuation), except before closing punctuation, a long vowel mark or a small
+ * kana, or after an opening bracket (kinsoku). Lines end only between whole characters. */
+static bool wraps_anywhere(int c)
+{
+    return (c >= 0x2e80 && c <= 0x9fff) || (c >= 0xf900 && c <= 0xfaff) || (c >= 0xff00 && c <= 0xffef);
+}
+
+static bool no_line_start(int c)
+{
+    static const char marks[] = "\u3001\u3002\uff0c\uff0e\u30fb\uff1a\uff1b\uff1f\uff01\uff09\u300d\u300f\u3011\u3015"
+                                "\u3009\u300b\u30fc\u3005\u3041\u3043\u3045\u3047\u3049\u3063\u3083\u3085\u3087\u308e"
+                                "\u30a1\u30a3\u30a5\u30a7\u30a9\u30c3\u30e3\u30e5\u30e7\u30ee\u30f5\u30f6).,:;!?]";
+    for (const char *p = marks; *p;)
+        if (decode(&p) == c)
+            return true;
+    return false;
+}
+
+static bool no_line_end(int c)
+{
+    static const char marks[] = "\uff08\u300c\u300e\u3010\u3014\u3008\u300a([";
+    for (const char *p = marks; *p;)
+        if (decode(&p) == c)
+            return true;
+    return false;
+}
+
+size_t text_wrap_point(const char *s, float max_width, float (*width)(const char *s, size_t n, void *ctx), void *ctx)
+{
+    size_t best = 0, pos = 0;
+    int prev = 0;
+    for (;;)
+    {
+        const char *p = s + pos;
+        const int c = *p ? decode(&p) : 0;
+        const bool can = pos > 0 && prev != ' ' &&
+                         (c == 0 || c == ' ' ||
+                          ((wraps_anywhere(prev) || wraps_anywhere(c)) && !no_line_start(c) && !no_line_end(prev)));
+        if (can)
+        {
+            if (width(s, pos, ctx) > max_width)
+            {
+                if (best > 0)
+                    break;
+                /* the first piece is already too wide (a long word): as many whole characters as fit, at least one */
+                size_t fit = 0;
+                for (const char *q = s; q < s + pos;)
+                {
+                    const char *r = q;
+                    decode(&r);
+                    if (fit > 0 && width(s, (size_t)(r - s), ctx) > max_width)
+                        break;
+                    fit = (size_t)(r - s);
+                    q = r;
+                }
+                return fit;
+            }
+            best = pos;
+        }
+        if (!c)
+            break;
+        prev = c;
+        pos = (size_t)(p - s);
+    }
+    return best ? best : strlen(s);
+}
+
 /* The packed glyph for a character: Latin-1, then the Japanese set, else '?'. */
 static const stbtt_packedchar *atlas_glyph(const Atlas *a, int cp, const stbtt_packedchar **base,
                                            int *index)
@@ -571,6 +648,18 @@ static void cpu_draw_line(uint8_t *rgba, int width, int height, float x, int bas
     }
 }
 
+struct CpuMeasure
+{
+    const stbtt_fontinfo *f;
+    float scale;
+};
+
+static float cpu_measure(const char *s, size_t n, void *ctx)
+{
+    const struct CpuMeasure *m = ctx;
+    return cpu_line_width(m->f, m->scale, s, n);
+}
+
 int text_render_rgba(uint8_t *rgba, int width, int height, int y, float size, int weight,
                      uint32_t argb, int max_width, const char *s)
 {
@@ -586,22 +675,9 @@ int text_render_rgba(uint8_t *rgba, int width, int height, int y, float size, in
 
     while (*s)
     {
-        /* longest run of words that fits */
-        size_t best = 0, i = 0;
-        while (s[i])
-        {
-            size_t j = i;
-            while (s[j] && s[j] != ' ')
-                ++j;
-            if (best > 0 && cpu_line_width(f, scale, s, j) > max_width)
-                break;
-            best = j;
-            if (!s[j])
-                break;
-            i = j + 1;
-        }
-        if (best == 0)
-            best = strlen(s);
+        /* the longest line that fits (text_wrap_point: at spaces, and between Japanese characters) */
+        struct CpuMeasure m = {f, scale};
+        size_t best = text_wrap_point(s, (float)max_width, cpu_measure, &m);
         float lw = cpu_line_width(f, scale, s, best);
         cpu_draw_line(rgba, width, height, (width - lw) * 0.5f, y + (int)(asc * scale), f, scale,
                       argb, s, best);

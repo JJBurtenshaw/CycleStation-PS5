@@ -33,5 +33,9 @@ int ps5p_heap_unmap(void *address, size_t bytes);
  * (__STDCPP_DEFAULT_NEW_ALIGNMENT__) and zeroes new objects with 32-byte
  * AVX stores (vmovaps ymm): 16 crashed SPIRV-Cross. */
 #define MALLOC_ALIGNMENT ((size_t)32U)
+/* dlmalloc's own code, unchanged: its pointer arithmetic on null (in its MSPACE helpers) is on purpose */
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wgnu-null-pointer-arithmetic"
 #include "../../third_party/dlmalloc/malloc.c"
+#pragma clang diagnostic pop
 #endif

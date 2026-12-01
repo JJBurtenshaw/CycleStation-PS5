@@ -29,7 +29,7 @@ enum
 
 void sfx_init(int sample_rate);
 void sfx_play(Sfx sound);
-/* assets/psxdiscsound.wav (the CD spinning up in the 3D case), with the interface's volume; nothing when the interface
+/* assets/disc_spin.wav (the CD spinning up in the 3D case), with the interface's volume; nothing when the interface
  * sound is off or the file is not there. */
 void sfx_play_disc(void);
 /* assets/notification.wav, with the interface's volume (also when the interface sound is off); nothing when the file

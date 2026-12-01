@@ -47,8 +47,8 @@ original_mode = stat.S_IMODE(path.stat().st_mode)
 
 content_id = param.get("contentId", "")
 prefix = content_id.split("-", 1)[0]
-if not re.fullmatch(r"[A-Z]{2}\d{4}", prefix):
-    prefix = "UP9000"
+if not re.fullmatch(r"[A-Z]{2}\d{4}", prefix) or prefix == "UP9000":
+    prefix = "IV0000"  # a homebrew publisher prefix (UP9000 is Sony's own)
 
 param["titleId"] = title_id
 param["conceptId"] = title_id[4:]

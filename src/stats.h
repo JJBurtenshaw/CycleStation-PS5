@@ -30,6 +30,8 @@ void stats_save_async(void);
 void stats_shutdown(void);
 /* The record for a game (created on first use; never NULL for a valid id). */
 GameStats *stats_get(const char *id);
+/* the record when there is one (NULL otherwise: none made) */
+GameStats *stats_find(const char *id);
 /* Shows each game's count for the mode (hardcore or not) where both are known. */
 void stats_set_ra_mode(bool hardcore);
 /* "3 h 12 min", "45 min", "" when never played */

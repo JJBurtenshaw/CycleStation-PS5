@@ -58,6 +58,15 @@ for module in "${modules[@]}"; do
     }
 done
 
+# a download that fails (its source gone or unreachable): the project's own copy, tools/station/restore-deps.sh
+fetch() { # url file sha256
+    if [[ -f $2 ]] && printf '%s  %s\n' "$3" "$2" | sha256sum --check --strict >/dev/null 2>&1; then return 0; fi
+    rm -f -- "$2"
+    if wget -q "$1" -O "$2.download"; then mv "$2.download" "$2"; return 0; fi
+    rm -f -- "$2.download"
+    echo "==> [deps] $1 can't be downloaded: the project's own copy" >&2
+    bash "$root/tools/station/restore-deps.sh" downloads >&2 && [[ -f $2 ]]
+}
 mkdir -p "$cache"
 marker="$release/.complete"
 expected_marker="$version $hash"
@@ -65,11 +74,9 @@ actual_marker=""
 [[ ! -f $marker ]] || actual_marker=$(<"$marker")
 if [[ $actual_marker != "$expected_marker" || ! -d $sysroot/user/homebrew/lib ]]; then
     if [[ ! -f $archive ]] || ! printf '%s  %s\n' "$hash" "$archive" | sha256sum --check --strict >/dev/null 2>&1; then
-        temporary="$archive.download"
         echo "==> [pacbrew] Downloading $version prebuilt ports (about 346 MB)" >&2
-        wget -q "$url" -O "$temporary"
-        printf '%s  %s\n' "$hash" "$temporary" | sha256sum --check --strict >&2
-        mv "$temporary" "$archive"
+        fetch "$url" "$archive" "$hash"
+        printf '%s  %s\n' "$hash" "$archive" | sha256sum --check --strict >&2
     fi
 
     temporary_root=$(mktemp -d "$cache/.extract.XXXXXX")

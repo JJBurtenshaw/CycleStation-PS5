@@ -85,4 +85,16 @@ int dirfd(DIR *dir)
     return dir ? *(const int *)(const void *)dir : -1;
 }
 #endif
+
+/* MegaStation: BlastEm can attach a controller port to a named pipe (its "generic" I/O device, a debugging aid the
+ * app never configures); the PS5's libc has no mkfifo. It fails as on a file system without pipes. */
+#include <errno.h>
+#include <sys/types.h>
+int mkfifo(const char *path, mode_t mode)
+{
+    (void)path;
+    (void)mode;
+    errno = ENOTSUP;
+    return -1;
+}
 #endif

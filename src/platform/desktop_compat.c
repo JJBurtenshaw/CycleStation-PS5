@@ -52,6 +52,7 @@ int nfs_mount_all(int timeout_ms) { (void)timeout_ms; return 0; }
 int nfs_mount_points(char out[][NFS_PATH_MAX], int max) { (void)out, (void)max; return 0; }
 void nfs_mount_begin(int timeout_ms) { (void)timeout_ms; }
 bool nfs_mount_running(void) { return false; }
+bool nfs_mount_busy(void) { return false; }
 bool nfs_mount_finished(void) { return false; } /* no NFS here: true would rescan the library on every frame */
 int nfs_first_failure(char *detail, size_t size)
 {
@@ -61,6 +62,8 @@ int nfs_first_failure(char *detail, size_t size)
 }
 bool nfs_connection_lost(void) { return false; }
 void nfs_set_read_timeout(int seconds) { (void)seconds; }
+void nfs_set_whole_file(bool on) { (void)on; }
+void nfs_set_disc_copies(const char *dir, uint64_t limit_bytes) { (void)dir, (void)limit_bytes; }
 bool nfs_reconnecting(void) { return false; }
 int nfs_unmounted(void) { return 0; }
 void nfs_set_sbi_dir(const char *dir) { (void)dir; }

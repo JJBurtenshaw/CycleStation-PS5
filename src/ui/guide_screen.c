@@ -17,6 +17,8 @@
 #include "sfx.h"
 #include "text.h"
 #include "theme.h"
+#include "../library.h"
+#include <SDL2/SDL.h>
 #include <dirent.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -74,19 +76,48 @@ static int by_name(const void *a, const void *b)
     return str_icmp((const char *)a, (const char *)b);
 }
 
-static void scan(void)
+static void scan_for(const Game *g, const char *folder)
 {
-    if (G.scanned_for == app.game)
-        return;
-    G.scanned_for = app.game;
     G.count = 0;
-    if (!app.game || !app.game->folder[0])
-        return;
-    char guides[SwanStationPS5_PATH_MAX];
-    path_join(guides, sizeof(guides), app.game->folder, "guides");
-    if (!app.sandboxed)
+    if (!g || !folder[0])
     {
-        scan_dir(app.game->folder);
+        G.scanned_for = g;
+        return;
+    }
+    const uint64_t t0 = plat_ticks_us();
+    char guides[SwanStationPS5_PATH_MAX];
+    path_join(guides, sizeof(guides), folder, "guides");
+    static char known[MAX_GUIDES * 2][256];
+    bool has_guides = false;
+    const int seen = app.sandboxed ? -1 : library_folder_texts(folder, known, MAX_GUIDES * 2, &has_guides);
+    if (seen >= 0)
+    {
+        /* the library scan listed this folder: its .txt files from that, no listing again (over NFS, seconds of it,
+         * while the game reads its disc from the same server) */
+        for (int i = 0; i < seen; ++i)
+            if (str_icmp(known[i], "serial.txt") != 0)
+            {
+                char path[SwanStationPS5_PATH_MAX];
+                path_join(path, sizeof(path), folder, known[i]);
+                add(path);
+            }
+        if (has_guides)
+        {
+            const int inside = library_folder_texts(guides, known, MAX_GUIDES * 2, NULL);
+            if (inside < 0)
+                scan_dir(guides);
+            for (int i = 0; i < inside; ++i)
+                if (str_icmp(known[i], "serial.txt") != 0)
+                {
+                    char path[SwanStationPS5_PATH_MAX];
+                    path_join(path, sizeof(path), guides, known[i]);
+                    add(path);
+                }
+        }
+    }
+    else if (!app.sandboxed)
+    {
+        scan_dir(folder);
         scan_dir(guides);
     }
     else
@@ -94,15 +125,73 @@ static void scan(void)
         {
             char name[32], path[SwanStationPS5_PATH_MAX];
             snprintf(name, sizeof(name), i ? "guide%d.txt" : "guide.txt", i);
-            path_join(path, sizeof(path), app.game->folder, name);
+            path_join(path, sizeof(path), folder, name);
             if (opens(path))
                 add(path);
         }
     qsort(G.paths, (size_t)G.count, sizeof(G.paths[0]), by_name);
+    G.scanned_for = g;
+    SwanStationPS5_log("guides: %d in %s (%.0f ms)", G.count, folder, (plat_ticks_us() - t0) / 1000.0);
+}
+
+/* The game's folder is read for guides as the game starts, on a thread of its own: a folder of hundreds of games on
+ * an NFS share takes seconds to list, which the in-game menu waited for the first time it opened */
+static struct
+{
+    SDL_Thread *thread;
+    SDL_atomic_t done;
+    const Game *game;
+    char folder[SwanStationPS5_PATH_MAX];
+} P;
+
+static int prefetch_thread(void *unused)
+{
+    (void)unused;
+    scan_for(P.game, P.folder);
+    SDL_AtomicSet(&P.done, 1);
+    return 0;
+}
+
+static void prefetch_join(bool wait)
+{
+    if (P.thread && (wait || SDL_AtomicGet(&P.done)))
+    {
+        SDL_WaitThread(P.thread, NULL);
+        P.thread = NULL;
+    }
+}
+
+void guide_prefetch(const Game *g)
+{
+    prefetch_join(true);
+    G.scanned_for = NULL;
+    G.count = 0;
+#if SwanStationPS5_STATION
+    (void)g;
+    return; /* no Guide in the Station apps' game menu (menu_screen.c): nothing to look for */
+#endif
+    if (!g)
+        return;
+    P.game = g;
+    str_copy(P.folder, sizeof(P.folder), g->folder);
+    SDL_AtomicSet(&P.done, 0);
+    P.thread = SDL_CreateThread(prefetch_thread, "guides", NULL);
+    if (!P.thread)
+        scan_for(g, P.folder);
+}
+
+static void scan(void)
+{
+    prefetch_join(true);
+    if (G.scanned_for != app.game)
+        scan_for(app.game, app.game ? app.game->folder : "");
 }
 
 int guide_count(void)
 {
+    prefetch_join(false);
+    if (P.thread)
+        return 0; /* still reading the folder: the menu shows Guides once it's done */
     scan();
     return G.count;
 }

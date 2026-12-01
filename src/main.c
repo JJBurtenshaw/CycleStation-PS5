@@ -6,6 +6,11 @@
  * live in src/ui (shelf, settings, in-game menu and cheats).
  * Emulation is SwanStation, linked statically and driven through libretro.
  */
+#if __has_include("build_patch.h")
+#include "build_patch.h" /* tools/build.sh: the last patch applied */
+#else
+#define BUILD_PATCH "unknown patch"
+#endif
 #include "ntfs/ntfsfs.h"
 #include "drives.h"
 #include "app.h"
@@ -46,10 +51,12 @@
 #include <sys/stat.h>
 #include <unistd.h>
 #include <stdlib.h>
+#include <ctype.h>
 #include <math.h>
 #include <SDL2/SDL.h>
 #include <string.h>
 #include <time.h>
+static bool sound_low_reset; /* a game started: Low sound delay back to one frame (see the pacing) */
 
 #define UI_RATE 44100
 
@@ -64,6 +71,7 @@ static uint64_t toast_total_us = 2500000; /* how long the one on screen stays */
 static int toast_queued;
 static int covers_style_loaded = -1;
 static bool covers_download_loaded;
+static bool covers_local_art_loaded;
 
 static void show_next_toast(const char *text, uint64_t length_us)
 {
@@ -97,6 +105,8 @@ void app_toast_for(const char *message, float seconds)
     SwanStationPS5_log("%s", message);
     if (app.game && app.global.nostalgia && (app.screen == SCREEN_GAME || app.screen == SCREEN_LIBRARY))
         return;
+    static const float NOTICE_TIMES[] = {0.5f, 1.0f, 1.5f, 2.0f}; /* Settings > Interface > Notice time */
+    seconds *= NOTICE_TIMES[app.global.notice_time >= 0 && app.global.notice_time < 4 ? app.global.notice_time : 1];
     uint64_t length_us = (uint64_t)(seconds * 1e6f);
     char sentence[sizeof(toast)];
     const char *text = toast_sentence(tr(message), sentence, sizeof(sentence));
@@ -281,12 +291,14 @@ static void message_box_draw(void)
     text_draw(hx + gw + hs * 0.35f, hy, hs, FONT_REGULAR, argb_alpha(TH_TEXT, box_t), ALIGN_LEFT, close);
 }
 
+static float hint_size = 26; /* smaller only while both sides of a crowded bar are drawn (app_draw_hints_both) */
+
 void app_draw_hints(const int *glyphs, const char *const *labels, int count, const char *right)
 {
     draw_rect(TH_MARGIN, TH_HINT_Y - 22, plat_width() - 2 * TH_MARGIN, 2, TH_DIVIDER);
     float x = TH_MARGIN;
     for (int i = 0; i < count; ++i)
-        x += draw_hint(x, TH_HINT_Y, (enum PadGlyph)glyphs[i], labels[i], 26, TH_HINT);
+        x += draw_hint(x, TH_HINT_Y, (enum PadGlyph)glyphs[i], labels[i], hint_size, TH_HINT);
     if (right)
         text_draw(plat_width() - TH_MARGIN, TH_HINT_Y, 26, FONT_REGULAR, TH_HINT, ALIGN_RIGHT,
                   tr(right));
@@ -294,7 +306,7 @@ void app_draw_hints(const int *glyphs, const char *const *labels, int count, con
 
 void app_draw_hints_right(const HintCombo *items, int count)
 {
-    const float size = 26, gap = size * 1.4f;
+    const float size = hint_size, gap = size * 1.4f;
     float total = 0;
     for (int i = 0; i < count; ++i)
         total += hint_combo_width(items[i].glyphs, items[i].count, items[i].label, size) +
@@ -306,6 +318,21 @@ void app_draw_hints_right(const HintCombo *items, int count)
                         items[i].label, size, TH_HINT);
         x += hint_combo_width(items[i].glyphs, items[i].count, items[i].label, size) + gap;
     }
+}
+
+/* both sides of the bar; when they would meet (longer words in French, Portuguese or Spanish), all a little smaller */
+void app_draw_hints_both(const int *glyphs, const char *const *labels, int count, const HintCombo *items, int items_count)
+{
+    float need = 0;
+    for (int i = 0; i < count; ++i)
+        need += hint_combo_width(&glyphs[i], 1, labels[i], 26) + 26 * 1.4f;
+    for (int i = 0; i < items_count; ++i)
+        need += hint_combo_width(items[i].glyphs, items[i].count, items[i].label, 26) + 26 * 1.4f;
+    const float room = plat_width() - 2 * TH_MARGIN;
+    hint_size = need > room ? fmaxf(18.0f, 26.0f * room / need) : 26.0f;
+    app_draw_hints(glyphs, labels, count, NULL);
+    app_draw_hints_right(items, items_count);
+    hint_size = 26;
 }
 
 /* ---------------------------------------------------------------- input edges */
@@ -370,7 +397,7 @@ void app_state_path(char *out, size_t size, int slot)
 /* The BIOS a region will run, from the choice in Console (core): that file when it is in bios/ (OpenBIOS is built into
  * the core, so it needs no file); with Auto, or a file that is gone, what the core does: the BIOS the folder holds, or
  * OpenBIOS when it holds none. */
-static void bios_for_region(const char *key, char *out, size_t size)
+static void __attribute__((unused)) bios_for_region(const char *key, char *out, size_t size)
 {
     for (int i = 0; i < SS_OPT_COUNT; ++i)
     {
@@ -407,7 +434,289 @@ static void bios_for_region(const char *key, char *out, size_t size)
     str_copy(out, size, "?");
 }
 
-/* Settings > About > BIOS: the one each region will run */
+/* Settings > System > BIOS: the one each region will run */
+#if defined(SwanStationPS5_CORE_YMIR)
+/* YmirStation: the rows "Saturn BIOS (Japan)" and "Saturn BIOS (other regions)": the one Ymir will use for that side's
+ * games (cores/ymir/ymir_libretro.cpp's FindBIOS: the one chosen, else Automatic's), what it is, and how many there are */
+static int saturn_bios_row_side(const char *row)
+{
+    return !strcmp(row, "Saturn BIOS (Japan)") ? 0 : !strcmp(row, "Saturn BIOS (other regions)") ? 1 : -1;
+}
+
+void app_describe_firmware(const char *row, char *out, size_t size)
+{
+    const int side = saturn_bios_row_side(row);
+    if (side < 0)
+    {
+        str_copy(out, size, "?");
+        return;
+    }
+    char all[32][128];
+    const int count = host_saturn_bios_list(app.paths.bios, side, all, 32);
+    if (!count)
+    {
+        snprintf(out, size, "%s", tr("Missing: put your Saturn BIOS (512 KB) in the BIOS folder"));
+        return;
+    }
+    int at = 0;
+    for (int i = 0; i < count; ++i)
+        if (app.global.saturn_bios[side][0] && !strcmp(all[i], app.global.saturn_bios[side]))
+            at = i;
+    char identity[64];
+    host_saturn_bios_identity(app.paths.bios, all[at], identity, sizeof(identity));
+    const bool chosen = app.global.saturn_bios[side][0] && !strcmp(all[at], app.global.saturn_bios[side]);
+    if (count > 1)
+        snprintf(out, size, "%s %s (%s)  (%s, %d %s)", chosen ? tr("Chosen:") : tr("Automatic:"),
+                 identity[0] ? identity : tr("not a known dump"), all[at], tr("Left / Right to change"), count,
+                 tr("found"));
+    else
+        snprintf(out, size, "%s %s (%s)", tr("Found:"), identity[0] ? identity : tr("not a known dump"), all[at]);
+}
+
+/* Left / Right (or Cross) on one: Automatic, then each 512 KB file in turn; for the next game started */
+bool app_saturn_bios_step(const char *row, int delta)
+{
+    const int side = saturn_bios_row_side(row);
+    if (side < 0)
+        return false;
+    char all[32][128];
+    const int count = host_saturn_bios_list(app.paths.bios, side, all, 32);
+    if (count < 2 && !app.global.saturn_bios[side][0])
+        return false;
+    int at = 0;
+    for (int i = 0; i < count; ++i)
+        if (!strcmp(all[i], app.global.saturn_bios[side]))
+            at = i + 1;
+    at = (at + delta + count + 1) % (count + 1);
+    str_copy(app.global.saturn_bios[side], sizeof(app.global.saturn_bios[side]), at ? all[at - 1] : "");
+    memcpy(app.settings.saturn_bios, app.global.saturn_bios, sizeof(app.settings.saturn_bios));
+    config_save(&app.global, app.paths.config);
+    SwanStationPS5_log("settings: Saturn BIOS for %s games: %s", side ? "other regions'" : "Japanese",
+                       at ? all[at - 1] : "Automatic");
+    return true;
+}
+
+/* YmirStation: the Saturn BIOS for games from outside Japan (the "Saturn BIOS (other regions)" row) */
+void app_describe_bios(char *out, size_t size)
+{
+    app_describe_firmware("Saturn BIOS (other regions)", out, size);
+}
+#elif defined(STATION_PCE)
+/* TurboStation: the System Card Geargrafx loads for CD games (syscard3.pce unless Settings choose another; HuCards
+ * need none) */
+void app_describe_bios(char *out, size_t size)
+{
+    /* any name, known by its CRC (as the game's start finds it), in a zip too; kept: the row is asked every frame */
+    static char said[200];
+    static uint64_t said_at;
+    const uint64_t now = plat_ticks_us();
+    if (!said[0] || now - said_at > 5000000u)
+    {
+        said_at = now;
+        if (!host_pce_syscard_found(app.paths.bios, said, sizeof(said)))
+            snprintf(said, sizeof(said), "%s",
+                     tr("None: HuCards play without one; CD games need a System Card in the BIOS folder"));
+    }
+    snprintf(out, size, "%s", said);
+}
+#elif defined(STATION_MD)
+/* MegaStation: the Sega CD's BIOS for each region (any name, known by its contents); cartridges need none */
+void app_describe_bios(char *out, size_t size)
+{
+    /* kept as the firmware rows are (app_describe_firmware): asked every frame the About tab shows */
+    static char said[400];
+    static char chosen_then[3][128];
+    static uint64_t said_at;
+    const uint64_t now = plat_ticks_us();
+    if (said[0] && !memcmp(chosen_then, app.global.md_bios, sizeof(chosen_then)) && now - said_at <= 5000000u)
+    {
+        str_copy(out, size, said);
+        return;
+    }
+    memcpy(chosen_then, app.global.md_bios, sizeof(chosen_then));
+    said_at = now;
+    char *const whole = out;
+    const size_t whole_size = size;
+    out = said;
+    size = sizeof(said);
+    char names[3][128], s32x[3][128];
+    host_md_bios_scan(app.paths.bios, names);
+    host_md_32x_scan(app.paths.bios, s32x);
+    const bool have_32x = s32x[1][0] && s32x[2][0];
+    if (!names[0][0] && !names[1][0] && !names[2][0] && !have_32x)
+    {
+        snprintf(out, size, "%s",
+                 tr("None: cartridges play without one; Sega CD and 32X games need theirs in the BIOS folder"));
+        str_copy(whole, whole_size, said);
+        return;
+    }
+    snprintf(out, size, "Sega CD: USA %s  \xc2\xb7  Europe %s  \xc2\xb7  Japan %s  \xc2\xb7  32X: %s",
+             names[1][0] ? names[1] : "-", names[2][0] ? names[2] : "-", names[0][0] ? names[0] : "-",
+             have_32x ? (s32x[0][0] ? tr("found") : tr("found (no 68000 BIOS)")) : "-");
+    str_copy(whole, whole_size, said);
+}
+
+/* MegaStation: the Sega CD BIOS chosen for each region (Settings > System > BIOS) handed to the host */
+void app_md_bios_sync(void)
+{
+    for (int r = 0; r < 3; ++r)
+        host_md_bios_choose(r, app.global.md_bios[r]);
+}
+
+static int md_bios_row_region(const char *row)
+{
+    return !strcmp(row, "Sega CD (USA)") ? 1 : !strcmp(row, "Mega-CD (Europe)") ? 2 : !strcmp(row, "Mega-CD (Japan)") ? 0 : -1;
+}
+
+/* Left / Right (or Cross) on a Sega CD row: Automatic, then each of that region's BIOSes in the folder, in turn */
+bool app_md_bios_step(const char *row, int delta)
+{
+    const int r = md_bios_row_region(row);
+    if (r < 0)
+        return false;
+    char found[16][128];
+    const int count = host_md_bios_list(app.paths.bios, r, found, 16);
+    if (count < 2 && !app.global.md_bios[r][0])
+        return false; /* one or none: nothing to choose */
+    int at = 0; /* 0 Automatic, 1.. a file */
+    for (int i = 0; i < count; ++i)
+        if (!strcmp(found[i], app.global.md_bios[r]))
+            at = i + 1;
+    at = (at + delta + count + 1) % (count + 1);
+    str_copy(app.global.md_bios[r], sizeof(app.global.md_bios[r]), at ? found[at - 1] : "");
+    memcpy(app.settings.md_bios, app.global.md_bios, sizeof(app.settings.md_bios));
+    app_md_bios_sync();
+    config_save(&app.global, app.paths.config);
+    if (app.game)
+        app.md_bios_reload = true; /* the running game still has the one it started with: Console reset starts it again */
+    SwanStationPS5_log("settings: Sega CD BIOS for %s: %s", r == 0 ? "Japan" : r == 1 ? "USA" : "Europe",
+                       at ? found[at - 1] : "Automatic");
+    return true;
+}
+
+/* MegaStation: Settings > System > BIOS's page, one row for each BIOS ("Sega CD (USA)", "32X Master SH-2"...): the file
+ * of the BIOS folder found to be it (host_md_bios_scan, host_md_32x_scan: by their contents), or missing */
+void app_describe_firmware(const char *row, char *out, size_t size)
+{
+    static const struct
+    {
+        const char *row;
+        bool cd;
+        int index; /* host_md_bios_scan's: 0 Japan, 1 USA, 2 Europe; host_md_32x_scan's: 0 68000, 1 Master, 2 Slave */
+    } BIOSES[] = {{"Sega CD (USA)", true, 1},  {"Mega-CD (Europe)", true, 2}, {"Mega-CD (Japan)", true, 0},
+                  {"32X Master SH-2", false, 1}, {"32X Slave SH-2", false, 2}, {"32X 68000", false, 0}};
+    /* what each row says, kept: the page asks every frame, and finding each BIOS reads the folder's files; again when a
+     * choice changes or after a few seconds (a file put in the folder meanwhile) */
+    static char said[sizeof(BIOSES) / sizeof(BIOSES[0])][256];
+    static bool known[sizeof(BIOSES) / sizeof(BIOSES[0])];
+    static char chosen_then[3][128];
+    static uint64_t said_at;
+    const uint64_t now = plat_ticks_us();
+    if (memcmp(chosen_then, app.global.md_bios, sizeof(chosen_then)) || now - said_at > 5000000u)
+    {
+        memset(known, 0, sizeof(known));
+        memcpy(chosen_then, app.global.md_bios, sizeof(chosen_then));
+        said_at = now;
+    }
+    char names[3][128];
+    for (size_t i = 0; i < sizeof(BIOSES) / sizeof(BIOSES[0]); ++i)
+    {
+        if (strcmp(row, BIOSES[i].row))
+            continue;
+        if (known[i])
+        {
+            str_copy(out, size, said[i]);
+            return;
+        }
+        char *const whole = out;
+        const size_t whole_size = size;
+        out = said[i];
+        size = sizeof(said[i]);
+        known[i] = true;
+        if (BIOSES[i].cd)
+            host_md_bios_scan(app.paths.bios, names);
+        else
+            host_md_32x_scan(app.paths.bios, names);
+        const char *found = names[BIOSES[i].index];
+        if (!found[0])
+            snprintf(out, size, "%s", tr("Missing"));
+        else if (BIOSES[i].cd)
+        {
+            char all[16][128];
+            const int count = host_md_bios_list(app.paths.bios, BIOSES[i].index, all, 16);
+            const bool chosen = app.global.md_bios[BIOSES[i].index][0] &&
+                                !strcmp(app.global.md_bios[BIOSES[i].index], found);
+            char identity[64], shown[200];
+            host_md_bios_identity(app.paths.bios, found, identity, sizeof(identity));
+            if (identity[0])
+                snprintf(shown, sizeof(shown), "%s (%s)", identity, found);
+            else
+                snprintf(shown, sizeof(shown), "%s (%s)", found, tr("not a known dump"));
+            if (count > 1)
+                snprintf(out, size, "%s %s  (%s, %d %s)", chosen ? tr("Chosen:") : tr("Automatic:"), shown,
+                         tr("Left / Right to change"), count, tr("found"));
+            else
+                snprintf(out, size, "%s %s", tr("Found:"), shown);
+        }
+        else
+            snprintf(out, size, "%s %s", tr("Found:"), found);
+        str_copy(whole, whole_size, said[i]);
+        return;
+    }
+    str_copy(out, size, "?");
+}
+#elif defined(STATION_SNES)
+/* CycleStation: no BIOS; the coprocessors' firmware that a few games need, in the BIOS folder under any name: each part
+ * is known by its CRC-32 (src/core/host.c, SNES_FIRMWARE), alone or a chip's parts in one file */
+void app_describe_bios(char *out, size_t size)
+{
+    static const char *const chips[][2] = {{"dsp1", "DSP1"},   {"dsp1b", "DSP1B"}, {"dsp2", "DSP2"},
+                                           {"dsp3", "DSP3"},   {"dsp4", "DSP4"},   {"st010", "ST010"},
+                                           {"st011", "ST011"}, {"st018", "ST018"}, {"cx4", "Cx4"}};
+    char found[160] = "";
+    for (size_t i = 0; i < sizeof(chips) / sizeof(chips[0]); ++i)
+    {
+        char files[256];
+        if (host_snes_firmware_describe(app.paths.bios, chips[i][0], files, sizeof(files)))
+        {
+            const size_t n = strlen(found);
+            snprintf(found + n, sizeof(found) - n, "%s%s", n ? " " : "", chips[i][1]);
+        }
+    }
+    if (!found[0])
+    {
+        snprintf(out, size, "%s",
+                 tr("None needed. Coprocessor firmware: none (most DSP and Cx4 games run without it, less accurately)"));
+        return;
+    }
+    snprintf(out, size, "%s %s", tr("None needed. Coprocessor firmware:"), found);
+}
+
+/* CycleStation: one chip's firmware, as the row of Settings > About names it ("Cx4 (Mega Man X2, X3)"): the file(s) of
+ * the BIOS folder it was found in, whatever they're called, or Missing */
+void app_describe_firmware(const char *row, char *out, size_t size)
+{
+    char chip[16] = "";
+    size_t n = 0;
+    for (; row[n] && row[n] != ' ' && n < sizeof(chip) - 1; ++n)
+        chip[n] = (char)tolower((unsigned char)row[n]);
+    chip[n] = '\0';
+    char files[256];
+    const bool all = host_snes_firmware_describe(app.paths.bios, chip, files, sizeof(files));
+    if (all)
+        snprintf(out, size, "%s %s", tr("Found:"), files);
+    else if (files[0])
+        snprintf(out, size, "%s %s (%s)", tr("Found:"), files, tr("part of it is missing"));
+    else
+        snprintf(out, size, "%s", tr("Missing"));
+}
+#elif defined(STATION_NO_BIOS)
+/* a system without a BIOS (StubStation's test core); a new system that needs one describes it here, as above */
+void app_describe_bios(char *out, size_t size)
+{
+    snprintf(out, size, "%s", tr("None needed"));
+}
+#else
 void app_describe_bios(char *out, size_t size)
 {
     char j[64], u[64], p[64];
@@ -416,12 +725,14 @@ void app_describe_bios(char *out, size_t size)
     bios_for_region("swanstation_BIOS_PathPAL", p, sizeof(p));
     snprintf(out, size, "NTSC-J: %s  \xc2\xb7  NTSC-U: %s  \xc2\xb7  PAL: %s", j, u, p);
 }
+#endif
 
 void app_restart_covers(void)
 {
     covers_start(&app.library, &app.paths, &app.global);
     covers_style_loaded = app.global.cover_style;
     covers_download_loaded = app.global.cover_download;
+    covers_local_art_loaded = app.global.local_art;
 }
 
 static Game dg;                  /* the disc played from the drive, while it is in (see disc_play_frame) */
@@ -440,6 +751,18 @@ static bool nfs_notify;            /* say how the mount went (the player asked f
 void app_nfs_notify(void)
 {
     nfs_notify = true;
+}
+
+/* Settings > Rescan library's count: told once the games are all in, after an NFS share's mount and its scan when
+ * there is one (not the count from before it, without the share's games) */
+static bool count_pending;
+
+static void toast_game_count(void)
+{
+    count_pending = false;
+    char msg[64];
+    snprintf(msg, sizeof(msg), tr(app.library.count == 1 ? "Found %d game" : "Found %d games"), app.library.count);
+    app_toast(msg);
 }
 
 #define SCAN_ROOTS_MAX (3 + DRIVE_COUNT * 2 * 2 + DRIVE_COUNT * 2 + NFS_MAX_SHARES + NTFSFS_MAX_VOLUMES * 3)
@@ -511,6 +834,170 @@ static void rescan_async_start(const char *const *roots, int count, const char *
     }
 }
 
+bool app_library_loading(void)
+{
+    return app.global.nfs_shares[0] && (nfs_mount_running() || scan_async.thread != NULL || nfs_rescan_from_mount);
+}
+
+/* ---------------------------------------------------------------- ids before 0.9.0 */
+
+/* Before 0.9.0 a game without a serial was known by its title alone, so every region's release, revision and hack of a
+ * game shared its save states, resume point, own settings, cheats and play records (a European state offered on the
+ * American cartridge). Each game is known by its file's name now (library.c, name_id); what was kept under a title
+ * moves to the one game of the library with that title. A title several games share (USA and Europe both here) is
+ * left as it was: whose it was can't be told; the log names them. Play records are copied to each. */
+typedef struct
+{
+    char legacy[64];
+    const char *id;
+    int sharing; /* the library's games with this title */
+} IdMove;
+
+static int id_move_cmp(const void *a, const void *b)
+{
+    return strcmp(((const IdMove *)a)->legacy, ((const IdMove *)b)->legacy);
+}
+
+static const IdMove *id_move_find(const IdMove *moves, int n, const char *legacy)
+{
+    IdMove key;
+    str_copy(key.legacy, sizeof(key.legacy), legacy);
+    return bsearch(&key, moves, (size_t)n, sizeof(IdMove), id_move_cmp);
+}
+
+/* <dir>/<legacy>.<rest> -> <dir>/<id>.<rest>, for each title only one game has; how many moved, how many left */
+static void id_moves_in(const char *dir, const IdMove *moves, int n, int *moved, int *left)
+{
+    DIR *d = opendir(dir);
+    if (!d)
+        return;
+    struct dirent *e;
+    while ((e = readdir(d)))
+    {
+        const char *dot = strchr(e->d_name, '.');
+        if (!dot || dot == e->d_name || (size_t)(dot - e->d_name) >= sizeof(moves[0].legacy))
+            continue;
+        char legacy[64];
+        snprintf(legacy, sizeof(legacy), "%.*s", (int)(dot - e->d_name), e->d_name);
+        const IdMove *m = id_move_find(moves, n, legacy);
+        if (!m || !strcmp(m->id, legacy))
+            continue;
+        if (m->sharing > 1)
+        {
+            ++*left;
+            continue;
+        }
+        char from[SwanStationPS5_PATH_MAX], to[SwanStationPS5_PATH_MAX], name[300];
+        path_join(from, sizeof(from), dir, e->d_name);
+        snprintf(name, sizeof(name), "%s%s", m->id, dot);
+        path_join(to, sizeof(to), dir, name);
+        if (!path_exists(to) && rename(from, to) == 0)
+            ++*moved;
+    }
+    closedir(d);
+}
+
+void app_migrate_ids(void)
+{
+    const Library *lib = &app.library;
+    IdMove *moves = lib->count ? calloc((size_t)lib->count, sizeof(IdMove)) : NULL;
+    if (!moves)
+        return;
+    int n = 0;
+    for (int i = 0; i < lib->count; ++i)
+    {
+        const Game *g = &lib->games[i];
+        if (g->serial[0] || game_is_bios(g))
+            continue;
+        library_title_id(g, moves[n].legacy, sizeof(moves[n].legacy));
+        moves[n].id = g->id;
+        ++n;
+    }
+    qsort(moves, (size_t)n, sizeof(IdMove), id_move_cmp);
+    for (int i = 0; i < n;)
+    {
+        int k = i;
+        while (k < n && !strcmp(moves[k].legacy, moves[i].legacy))
+            ++k;
+        for (int j = i; j < k; ++j)
+            moves[j].sharing = k - i;
+        i = k;
+    }
+    int moved = 0, left = 0;
+    char dir[SwanStationPS5_PATH_MAX];
+    id_moves_in(app.paths.states, moves, n, &moved, &left);
+    path_join(dir, sizeof(dir), app.paths.user, "game-settings");
+    id_moves_in(dir, moves, n, &moved, &left);
+    path_join(dir, sizeof(dir), app.paths.cheats, "mine");
+    id_moves_in(dir, moves, n, &moved, &left);
+    path_join(dir, sizeof(dir), app.paths.cheats, "enabled");
+    id_moves_in(dir, moves, n, &moved, &left);
+    {
+        char art[SwanStationPS5_PATH_MAX];
+        path_join(art, sizeof(art), app.paths.root, "art");
+        DIR *d = opendir(art);
+        struct dirent *e;
+        while (d && (e = readdir(d)))
+            if (e->d_name[0] != '.')
+            {
+                path_join(dir, sizeof(dir), art, e->d_name);
+                int unused = 0;
+                id_moves_in(dir, moves, n, &moved, &unused); /* pictures: downloaded again when shared */
+            }
+        if (d)
+            closedir(d);
+    }
+    /* play records: each game with the title gets them (play time, last played, favourite) */
+    int records = 0;
+    for (int i = 0; i < n; ++i)
+    {
+        if (!strcmp(moves[i].legacy, moves[i].id))
+            continue;
+        const GameStats *old = stats_find(moves[i].legacy);
+        if (!old || (!old->seconds && !old->last_played && !old->favorite))
+            continue;
+        const GameStats copy = *old;
+        GameStats *now = stats_get(moves[i].id);
+        if (now && !now->seconds && !now->last_played && !now->favorite)
+        {
+            char id[sizeof(now->id)];
+            str_copy(id, sizeof(id), now->id);
+            *now = copy;
+            str_copy(now->id, sizeof(now->id), id);
+            ++records;
+        }
+    }
+    if (records)
+    {
+        /* the title's record itself, now theirs: gone (unless a game is still known by it) */
+        for (int i = 0; i < n; ++i)
+        {
+            GameStats *old = strcmp(moves[i].legacy, moves[i].id) ? stats_find(moves[i].legacy) : NULL;
+            const IdMove *own = old ? id_move_find(moves, n, moves[i].legacy) : NULL;
+            bool still = false;
+            for (int j = 0; own && j < n && !still; ++j)
+                still = !strcmp(moves[j].id, moves[i].legacy);
+            if (old && !still)
+            {
+                old->seconds = 0;
+                old->last_played = 0;
+                old->favorite = false;
+                old->ach_unlocked = -1;
+            }
+        }
+        stats_save_async();
+    }
+    if (moved || left || records)
+        SwanStationPS5_log("library: ids by file name: %d files moved to their game, %d records copied, %d files left "
+                           "under a title several games share", moved, records, left);
+    if (left)
+        for (int i = 0; i < n; ++i)
+            if (moves[i].sharing > 1 && (i == 0 || strcmp(moves[i].legacy, moves[i - 1].legacy)))
+                SwanStationPS5_log("library: %s: %d games share this title; its old states and settings stay under it",
+                                   moves[i].legacy, moves[i].sharing);
+    free(moves);
+}
+
 static void rescan_async_poll(void)
 {
     if (!scan_async.thread || app.game || !SDL_AtomicGet(&scan_async.done))
@@ -526,8 +1013,22 @@ static void rescan_async_poll(void)
         library_add_game(&app.library, &dg);
     if (dp_active)
         library_add_game(&app.library, &dp);
+    app_migrate_ids();
     shelf_library_changed();
     app_restart_covers();
+    if (count_pending)
+        toast_game_count();
+}
+
+void app_rescan_report(void)
+{
+    app_rescan();
+    /* a mount that finished before this check (shares already up) has not been rescanned for yet either: its count
+     * comes after the share's games are in, not "Found 0 games" before the notice that the share is connected */
+    if (nfs_mount_busy())
+        count_pending = true; /* told when the share's scan is in (rescan_async_poll), or after its notice */
+    else
+        toast_game_count();
 }
 
 void app_rescan(void)
@@ -542,8 +1043,13 @@ void app_rescan(void)
         app.settings = app.global;
     }
     /* The games folder, then on each drive both <drive>/<name> and <drive>/<name>/games, for our
-     * folder name and for the PSXS5 one. */
-    static const char *const names[] = {"SwanStationPS5", "PSXS5"};
+     * folder name and for the PSXS5 one. YmirStation: ours and YmirPS5's. */
+#if defined(SwanStationPS5_CORE_YMIR)
+    static const char *const names[] = {"YmirStation", "YmirPS5"};
+#else
+    static const char *const names[] = {SwanStationPS5_TITLE};
+#endif
+    const int name_count = (int)(sizeof(names) / sizeof(names[0]));
     static char drive_roots[DRIVE_COUNT * 2 * 2][SwanStationPS5_PATH_MAX];
     static char usb_roots[DRIVE_COUNT * 2][SwanStationPS5_PATH_MAX];
     static char nfs_roots[NFS_MAX_SHARES + NTFSFS_MAX_VOLUMES * 3][NFS_PATH_MAX];
@@ -551,11 +1057,12 @@ void app_rescan(void)
     const char *roots[SCAN_ROOTS_MAX];
     int root_count = 0;
     roots[root_count++] = app.paths.games;
-    roots[root_count++] = "/data/PSXS5/games";
-    roots[root_count++] = "/data/homebrew/PPSA99248/games";
+#if defined(SwanStationPS5_CORE_YMIR)
+    roots[root_count++] = "/data/YmirPS5/games"; /* YmirStation: YmirPS5's games, so a Saturn library already there shows up */
+#endif
     int drive_count = 0;
     for (int d = 0; d < DRIVE_COUNT; ++d)
-        for (int n = 0; n < 2; ++n)
+        for (int n = 0; n < name_count; ++n)
         {
             if (d < DRIVE_EXT_COUNT && !drive_usable(d))
                 continue;
@@ -596,7 +1103,7 @@ void app_rescan(void)
                 snprintf(nfs_roots[shared_count++], NFS_PATH_MAX, "%s/%s", ntfs_points[n], app.global.usb_folder);
                 snprintf(nfs_roots[shared_count++], NFS_PATH_MAX, "%s/%s/games", ntfs_points[n], app.global.usb_folder);
             }
-            snprintf(nfs_roots[shared_count++], NFS_PATH_MAX, "%s/SwanStationPS5/games", ntfs_points[n]);
+            snprintf(nfs_roots[shared_count++], NFS_PATH_MAX, "%s/" SwanStationPS5_TITLE "/games", ntfs_points[n]);
         }
     }
     for (int n = 0; n < shared_count; ++n)
@@ -606,11 +1113,18 @@ void app_rescan(void)
     char serials[SwanStationPS5_PATH_MAX];
     path_join(serials, sizeof(serials), app.paths.cache, "serials.tsv");
     library_serial_cache_load(serials);
+    char playlists[SwanStationPS5_PATH_MAX];
+    path_join(playlists, sizeof(playlists), app.paths.cache, "playlists");
+    library_set_playlist_dir(playlists); /* multi-disc games on an NFS share */
     if (nfs_rescan_from_mount && !app.game)
     {
         rescan_async_start(roots, root_count, index, nfs_first, shared_count);
         return;
     }
+    /* A rescan with shares to mount: the scan that follows the mount lists every folder, shares and all, so the games
+     * already on the shelf stay until it is in, rather than a shelf without the shares' games (often none) meanwhile */
+    if (!app.game && app.library.count > 0 && nfs_mount_busy())
+        return;
     if (app.sandboxed)
     {
         /* Can't list folders: the sync tool's index is the library. */
@@ -628,6 +1142,7 @@ void app_rescan(void)
         library_add_game(&app.library, &dg);
     if (dp_active)
         library_add_game(&app.library, &dp);
+    app_migrate_ids();
     if (nfs_rescan_from_mount)
         shelf_library_changed(); /* the shares came up on their own: the player stays where they were */
     else
@@ -665,9 +1180,88 @@ void app_save_settings(void)
         config_save(&own, path);
     }
     if (app.global.cover_style != covers_style_loaded ||
-        app.global.cover_download != covers_download_loaded)
+        app.global.cover_download != covers_download_loaded || app.global.local_art != covers_local_art_loaded)
         app_restart_covers();
 }
+
+/* ---------------------------------------------------------------- the screen: 120 Hz and VRR */
+
+/* The package's param.json attribute3 (read before the screen opens): the main package's 524352 asks for VRR, and the
+ * PS5 then offers only 60 Hz modes, the TV following each frame; 64 alone (a second package, built only when
+ * APP_COMPAT_ATTRIBUTE3 is set) only takes VRR away: the flag for a fixed 120 Hz is not known yet */
+static unsigned param_attribute3;
+#define VRR_PACKAGE ((param_attribute3 & 0xc0000u) != 0)
+
+bool app_vrr_package(void)
+{
+    return VRR_PACKAGE;
+}
+
+/* What the screen was found to do, remembered in <root>/screen.txt ("hz=120", "vrr=1"): a notice when it changes (another
+ * TV, the console's 120 Hz or VRR setting turned on or off). The refresh is known when the screen opens; VRR only once a
+ * game runs and its frames are seen to reach the screen at the game's own pace (CycleStation, STATION_VRR). */
+static void screen_file(char *out, size_t size)
+{
+    path_join(out, size, app.paths.root, "screen.txt");
+}
+
+static int screen_recalled(const char *key)
+{
+    char path[SwanStationPS5_PATH_MAX];
+    screen_file(path, sizeof(path));
+    char value[16] = "";
+    return config_peek_string(path, key, value, sizeof(value)) ? atoi(value) : -1;
+}
+
+static void screen_remember(int hz, int vrr)
+{
+    char path[SwanStationPS5_PATH_MAX];
+    screen_file(path, sizeof(path));
+    const int old_hz = screen_recalled("hz"), old_vrr = screen_recalled("vrr");
+    FILE *f = fopen(path, "w");
+    if (!f)
+        return;
+    fprintf(f, "hz=%d\nvrr=%d\n", hz >= 0 ? hz : old_hz, vrr >= 0 ? vrr : old_vrr);
+    fclose(f);
+}
+
+static void screen_check_rate(void)
+{
+    const double hz = plat_display_hz();
+    if (hz <= 1.0)
+        return; /* unknown (no GPU interface) */
+    const int now = hz > 100.0 ? 120 : 60, before = screen_recalled("hz");
+    SwanStationPS5_log("screen: package attribute3 %u (%s)", param_attribute3,
+                       VRR_PACKAGE ? "VRR: 60 Hz modes the TV follows" : param_attribute3 & 0x40u ? "120 Hz, no VRR" : "60 Hz");
+    const bool asked = app.global.video_out != 0;
+    SwanStationPS5_log("screen: %.2f Hz (%s; last time %s)", hz,
+                       asked ? (now == 120 ? "120 Hz asked for and found" : "120 Hz asked for, the screen has none")
+                             : "60 Hz chosen",
+                       before < 0 ? "unknown" : before == 120 ? "120 Hz" : "60 Hz");
+    /* what the screen takes is only logged (and shown in the setup's Screen and sound page), never a notice */
+    if (asked || before < 0)
+        screen_remember(now, -1);
+}
+
+int app_screen_vrr(void)
+{
+    return screen_recalled("vrr");
+}
+
+#if defined(STATION_VRR)
+/* a game's frames were seen to reach the screen at its own pace (1) or at the screen's (0): once a session */
+static void screen_saw_vrr(bool vrr)
+{
+    static bool told;
+    if (told)
+        return;
+    told = true;
+    const int before = screen_recalled("vrr");
+    SwanStationPS5_log("screen: VRR %s (last time %s)", vrr ? "on: the TV follows the game" : "off: a fixed refresh",
+                       before < 0 ? "unknown" : before ? "on" : "off");
+    screen_remember(-1, vrr);
+}
+#endif
 
 /* ---------------------------------------------------------------- the update question */
 
@@ -694,11 +1288,43 @@ static void remove_game_settings(void)
     closedir(d);
 }
 
-static void reset_to_factory(void)
+/* Triangle's answer: the factory's settings, but what describes the console, its drives and network kept (where the
+ * games are, the BIOS chosen, the language, the TV's refresh), as an update is unlikely to change what they should be */
+static void keep_setup(Settings *d, const Settings *was)
+{
+    d->language = was->language;
+    d->theme = was->theme;
+    str_copy(d->nfs_shares, sizeof(d->nfs_shares), was->nfs_shares);
+    d->nfs_timeout = was->nfs_timeout;
+    d->nfs_whole_disc = was->nfs_whole_disc;
+    d->nfs_disc_copies = was->nfs_disc_copies;
+    str_copy(d->usb_folder, sizeof(d->usb_folder), was->usb_folder);
+    d->ntfs_enabled = was->ntfs_enabled;
+    d->install_to_ext = was->install_to_ext;
+    memcpy(d->md_bios, was->md_bios, sizeof(d->md_bios));
+    memcpy(d->saturn_bios, was->saturn_bios, sizeof(d->saturn_bios));
+    d->video_out = was->video_out;
+    d->remote = was->remote;
+    d->update_check = was->update_check;
+    d->cover_download = was->cover_download;
+    d->local_art = was->local_art;
+    d->test_notice = was->test_notice;
+    d->art_logos = was->art_logos;
+    d->art_backs = was->art_backs;
+    d->art_spines = was->art_spines;
+    d->hide_unlicensed = was->hide_unlicensed;
+}
+
+static void reset_to_factory(bool keep)
 {
     remove_game_settings();
     Settings d;
     config_defaults(&d);
+    if (keep)
+        keep_setup(&d, &app.global);
+    /* the same folders as before (drives kept): the games are the same, no need to list them again */
+    const bool same_folders = !strcmp(d.usb_folder, app.global.usb_folder) && !strcmp(d.nfs_shares, app.global.nfs_shares) &&
+                              d.ntfs_enabled == app.global.ntfs_enabled;
     d.last_game = app.global.last_game; /* only where the shelf is stays; the rest, language included, is the factory's */
     app.global = d;
     app.settings = d;
@@ -707,8 +1333,19 @@ static void reset_to_factory(void)
     sfx_configure(d.ui_sound, (d.ui_volume + 1) * 25);
     remote_update(d.remote);
     app_save_settings();
-    app_rescan(); /* the USB folder is back to its own */
-    app_toast("Factory settings restored");
+#if defined(STATION_MD)
+    app_md_bios_sync();
+#endif
+    if (same_folders)
+    {
+        app.settings_game = NULL; /* (every game's own settings are gone) */
+        app.game_has_own = false;
+        shelf_show_all(); /* the shelf in its factory order and category, the same games */
+    }
+    else
+        app_rescan(); /* the USB folder is back to its own */
+    app_toast(keep ? "Factory settings restored; drives, network and BIOS kept" : "Factory settings restored");
+    SwanStationPS5_log("settings: factory settings%s", keep ? ", the drives, network, BIOS and language kept" : "");
 }
 
 static void reset_question_open(void)
@@ -726,7 +1363,15 @@ static bool question_input(uint32_t *pressed)
     {
         question_open = false;
         sfx_play(SFX_SELECT);
-        reset_to_factory();
+        reset_to_factory(false);
+        if (!app.game)
+            setup_open(SCREEN_LIBRARY); /* everything back to the factory's: the setup again, language first */
+    }
+    else if (*pressed & BIT(BTN_TRIANGLE))
+    {
+        question_open = false;
+        sfx_play(SFX_SELECT);
+        reset_to_factory(true);
     }
     else if (*pressed & BIT(BTN_CIRCLE))
     {
@@ -743,17 +1388,17 @@ static void question_draw(void)
     if (!question_open)
         return;
     question_t = fminf(question_t + app.dt * 8.0f, 1.0f);
-    const float w = 940, h = 560, pad = 56, size = 30;
+    const float w = 1320, h = 600, pad = 56, size = 30;
     float x = (plat_width() - w) * 0.5f, y = (plat_height() - h) * 0.5f + (1.0f - question_t) * 24.0f;
     draw_rect(0, 0, plat_width(), plat_height(), argb_alpha(0xa0000000u, question_t));
     draw_rrect(x, y, w, h, TH_RADIUS, argb_alpha(TH_PILL_A(0xf8), question_t));
     icon_draw(ICON_REFRESH, x + (w - 64) * 0.5f, y + pad, 64, argb_alpha(TH_FOCUS, question_t));
     text_draw_fit(x + w * 0.5f, y + pad + 64 + 18, 38, FONT_BOLD, argb_alpha(TH_TEXT, question_t), ALIGN_CENTER, w - 2 * pad,
-                  tr("SwanStationPS5 was updated to the latest version!"));
+                  tr(SwanStationPS5_TITLE " was updated to the latest version!"));
     /* the question, word-wrapped and centred */
     char line[256];
     float yy = y + pad + 64 + 18 + 38 + 26;
-    const char *m = tr("Resetting to the factory settings is recommended because of the new improvements. Do you want to do it?");
+    const char *m = tr("Resetting to the factory settings is recommended because of the new improvements. Do you want to do it? Or reset everything but your setup: NFS shares, drives, BIOS choices, language, theme and refresh rate.");
     while (*m && yy < y + h - 130)
     {
         size_t best = 0, i = 0;
@@ -782,16 +1427,22 @@ static void question_draw(void)
         while (*m == ' ')
             ++m;
     }
-    /* the two answers, each with its button: (X) Reset to factory settings   (O) Keep my settings */
+    /* the three answers, each with its button: (X) Reset to factory settings  (/\) Reset, keep my setup  (O) Keep my
+     * settings */
     const float hs = 28, gap = hs * 0.4f;
-    const char *yes = tr("Reset to factory settings"), *no = tr("Keep my settings");
-    const float gw1 = pad_glyph_width(GLYPH_CROSS, hs), gw2 = pad_glyph_width(GLYPH_CIRCLE, hs);
-    const float w1 = gw1 + gap + text_width(hs, FONT_BOLD, yes), w2 = gw2 + gap + text_width(hs, FONT_REGULAR, no);
-    const float space = 56, hy = y + h - pad - hs, total = w1 + space + w2;
+    const char *yes = tr("Reset to factory settings"), *keep = tr("Reset, keep my setup"), *no = tr("Keep my settings");
+    const float gw1 = pad_glyph_width(GLYPH_CROSS, hs), gw2 = pad_glyph_width(GLYPH_CIRCLE, hs),
+                gw3 = pad_glyph_width(GLYPH_TRIANGLE, hs);
+    const float w1 = gw1 + gap + text_width(hs, FONT_BOLD, yes), w2 = gw2 + gap + text_width(hs, FONT_REGULAR, no),
+                w3 = gw3 + gap + text_width(hs, FONT_REGULAR, keep);
+    const float space = 48, hy = y + h - pad - hs, total = w1 + space + w3 + space + w2;
     float hx = x + (w - total) * 0.5f;
     draw_pad_glyph(GLYPH_CROSS, hx + gw1 * 0.5f, hy + hs * 0.6f, hs);
     text_draw(hx + gw1 + gap, hy, hs, FONT_BOLD, argb_alpha(TH_FOCUS, question_t), ALIGN_LEFT, yes);
     hx += w1 + space;
+    draw_pad_glyph(GLYPH_TRIANGLE, hx + gw3 * 0.5f, hy + hs * 0.6f, hs);
+    text_draw(hx + gw3 + gap, hy, hs, FONT_REGULAR, argb_alpha(TH_TEXT, question_t), ALIGN_LEFT, keep);
+    hx += w3 + space;
     draw_pad_glyph(GLYPH_CIRCLE, hx + gw2 * 0.5f, hy + hs * 0.6f, hs);
     text_draw(hx + gw2 + gap, hy, hs, FONT_REGULAR, argb_alpha(TH_TEXT, question_t), ALIGN_LEFT, no);
 }
@@ -1078,7 +1729,10 @@ void app_draw_game(uint8_t dim)
     plat_draw_game(&view, play_widescreen_active() ? 16.0f / 9.0f : host_aspect(), dim);
     bezel_draw(&view, dim);
     if (app.screen == SCREEN_GAME)
+    {
+        controls_draw_crosshair(&app.settings, gx, gy, gw, gh); /* the app draws it: every core, every style */
         draw_timer();
+    }
 }
 
 /* Is there a BIOS file (any .bin) in dir? When the folder can't be listed (sandboxed mode) we can't tell: yes. */
@@ -1090,7 +1744,7 @@ static bool bios_dir_has_bin(const char *dir)
     bool found = false;
     struct dirent *e;
     while (!found && (e = readdir(d)))
-        found = str_icmp(path_ext(e->d_name), "bin") == 0;
+        found = str_icmp(path_ext(e->d_name), "bin") == 0 || str_icmp(path_ext(e->d_name), "zip") == 0; /* a zip: its files count (host_bios_path) */
     closedir(d);
     return found;
 }
@@ -1105,8 +1759,12 @@ static bool bios_file_present(void)
  * those has. */
 static void bios_use_legacy_dir(void)
 {
-    static const char *const legacy[] = {"/data/PSXS5/bios", "/data/homebrew/PPSA99248/bios"};
-    if (bios_dir_has_bin(app.paths.bios))
+#if defined(SwanStationPS5_CORE_YMIR)
+    static const char *const legacy[] = {"/data/YmirPS5/bios"}; /* YmirStation: YmirPS5's Saturn BIOS */
+#else
+    static const char *const legacy[] = {""}; /* none */
+#endif
+    if (bios_dir_has_bin(app.paths.bios) || !legacy[0][0])
         return;
     for (size_t i = 0; i < sizeof(legacy) / sizeof(legacy[0]); ++i)
     {
@@ -1667,26 +2325,76 @@ static bool stamp_is_fresh(const char *name, int within)
     return got == 1 && now >= t && now - t <= within;
 }
 
+/* The stamps on a thread of their own: writing app-alive (every 2 s) and opening disc-busy (every frame) on the main
+ * loop made a game frame late every 2 s (7-10 ms in the disc part, CycleStation's log). The thread writes app-alive
+ * only while the main loop keeps turning (it ticks main_tick), so a hung app still looks gone to the daemon. */
+static SDL_atomic_t stamps_busy, stamps_main_tick;
+static SDL_Thread *stamps_thread;
+static int stamps_run(void *arg)
+{
+    (void)arg;
+    int last_tick = -1;
+    for (unsigned n = 0;; ++n)
+    {
+        SDL_AtomicSet(&stamps_busy, stamp_is_fresh("disc-busy", 10));
+        if (n % 4 == 0)
+        {
+            const int tick = SDL_AtomicGet(&stamps_main_tick);
+            if (tick != last_tick)
+            {
+                last_tick = tick;
+                char path[SwanStationPS5_PATH_MAX];
+                path_join(path, sizeof(path), app.paths.root, "app-alive");
+                FILE *f = fopen(path, "w");
+                if (f)
+                {
+                    fprintf(f, "%lld\n", (long long)time(NULL));
+                    fclose(f);
+                }
+            }
+        }
+        SDL_Delay(500);
+    }
+    return 0;
+}
+
 static bool daemon_installing(void)
 {
-    return stamp_is_fresh("disc-busy", 10);
+    if (!stamps_thread)
+        return stamp_is_fresh("disc-busy", 10);
+    return SDL_AtomicGet(&stamps_busy) != 0;
 }
 
 static void write_alive_stamp(void)
 {
-    static uint64_t last_us;
-    uint64_t now = plat_ticks_us();
-    if (last_us && now - last_us < 2000000)
-        return;
-    last_us = now;
-    char path[SwanStationPS5_PATH_MAX];
-    path_join(path, sizeof(path), app.paths.root, "app-alive");
-    FILE *f = fopen(path, "w");
-    if (f)
+    static bool tried;
+    SDL_AtomicAdd(&stamps_main_tick, 1);
+    if (tried && !stamps_thread)
     {
-        fprintf(f, "%lld\n", (long long)time(NULL));
-        fclose(f);
+        static uint64_t last_us;
+        const uint64_t now = plat_ticks_us();
+        if (last_us && now - last_us < 2000000)
+            return;
+        last_us = now;
+        char path[SwanStationPS5_PATH_MAX];
+        path_join(path, sizeof(path), app.paths.root, "app-alive");
+        FILE *f = fopen(path, "w");
+        if (f)
+        {
+            fprintf(f, "%lld\n", (long long)time(NULL));
+            fclose(f);
+        }
+        return;
     }
+    if (tried)
+        return;
+    tried = true;
+    SDL_AtomicSet(&stamps_busy, stamp_is_fresh("disc-busy", 10));
+    stamps_thread = SDL_CreateThread(stamps_run, "stamps", NULL);
+    if (stamps_thread)
+        SDL_DetachThread(stamps_thread); /* the pointer stays as a sign the thread runs; it is never waited for */
+    else /* no thread: written here every 2 s as before */
+        SwanStationPS5_log("stamps: no thread (%s), written on the main loop", SDL_GetError());
 }
 
 /* A disc put in the drive: one that is not in the library asks how to play it (from the disc, or copied first); one that
@@ -1927,6 +2635,11 @@ static void disc_ask_draw(void)
 static void disc_auto_frame(void)
 {
     write_alive_stamp();
+#if defined(SwanStationPS5_STATION)
+    /* YmirStation: copying and playing discs from the USB drive reads PS1 discs only: the drive is left alone */
+    discwatch_set_active(false);
+    return;
+#endif
     if (dp_active && !dp_gone && discwatch_removed() != dp_removed_mark)
         dp_gone = true;
     if (dp_gone && !dq.open && !app.game && app.screen == SCREEN_LIBRARY && shelf_idle() && !SC.active)
@@ -1997,7 +2710,7 @@ static void import_draw(void)
         str_copy(msg, sizeof(msg), tr("Installing..."));
     PlatTexture *cover = (PlatTexture *)discimport_cover();
     if (!cover && discimport_cover_none())
-        cover = (PlatTexture *)shelf_no_cover(); /* as on the shelf: assets/nocover2.png */
+        cover = (PlatTexture *)shelf_no_cover(); /* as on the shelf: assets/nocover.png */
     /* a fixed size, so the card does not change while the disc is identified and the cover arrives */
     const float ch = 200, cw = ch, text_w = 760;
     float w = text_w + cw + 32 + 64, h = ch + 64;
@@ -2118,6 +2831,7 @@ void app_start_game(int index, bool resume)
         return;
     if (!sbi_prepare(index, resume))
         return;
+    app.md_bios_reload = false;
     const Game *g = &app.library.games[index];
     char error[480], own[SwanStationPS5_PATH_MAX];
     app_game_config_path(own, sizeof(own), g);
@@ -2125,6 +2839,8 @@ void app_start_game(int index, bool resume)
     bool translated = play_prepare_patch(g);
     play_rewind_reset();
     controls_start(g, &app.settings);
+    guide_prefetch(g); /* the in-game menu's Guides and Manual, read now rather than when it first opens */
+    manual_prefetch(g);
     app.play_seconds = 0;
     host_set_gun(controls_gun_for(g, &app.settings));
     host_set_special(controls_special_for(g, &app.settings));
@@ -2139,13 +2855,15 @@ void app_start_game(int index, bool resume)
         if (fixes || (info && app.settings.game_fixes && info->set))
             SwanStationPS5_log("start: known fixes %x, values %x (game database)", fixes, info ? info->set : 0u);
     }
+    sound_low_reset = true;
     SwanStationPS5_log("start: %s (%s) from %s%s", shelf_game_title(g), g->serial, g->path,
               app.game_has_own ? " with its own settings" : "");
     if (!host_load(g->path, g->serial, &app.paths, &app.settings, error, sizeof(error)))
     {
         controls_stop();
         app.settings = app.global;
-        if (strstr(error, "libcrypt protection"))
+        if (strstr(error, "libcrypt protection") || strstr(error, "System Card") || strstr(error, "/bios") ||
+            strstr(error, tr("The System Card couldn't be prepared")))
             app_message_box(error); /* it stays until X: it says what to do */
         else
             app_toast(error);
@@ -2161,15 +2879,18 @@ void app_start_game(int index, bool resume)
         st->last_played = (int64_t)time(NULL);
         stats_save();
     }
+#if !SwanStationPS5_STATION /* SwanStation's: Ymir needs a BIOS to start at all, and always draws on the CPU */
     if (!bios_file_present()) /* after the load: it blocks, and the notice would run out before it was drawn */
         app_toast_for("BIOS not found, SCPH1001.BIN is recommended due to the low compatibility of OpenBios.", 10.0f);
     if (app.settings.renderer == 1)
         app_toast_for("Rendering on the CPU, using the GPU is recommended.", 5.0f);
+#endif
     {
         char hint[200];
         snprintf(hint, sizeof(hint), "%s", tr(menu_combo_hint()));
-        /* a DualShock: how to press its ANALOG button (the core's combo, Settings > Controls) */
-        if (app.settings.analog && !controls_special_for(g, &app.settings) && !controls_gun_active())
+        /* a DualShock: how to press its ANALOG button (the core's combo, Settings > Controls); the Saturn has none */
+        if (!SwanStationPS5_STATION && app.settings.analog && !controls_special_for(g, &app.settings) &&
+            !controls_gun_active())
         {
             static const char *const COMBOS[] = {
                 "{L1} + {R1} + {L3} + {R3}", "{L1} + {L2} + {R1} + {R2} + {Options} + {Touchpad}",
@@ -2188,8 +2909,12 @@ void app_start_game(int index, bool resume)
             n = strlen(hint);
             snprintf(hint + n, sizeof(hint) - n, tr("%s for the ANALOG button."), COMBOS[combo]);
         }
-        app_toast_for(hint, 8.0f);
+        if (app.global.menu_reminder)
+            app_toast_for(hint, 8.0f);
+        else
+            SwanStationPS5_log("%s (reminder off)", menu_combo_hint());
     }
+    plat_audio_low_latency(app.settings.sound_latency != 1);
     plat_audio_open(host_sample_rate());
     plat_audio_clear();
     ra_game_loaded(g->path);
@@ -2241,6 +2966,7 @@ void app_start_bios(void)
     static const char *const boot_regions[] = {"NTSC-U", "NTSC-J", "PAL"};
     const char *boot_region = boot_regions[app.global.bios_start >= 0 && app.global.bios_start < 3 ? app.global.bios_start : 0];
     host_set_region_override(boot_region); /* the BIOS the console's choice for that region names */
+    sound_low_reset = true;
     SwanStationPS5_log("start: BIOS with no disc (%s)", boot_region);
     if (!host_load("", "", &app.paths, &app.settings, error, sizeof(error)))
     {
@@ -2251,13 +2977,15 @@ void app_start_bios(void)
     }
     app.game = &bios;
     app.game_index = -1;
-    if (!bios_file_present())
+    if (!SwanStationPS5_STATION && !bios_file_present())
         app_toast_for("BIOS not found, SCPH1001.BIN is recommended due to the low compatibility of OpenBios.", 10.0f);
+    plat_audio_low_latency(app.settings.sound_latency != 1);
     plat_audio_open(host_sample_rate());
     plat_audio_clear();
     cheats_clear(&app.cheats);
     plat_prepare_game(&app.settings);
-    app_toast_for(menu_combo_hint(), 8.0f);
+    if (app.global.menu_reminder)
+        app_toast_for(menu_combo_hint(), 8.0f);
     app.screen = SCREEN_GAME;
 }
 
@@ -2282,6 +3010,7 @@ static void restart_for_clean_memory(void)
     }
     SwanStationPS5_log("restart: the title starts again to give the game's memory back");
     extern int sceSystemServiceLoadExec(const char *path, const char **arguments);
+    SwanStationPS5_log_flush();
     int rc = sceSystemServiceLoadExec("/app0/eboot.bin", NULL);
     SwanStationPS5_log("restart: refused (0x%x), staying in this process", (unsigned)rc);
     remove(path);
@@ -2504,6 +3233,77 @@ static uint32_t held_from_menu;
 static bool input_reported;      /* the first button that reached the game was logged */
 static uint64_t input_start_us;  /* when the game screen was entered */
 
+/* Where a game's frame goes, at its worst over each 4 s (the clock line): what makes a frame late. 0 waiting for the
+ * clock, 1 the controllers and events, 2 a picture to draw into (the swapchain), 3 the game (emulating and drawing),
+ * 4 the rest of the drawing and the present */
+static uint64_t part_worst[5];
+static uint64_t poll_worst; /* of the controllers' part: plat_poll alone */
+/* The controllers' part over 3 ms (a frame late): how often, how far apart, and in its worst what took the time:
+ * working (the main thread's CPU time) or waiting (another thread or the system had the CPU) */
+static struct
+{
+    int count;
+    uint64_t last_at, gap_min, gap_max;
+    uint64_t wall, cpu, poll, menus, disc, saves;
+} slow1;
+static uint64_t thread_cpu_us(void)
+{
+    struct timespec ts;
+    clock_gettime(CLOCK_THREAD_CPUTIME_ID, &ts);
+    return (uint64_t)ts.tv_sec * 1000000u + (uint64_t)ts.tv_nsec / 1000u;
+}
+static bool poll_reset;
+static void part_end(int part, uint64_t *since)
+{
+    const uint64_t now = plat_ticks_us();
+    if (now - *since > part_worst[part])
+        part_worst[part] = now - *since;
+    *since = now;
+}
+
+#if defined(STATION_VRR)
+/* The game's own clock (CycleStation): on a 120 Hz mode (the package's attribute3 offers it, and VRR with it when the
+ * TV and the PS5 have it on), each of the game's frames is run and presented when its own clock says, 60.10 times a
+ * second for an NTSC game, 50.01 for PAL: with VRR the TV refreshes with it, at the game's original rate. The main loop
+ * waits for that moment before it reads the controllers (clock_wait). */
+static bool clock_pacing;     /* on while a game runs by its clock */
+static uint64_t clock_due;    /* when its next frame is due */
+static uint64_t clock_period; /* its frame time, in microseconds */
+static uint64_t clock_last, clock_sum, clock_worst;
+static int clock_count, clock_late; /* frames timed; of them, frames already late when their time came */
+
+static unsigned clock_from_window; /* the first vblank window measured with the clock in charge */
+static bool fixed_120;             /* the screen measured at a fixed 120 Hz: two refreshes a frame instead */
+static bool fixed_screen;          /* the screen measured not following the clock (no VRR): paced by it instead */
+static int fixed_120_phase;
+
+static void clock_wait(void)
+{
+    uint64_t now = plat_ticks_us();
+    if (clock_due - now > 3 * clock_period && clock_due > now)
+        return; /* the clock was just reset: no wait */
+    if (clock_due <= now)
+        ++clock_late; /* late: no wait, but timed all the same (left out, the next gap looked like two frames') */
+    else
+    {
+        const uint64_t left = clock_due - now;
+        if (left > 1500)
+            plat_sleep_us((uint32_t)(left - 1000)); /* the last millisecond waited out awake: a sleep can run long */
+        while ((now = plat_ticks_us()) < clock_due)
+            ;
+    }
+    if (clock_last && now - clock_last < 3 * clock_period) /* (not across a pause) */
+    {
+        const uint64_t gap = now - clock_last;
+        clock_sum += gap;
+        const uint64_t off = gap > clock_period ? gap - clock_period : clock_period - gap;
+        clock_worst = off > clock_worst ? off : clock_worst;
+        ++clock_count;
+    }
+    clock_last = now;
+}
+#endif
+
 static void game_screen(PadState *pads)
 {
     uint32_t held_now = 0;
@@ -2561,7 +3361,7 @@ static void game_screen(PadState *pads)
     if (newly & BIT(BTN_SQUARE))
     {
         bool ok = play_screenshot();
-        app_toast(ok ? "Screenshot saved in /data/SwanStationPS5/screenshots" : "Could not save the screenshot");
+        app_toast(ok ? "Screenshot saved in " SwanStationPS5_DATA_ROOT "/screenshots" : "Could not save the screenshot");
         sfx_play(ok ? SFX_SELECT : SFX_BACK);
     }
     if (newly & BIT(BTN_TRIANGLE))
@@ -2640,8 +3440,18 @@ static void game_screen(PadState *pads)
         /* A digital pad has no sticks: let the left stick drive the D-pad. With a
          * DualShock, Auto leaves that to the core (only while the game keeps it in
          * digital mode: AnalogDPadInDigitalMode in host.c), Always does it here. */
+#if defined(SwanStationPS5_CORE_YMIR)
+        /* YmirStation: the Saturn's Control Pad is digital: Auto drives the D-pad too. Not with a controller that
+         * reads the stick itself (the 3D Control Pad, the Arcade Racer) */
+        const int saturn_pad = i < 2 ? controls_saturn_pad(i, &app.settings) : SATURN_CONTROL_PAD;
+        bool map = app.settings.stick_dpad != STICK_DPAD_OFF && saturn_pad != SATURN_3D_PAD &&
+                   saturn_pad != SATURN_ARCADE_RACER;
+#elif defined(SwanStationPS5_STATION)
+        bool map = app.settings.stick_dpad != STICK_DPAD_OFF; /* a digital pad: the stick drives the D-pad */
+#else
         bool map = app.settings.stick_dpad == STICK_DPAD_ALWAYS ||
                    (app.settings.stick_dpad == STICK_DPAD_AUTO && !app.settings.analog);
+#endif
         if (map)
         {
             const int16_t dead = 16000;
@@ -2662,10 +3472,69 @@ static void game_screen(PadState *pads)
     uint64_t now = plat_ticks_us();
     size_t per_frame = (size_t)(host_sample_rate() / host_fps());
     size_t queued = plat_audio_queued_frames();
+    /* A queue far over any delay asked for (Normal keeps 3 frames, Low up to 3) can only shrink 0.5% at a time by the
+     * sound's speed: 1.8 s of it once took minutes to go, with the sound that far behind the picture (MegaStation,
+     * Lunar). Over 12 frames' worth, it is dropped at once: a moment's gap, then sound and picture together. */
+    if (app.screen == SCREEN_GAME && per_frame && queued > per_frame * 12)
+    {
+        SwanStationPS5_log("sound: %u ms queued, far over the delay asked for: dropped, to keep the sound with the picture",
+                           (unsigned)(queued * 1000 / (size_t)host_sample_rate()));
+        plat_audio_clear();
+        queued = 0;
+    }
+    /* the sound kept queued: Settings > Sound > Sound delay (low: 1 frame, normal: 3). One frame is enough now that
+     * frames come on time (late ones are 3-6 ms off); the queue running dry is counted in the pacing log */
+    /* Low starts at one frame and grows for a game whose frames come unevenly (a Super FX game on bsnes, say): each
+     * time the queue runs dry once the game has settled, half a frame more, up to Normal's three; back to one for the
+     * next game */
+    static double low_extra;
+    static uint64_t game_since_us;
+    static bool was_game;
+    if (sound_low_reset)
+    {
+        sound_low_reset = false;
+        low_extra = 0.0;
+    }
+    if (app.screen == SCREEN_GAME && !was_game)
+    {
+        game_since_us = now;
+        /* a game starting, or back from the menu: a frame of silence queued first, so the first frames (slow with the
+         * disc's first reads) don't find the queue empty, and the sound starts from a frame's margin */
+        static int16_t silence[2 * 2048];
+        const size_t frames = per_frame < 2048 ? per_frame : 2048;
+        if (queued < frames)
+        {
+            plat_audio_push(silence, frames - queued);
+            queued = frames;
+        }
+    }
+    /* a game heavy enough to run a frame ahead has frames of uneven length (Yoshi's Island: 19.5 ms at worst for
+     * 16.6): two frames of sound from then on, not one, so a heavy moment doesn't break it up (Automatic delay) */
+    if (app.screen == SCREEN_GAME && host_frame_ahead() && low_extra < 1.0)
+    {
+        low_extra = 1.0;
+        SwanStationPS5_log("sound: a heavy game: Automatic delay now keeps 2.0 frames for it");
+    }
+    was_game = app.screen == SCREEN_GAME;
+    const double sound_frames = app.settings.sound_latency == 1 ? 3.0 : app.settings.sound_latency == 2 ? 1.0 : 1.0 + low_extra;
+    static unsigned sound_dry; /* times the queue was found empty while a game ran: the sound broke up */
+    static uint64_t dry_grown_us; /* the last time Automatic delay grew: at most once in 2 s, for a moment's stall that
+                                   * finds the queue empty frame after frame is one stall, not several */
+    if (!queued && app.screen == SCREEN_GAME)
+    {
+        ++sound_dry;
+        if (app.settings.sound_latency == 0 && low_extra < 2.0 && now - game_since_us > 5000000 &&
+            now - dry_grown_us > 2000000)
+        {
+            dry_grown_us = now;
+            low_extra += 0.5;
+            SwanStationPS5_log("sound: the queue ran dry; Automatic delay now keeps %.1f frames for this game", 1.0 + low_extra);
+        }
+    }
     int runs = 1;
-    if (queued < per_frame * 2)
+    if (queued < per_frame * (sound_frames > 1.0 ? sound_frames - 1.0 : 0.5))
         runs = 2;
-    else if (queued > per_frame * 5)
+    else if (queued > per_frame * (sound_frames + 2.0))
         runs = 0;
     /* Video sync: one core frame per refresh (every other refresh for BFI). */
     double sound_ratio = 1.0;
@@ -2674,7 +3543,12 @@ static void game_screen(PadState *pads)
     bool bfi_active = false;
     {
         const double display_hz = plat_display_hz(), core_hz = host_fps();
-        bfi_active = black_frames_active(app.screen == SCREEN_GAME && app.settings.black_frames &&
+#if SwanStationPS5_STATION
+        const bool bfi_offered = false; /* the Station apps: no black frame insertion (no fixed 120 Hz mode to run it on) */
+#else
+        const bool bfi_offered = true;
+#endif
+        bfi_active = black_frames_active(bfi_offered && app.screen == SCREEN_GAME && app.settings.black_frames &&
                                             app.settings.black_frame_intensity > 0,
                                         app.settings.frame_pacing, app.settings.framegen,
                                         display_hz, core_hz);
@@ -2684,13 +3558,101 @@ static void game_screen(PadState *pads)
         {
             runs = 1;
             optimal_active = true;
-            const double target = (double)per_frame * 3.0;
+            const double target = (double)per_frame * sound_frames;
             double error = ((double)queued - target) / target * 0.05; /* too full: play a little faster */
             sound_ratio = 1.0 + (error < -0.005 ? -0.005 : error > 0.005 ? 0.005 : error);
         }
+#if defined(STATION_VRR)
+        /* a 120 Hz mode: one of the game's frames each time its own clock comes round (clock_wait) */
+        const bool vrr_package = VRR_PACKAGE;
+        const bool paced = app.settings.frame_pacing && !app.settings.framegen && !back && !fast_forward &&
+                           !bfi_active && core_hz > 20.0;
+        /* With the clock in charge, when the presents reach the screen says what it does: with VRR, one each of the
+         * game's frame times (the median gap is its period); at a fixed refresh they land on its vblanks (16.683 ms at
+         * 59.94 Hz: another median). Not following: the screen paces the game for the rest of the session, one frame a
+         * refresh with the sound fitted to it; at a fixed 120 Hz (gaps of 8.3 ms seen) each frame for two refreshes */
+        double pm_median, pm_min;
+        int pm_count;
+        unsigned pm_window;
+        const bool pm = plat_present_stats(&pm_median, &pm_min, &pm_count, &pm_window);
+        const double period_ms = 1000.0 / core_hz;
+        if (pm && clock_pacing && !fixed_screen && pm_window >= clock_from_window && pm_count > 60 &&
+            fabs(pm_median - period_ms) > 0.025)
+        {
+            fixed_screen = true;
+            SwanStationPS5_log("pacing: the screen doesn't follow the game (a present every %.3f ms, the game's %.3f): "
+                               "no VRR, the screen paces it",
+                               pm_median, period_ms);
+            screen_saw_vrr(false);
+        }
+        /* the presents a few windows on, still at the game's own pace: the TV follows it */
+        if (pm && clock_pacing && !fixed_screen && pm_window >= clock_from_window + 3 && pm_count > 60 &&
+            fabs(pm_median - period_ms) <= 0.025)
+            screen_saw_vrr(true);
+        if (pm && fixed_screen && !fixed_120 && pm_count > 60 && pm_min > 4.0 && pm_min < 12.0)
+        {
+            fixed_120 = true;
+            SwanStationPS5_log("pacing: the screen is at a fixed 120 Hz (presents %.2f ms apart): each frame for two refreshes",
+                               pm_min);
+        }
+        /* No VRR after all (fixed_screen): still a clock, but the screen's (59.94 Hz for a 60.10 Hz game, the game
+         * 0.27% slower and the sound fitted to it): presents on this PS5 don't wait for the refresh (83 a second on a
+         * 59.94 Hz mode once the clock let go), so nothing else would hold the game to the screen */
+        /* Only a game whose rate is within 1% of the screen's (or of half a 120 Hz screen's) is held to it: 60.10 Hz on
+         * 59.94 Hz. Any other (50 Hz, 57.5 Hz on 60 or 120 Hz with no VRR) keeps its own clock and its right speed, a
+         * frame shown twice now and then */
+        const bool near_screen = display_hz > 20.0 && fabs(display_hz / core_hz - 1.0) < 0.01;
+        const bool near_half = display_hz > 20.0 && fabs(display_hz * 0.5 / core_hz - 1.0) < 0.01;
+        const bool two_refreshes = paced && fixed_120 && near_half;
+        const bool by_clock = paced && !two_refreshes && (vrr_package || display_hz > core_hz * 1.5);
+        const bool screen_clock = by_clock && fixed_screen && near_screen;
+        if (two_refreshes)
+        {
+            runs = (fixed_120_phase ^= 1);
+            optimal_active = true;
+            const double target = (double)per_frame * sound_frames;
+            double error = ((double)queued - target) / target * 0.05;
+            sound_ratio = 1.0 + (error < -0.005 ? -0.005 : error > 0.005 ? 0.005 : error);
+        }
+        static bool clock_is_screens;
+        if (by_clock != clock_pacing || screen_clock != clock_is_screens)
+        {
+            if (screen_clock)
+                SwanStationPS5_log("pacing: by a clock at the screen's %.2f Hz (the %.2f Hz game a little slower, its "
+                                   "sound fitted to it)",
+                                   display_hz, core_hz);
+            else
+                SwanStationPS5_log(!by_clock      ? "pacing: by the screen again (%.2f Hz game, %.2f Hz mode)"
+                                   : fixed_screen ? "pacing: by the game's own clock, %.2f Hz, on a %.2f Hz mode (no VRR, too far "
+                                                    "from the screen's rate to be held to it: a frame shown twice now and then)"
+                                                  : "pacing: by the game's own clock, %.2f Hz, on a %.2f Hz mode (the TV follows it with VRR on)",
+                                   core_hz, display_hz);
+            clock_pacing = by_clock;
+            clock_is_screens = screen_clock;
+            clock_last = 0;
+            double median, shortest;
+            int count;
+            unsigned window = 0;
+            plat_present_stats(&median, &shortest, &count, &window);
+            clock_from_window = window + 2; /* the window under way began before the clock: the one after it */
+        }
+        if (by_clock)
+        {
+            clock_period = (uint64_t)(1e6 / (screen_clock ? display_hz : core_hz) + 0.5);
+            if (!clock_due || now > clock_due + 3 * clock_period || clock_due > now + 3 * clock_period)
+                clock_due = now; /* starting, or back from a pause or a menu */
+            clock_due += clock_period;
+            runs = 1;
+            optimal_active = true;
+            const double target = (double)per_frame * sound_frames;
+            double error = ((double)queued - target) / target * 0.05;
+            sound_ratio = 1.0 + (error < -0.005 ? -0.005 : error > 0.005 ? 0.005 : error);
+        }
+#endif
     }
     plat_audio_set_ratio(sound_ratio);
     static bool rewind_hint;
+    (void)rewind_hint;
     if (back)
     {
         /* step back two recorded moments a second... per refresh: smooth enough */
@@ -2700,11 +3662,13 @@ static void game_screen(PadState *pads)
             pace = 0;
             if (play_rewind_step())
                 host_run_frame(); /* draws the restored moment */
+#if !defined(SwanStationPS5_STATION) /* YmirStation: no rewind yet, so nothing to turn on */
             else if (!app.settings.rewind && !rewind_hint)
             {
                 app_toast("Turn on Rewind in Settings > System");
                 rewind_hint = true;
             }
+#endif
         }
         plat_audio_clear();
         runs = 0;
@@ -2796,10 +3760,22 @@ static void game_screen(PadState *pads)
     emu_frames += runs;
     if (emu_frames >= 240)
     {
-        SwanStationPS5_log("emu: %.1f ms per emulated frame, %.1f fps measured, the game's own frames %u new, %u repeated",
-                  emu_us / 1000.0 / emu_frames, app.fps, host_frames_new(), host_frames_repeated());
+        /* the 4-second windows' lines: a window with something to see (the sound running dry, a late frame, a slow
+         * controllers part, the game below speed), else one a minute */
+        static int window;
+        const double game_hz = host_fps();
+        const bool notable = sound_dry ||
+#if defined(STATION_VRR)
+                             (clock_pacing && clock_late) || slow1.count ||
+#endif
+                             (game_hz > 1.0 && app.fps * 100.0 / game_hz < 97.0);
+        const bool chatty = notable || window++ % 15 == 0;
+        if (chatty)
+            SwanStationPS5_log("emu: %.1f ms per emulated frame, %.1f fps measured, the game's own frames %u new, %u repeated",
+                      emu_us / 1000.0 / emu_frames, app.fps, host_frames_new(), host_frames_repeated());
+        if (chatty)
         {
-            double core_hz = host_fps();
+            double core_hz = game_hz;
             SwanStationPS5_log("speed: game at %.1f%% (%.1f of %.2f fps), screen %.2f Hz, %.1f presents a second, Generate frames %s, frames shown for each of the game's: %d",
                                core_hz > 1.0 ? app.fps * 100.0 / core_hz : 0.0, app.fps, core_hz, plat_display_hz(),
                                loops_since && now > loops_since ? loops * 1000000.0 / (double)(now - loops_since) : 0.0,
@@ -2812,15 +3788,82 @@ static void game_screen(PadState *pads)
         loops_since = now;
         if (pace_refreshes)
         {
-            SwanStationPS5_log("pacing: %s, %d refreshes: %d with no frame, %d with one, %d with two or more; sound speed %.4f to %.4f",
-                               optimal_refreshes * 2 > pace_refreshes ? "optimal" : "usual", pace_refreshes,
-                               refreshes_by_runs[0], refreshes_by_runs[1], refreshes_by_runs[2],
-                               optimal_refreshes ? ratio_min : 1.0, optimal_refreshes ? ratio_max : 1.0);
+            if (chatty)
+                SwanStationPS5_log("pacing: %s, %d refreshes: %d with no frame, %d with one, %d with two or more; sound speed %.4f to %.4f; "
+                                   "sound queued %.0f ms (%s), ran dry %u times",
+                                   optimal_refreshes * 2 > pace_refreshes ? "optimal" : "usual", pace_refreshes,
+                                   refreshes_by_runs[0], refreshes_by_runs[1], refreshes_by_runs[2],
+                                   optimal_refreshes ? ratio_min : 1.0, optimal_refreshes ? ratio_max : 1.0,
+                                   queued * 1000.0 / (host_sample_rate() > 0 ? host_sample_rate() : 48000),
+                                   app.settings.sound_latency == 1 ? "normal delay" : app.settings.sound_latency == 2 ? "low delay" : "automatic delay", sound_dry);
+            sound_dry = 0;
             refreshes_by_runs[0] = refreshes_by_runs[1] = refreshes_by_runs[2] = 0;
             optimal_refreshes = pace_refreshes = 0;
             ratio_min = 2.0;
             ratio_max = 0.0;
         }
+#if defined(STATION_VRR)
+        if (clock_pacing && clock_count)
+        {
+            if (chatty)
+                SwanStationPS5_log("clock: a frame every %.3f ms (%.2f Hz; the clock's %.3f ms), %.2f ms off at worst, "
+                                   "%d of %d late",
+                                   clock_sum / 1000.0 / clock_count, clock_count * 1e6 / (double)clock_sum,
+                                   clock_period / 1000.0, clock_worst / 1000.0, clock_late, clock_count);
+            if (chatty)
+                SwanStationPS5_log("frame parts at worst: clock wait %.1f ms, controllers %.1f (reading them %.1f), picture "
+                                   "to draw into %.1f, game %.1f (the core %.1f), drawing and present %.1f",
+                                   part_worst[0] / 1000.0, part_worst[1] / 1000.0, poll_worst / 1000.0,
+                                   part_worst[2] / 1000.0, part_worst[3] / 1000.0, host_run_worst_us(true) / 1000.0,
+                                   part_worst[4] / 1000.0);
+            if (slow1.count)
+                SwanStationPS5_log("controllers part: %d times over 3 ms, %.0f to %.0f ms apart; the worst %.1f ms, the "
+                                   "main thread working %.1f ms of it: reading %.1f, disc %.1f, menus %.1f, saves %.1f",
+                                   slow1.count, slow1.gap_min / 1000.0, slow1.gap_max / 1000.0, slow1.wall / 1000.0,
+                                   slow1.cpu / 1000.0, slow1.poll / 1000.0, slow1.disc / 1000.0, slow1.menus / 1000.0,
+                                   slow1.saves / 1000.0);
+            {
+                const uint64_t keep = slow1.last_at;
+                memset(&slow1, 0, sizeof(slow1));
+                slow1.last_at = keep;
+            }
+            poll_reset = true;
+            const double game_worst_us = (double)part_worst[3]; /* the game's own part, at worst, this window */
+            memset(part_worst, 0, sizeof(part_worst));
+            /* The clock falling behind: presents held to a fixed refresh (no VRR, even if the package asked for it)
+             * hold the game to it (16.683 ms a frame at 59.94 Hz for a clock of 16.639: 0.26% behind; with VRR the
+             * clock is kept to within a few microseconds). Where the presents can't be timed (plat_present_stats),
+             * this is how to tell: a clock at the screen's rate then, one frame a refresh, the sound fitted to it */
+            static int behind; /* windows in a row (two, not to be fooled by a game's slow moment) */
+            /* Only a clock held to the refresh says "no VRR": frames on average one refresh apart (within 0.15%), the
+             * game itself in time. A game that takes longer than its frame at moments (Yoshi's Island, a Super FX
+             * game, 19.5 ms for 16.6 at worst) falls behind with VRR on too, its frames anything but one refresh
+             * apart (16.820 ms on a 16.683 ms refresh): that is the game, not the screen */
+            const double mean_us = clock_count ? (double)clock_sum / clock_count : 0.0;
+            const double refresh_us = plat_display_hz() > 20.0 ? 1e6 / plat_display_hz() : 0.0;
+            const bool held_to_refresh = refresh_us > 0.0 && fabs(mean_us / refresh_us - 1.0) < 0.0015;
+            const bool game_in_time = game_worst_us < clock_period * 0.95;
+            behind = clock_count > 120 && mean_us > clock_period * 1.0015 && held_to_refresh && game_in_time ? behind + 1 : 0;
+            if (!fixed_screen && behind >= 2)
+            {
+                fixed_screen = true;
+                SwanStationPS5_log("pacing: the clock can't keep the game's time (%.3f ms a frame for %.3f): no VRR, "
+                                   "the screen paces it",
+                                   clock_sum / 1000.0 / clock_count, clock_period / 1000.0);
+            }
+            clock_sum = clock_worst = 0;
+            clock_count = clock_late = 0;
+        }
+        {
+            double median, shortest;
+            int count;
+            unsigned window;
+            if (app.screen == SCREEN_GAME && plat_present_stats(&median, &shortest, &count, &window))
+                SwanStationPS5_log("screen: presents shown every %.3f ms (median; %.2f Hz), %.2f at the shortest, %d in 2 s%s",
+                                   median, median > 0.0 ? 1000.0 / median : 0.0, shortest, count,
+                                   fixed_120 ? ": fixed 120 Hz" : fixed_screen ? ": fixed" : clock_pacing ? ": following the game" : "");
+        }
+#endif
     }
     fps_frames += runs;
     if (now - fps_window_start >= 1000000)
@@ -2942,13 +3985,27 @@ int main(int argc, char **argv)
         (!config_peek_string(app.paths.config, "version", saved_version, sizeof(saved_version)) ||
          strcmp(saved_version, SwanStationPS5_VERSION) != 0);
     /* frame interpolation wants the 120 Hz mode, chosen when the screen opens */
+    /* video_mode (0.9.1 on: 0 60 Hz, 1 120 Hz, 2 Automatic); before it, video_out, whose 0 was only the old default: 120 Hz
+     * chosen counts, the rest is Automatic now */
     char video_out[8] = "";
-    config_peek_string(app.paths.config, "video_out", video_out, sizeof(video_out));
-    const bool high_refresh = atoi(video_out) == 1;
+    if (!config_peek_string(app.paths.config, "video_mode", video_out, sizeof(video_out)))
+    {
+        char old[8] = "";
+        config_peek_string(app.paths.config, "video_out", old, sizeof(old));
+        str_copy(video_out, sizeof(video_out), atoi(old) == 1 ? "1" : "2");
+    }
+#if defined(STATION_VRR)
+    /* the 120 Hz mode whenever the package's param.json offers it (attribute3: every Station app's main package does, with
+     * VRR; its compatibility package doesn't, and stays at 60 Hz), unless Video output says 60 Hz */
+    const bool high_refresh = !video_out[0] || atoi(video_out) != 0;
+#else
+    /* 120 Hz asked for, or Automatic (2, and a new install's: no setting yet): the 120 Hz mode when the TV has it */
+    const bool high_refresh = !video_out[0] || atoi(video_out) == 1 || atoi(video_out) == 2;
+#endif
     if (high_refresh)
     {
-        static const char *const params[] = {"/mnt/sandbox/PPSA98510_000/app0/sce_sys/param.json", "/app0/sce_sys/param.json",
-                                             "/data/homebrew/PPSA98510/sce_sys/param.json"};
+        static const char *const params[] = {"/mnt/sandbox/" SwanStationPS5_TITLE_ID "_000/app0/sce_sys/param.json", "/app0/sce_sys/param.json",
+                                             "/data/homebrew/" SwanStationPS5_TITLE_ID "/sce_sys/param.json"};
         for (size_t i = 0; i < sizeof(params) / sizeof(params[0]); ++i)
         {
             FILE *f = fopen(params[i], "rb");
@@ -2957,6 +4014,24 @@ int main(int argc, char **argv)
             fclose(f);
             setenv("PS5_VIDEOOUT_PARAM_JSON", params[i], 0);
             SwanStationPS5_log("screen: param.json for the 120 Hz mode: %s", params[i]);
+#if defined(STATION_VRR)
+            {
+                char text[4096];
+                FILE *pf = fopen(params[i], "rb");
+                const size_t got = pf ? fread(text, 1, sizeof(text) - 1, pf) : 0;
+                if (pf)
+                    fclose(pf);
+                text[got] = '\0';
+                const char *at = strstr(text, "\"attribute3\"");
+                at = at ? strchr(at, ':') : NULL;
+                param_attribute3 = at ? (unsigned)strtoul(at + 1, NULL, 10) : 0;
+                SwanStationPS5_log("screen: attribute3 %u (%s)", param_attribute3,
+                                   param_attribute3 & 0x80000u   ? "high-refresh VRR"
+                                   : param_attribute3 & 0x40000u ? "VRR"
+                                   : param_attribute3 & 0x40u    ? "120 Hz"
+                                                                 : "60 Hz");
+            }
+#endif
             break;
         }
     }
@@ -2968,13 +4043,14 @@ int main(int argc, char **argv)
     if (!plat_init())
     {
         char msg[300];
-        snprintf(msg, sizeof(msg), "SwanStationPS5: %s", plat_init_error());
+        snprintf(msg, sizeof(msg), SwanStationPS5_TITLE ": %s", plat_init_error());
         plat_notify(msg);
         for (;;)
             plat_sleep_us(1000000);
     }
+
     if (!text_init())
-        plat_notify("SwanStationPS5: interface font missing from assets/fonts");
+        plat_notify(SwanStationPS5_TITLE ": interface font missing from assets/fonts");
 
     /* Sandboxed or not, files in /data open and save; only listing differs. */
     const char *dirs[] = {app.paths.root,   app.paths.games,  app.paths.bios,
@@ -2996,7 +4072,7 @@ int main(int argc, char **argv)
         snprintf(app.storage_error, sizeof(app.storage_error),
                  "%s isn't writable. Is the HEN running? (%s)", app.paths.root, app.sandbox_reason);
     char log_path[SwanStationPS5_PATH_MAX];
-    path_join(log_path, sizeof(log_path), app.paths.logs, "SwanStationPS5.log");
+    path_join(log_path, sizeof(log_path), app.paths.logs, SwanStationPS5_NAME ".log");
     SwanStationPS5_log_open(log_path);
     ps5_crash_install(log_path);
 #if defined(__PROSPERO__)
@@ -3015,7 +4091,7 @@ int main(int argc, char **argv)
     {
         struct stat ext;
         char games[64];
-        snprintf(games, sizeof(games), "%s/SwanStationPS5/games", ext_drives[i]);
+        snprintf(games, sizeof(games), "%s/" SwanStationPS5_TITLE "/games", ext_drives[i]);
         if (!drive_usable(i))
             SwanStationPS5_log("games folder %s: %s is not available", games, ext_drives[i]);
         else if (stat(games, &ext) == 0)
@@ -3033,7 +4109,7 @@ int main(int argc, char **argv)
             if (!drive_usable(i))
                 continue;
             char ext_games[SwanStationPS5_PATH_MAX];
-            snprintf(ext_games, sizeof(ext_games), "%s/SwanStationPS5/games", drive_paths[i]);
+            snprintf(ext_games, sizeof(ext_games), "%s/" SwanStationPS5_TITLE "/games", drive_paths[i]);
             discimport_cleanup(ext_games);
         }
     }
@@ -3054,7 +4130,7 @@ int main(int argc, char **argv)
         disc_after_game = true;
         SwanStationPS5_log("started again after a game: the disc in the drive is shown on the shelf, with no question");
     }
-    SwanStationPS5_log("SwanStationPS5 %s starting, data root %s", SwanStationPS5_VERSION, app.paths.root);
+    SwanStationPS5_log(SwanStationPS5_TITLE " %s starting, data root %s", SwanStationPS5_VERSION, app.paths.root);
     SwanStationPS5_log("screen: %s", plat_screen_info());
 #if defined(__PROSPERO__)
     extern size_t ps5_heap_size_mb(void);
@@ -3076,6 +4152,8 @@ int main(int argc, char **argv)
         remove_game_settings();
         SwanStationPS5_log("settings: clean start, asked for by hand");
     }
+    /* no settings yet (a new install, a new profile's first start, or settings reset by hand): the setup comes first */
+    const bool first_start = !app.storage_error[0] && !path_exists(app.paths.config);
     if (version_changed)
     {
         SwanStationPS5_log("settings: saved by %s, this is %s: asking", saved_version[0] ? saved_version : "an older version",
@@ -3084,6 +4162,10 @@ int main(int argc, char **argv)
     }
     config_load(&app.global, app.paths.config);
     app.settings = app.global;
+    screen_check_rate(); /* 120 Hz found (or gone) since the last start: a notice */
+#if defined(STATION_MD)
+    app_md_bios_sync();
+#endif
     {
         char sbi_dir[SwanStationPS5_PATH_MAX];
         path_join(sbi_dir, sizeof(sbi_dir), app.paths.cache, "nfs-sbi");
@@ -3109,8 +4191,10 @@ int main(int argc, char **argv)
         gamedb_start(); /* DuckStation's game database, downloaded once */
     }
     remote_update(app.global.remote && !app.storage_error[0]);
+#if !SwanStationPS5_STATION /* SwanStationPS5's releases: YmirStation has none of its own to look for yet */
     if (app.global.update_check && !app.storage_error[0])
         update_check();
+#endif
     shelf_init(app.global.last_game);
     if (!app.storage_error[0])
         app_rescan();
@@ -3128,7 +4212,16 @@ int main(int argc, char **argv)
             started_from_argument = app.screen == SCREEN_GAME;
         }
     }
-    SwanStationPS5_log("build: %s %s", __DATE__, __TIME__);
+    if ((first_start || app.global.setup_next_start) && app.screen == SCREEN_LIBRARY && !opened_by_daemon)
+    {
+        if (app.global.setup_next_start)
+        {
+            app.global.setup_next_start = app.settings.setup_next_start = false; /* once */
+            app_save_settings();
+        }
+        setup_open(SCREEN_LIBRARY);
+    }
+    SwanStationPS5_log("build: %s %s, %s", __DATE__, __TIME__, BUILD_PATCH);
     /* (Turned off: the notice showed on screen.)
     plat_notify("SwanStationPS5 ready");
     */
@@ -3154,26 +4247,72 @@ int main(int argc, char **argv)
             update_install();
         }
 
+        uint64_t part_t = plat_ticks_us();
+#if defined(STATION_VRR)
+        if (clock_pacing && app.screen == SCREEN_GAME)
+            clock_wait(); /* the game's next frame is due then: the controllers are read just before it runs */
+#endif
+        part_end(0, &part_t);
+        const uint64_t p1_cpu = thread_cpu_us();
         plat_poll(pads, &quit);
+        {
+            static uint64_t poll_worst_local;
+            const uint64_t polled = plat_ticks_us() - part_t;
+            if (polled > poll_worst_local)
+                poll_worst_local = polled;
+            poll_worst = poll_worst_local;
+            if (poll_reset)
+                poll_worst_local = poll_reset = 0;
+        }
         if (app.quit_requested)
             quit = true;
         memcpy(app.pads, pads, sizeof(app.pads));
+        const uint64_t p1_polled = plat_ticks_us();
         uint32_t pressed = nav_pressed(pads);
         disc_auto_frame();
+        const uint64_t p1_disc = plat_ticks_us();
         if (!question_input(&pressed) && !sbi_check_input(&pressed) && !disc_ask_input(&pressed) && !play_input(&pressed) && !import_input(&pressed))
             message_box_input(&pressed);
+        const uint64_t p1_menus = plat_ticks_us();
         /* the shelf and settings paint a full-screen backdrop: no clear needed */
         bool backdrop = app.screen == SCREEN_LIBRARY || (app.screen == SCREEN_SETTINGS && !app.game);
         state_save_poll();
+        {
+            const uint64_t end = plat_ticks_us();
+            if (app.screen == SCREEN_GAME && end - part_t > 3000)
+            {
+                if (slow1.last_at)
+                {
+                    const uint64_t gap = end - slow1.last_at;
+                    if (!slow1.gap_min || gap < slow1.gap_min)
+                        slow1.gap_min = gap;
+                    if (gap > slow1.gap_max)
+                        slow1.gap_max = gap;
+                }
+                slow1.last_at = end;
+                ++slow1.count;
+                if (end - part_t > slow1.wall)
+                {
+                    slow1.wall = end - part_t;
+                    slow1.cpu = thread_cpu_us() - p1_cpu;
+                    slow1.poll = p1_polled - part_t;
+                    slow1.disc = p1_disc - p1_polled;
+                    slow1.menus = p1_menus - p1_disc;
+                    slow1.saves = end - p1_menus;
+                }
+            }
+        }
+        part_end(1, &part_t);
         if (!plat_begin_frame(backdrop ? 0 : 0xff000000u))
         {
             plat_sleep_us(1000);
             continue;
         }
+        part_end(2, &part_t);
         static const char *const screen_names[] = {"library", "game",         "menu",
                                                    "settings", "cheats", "achievements",
                                                    "memory cards", "library stats", "manual",
-                                                   "cheat search", "guide", "profile", "sign in"};
+                                                   "cheat search", "guide", "profile", "sign in", "text input", "setup"};
         ps5_crash_step(screen_names[app.screen]);
         static enum Screen last_screen = SCREEN_LIBRARY;
         enum Screen this_screen = app.screen;
@@ -3185,6 +4324,19 @@ int main(int argc, char **argv)
         /* the limit is set by game_screen (the game's own rate); any other screen, a pause too, has none */
         if (app.screen != SCREEN_GAME)
             plat_want_fps_limit(0.0);
+#endif
+        const bool part_game = app.screen == SCREEN_GAME;
+#if defined(STATION_TEST_CORE)
+        /* StubStation: what it is, the first time the shelf shows (Settings > About > Startup notice) */
+        static bool test_told;
+        if (!test_told && app.screen == SCREEN_LIBRARY)
+        {
+            test_told = true;
+            if (app.global.test_notice)
+                app_toast_for("THIS IS NOT AN EMULATOR. " SwanStationPS5_TITLE " is a test app: its games test the "
+                              "console, the screen and the interface. Settings > About turns this notice off.",
+                              8.0f);
+        }
 #endif
         switch (app.screen)
         {
@@ -3300,6 +4452,7 @@ int main(int argc, char **argv)
         case SCREEN_PROFILE: profile_screen(pressed); break;
         case SCREEN_RA_LOGIN: login_screen(pressed); break;
         case SCREEN_TEXT_INPUT: textinput_screen(pressed); break;
+        case SCREEN_SETUP: setup_screen(pressed); break;
         default: break;
         }
         last_screen = this_screen;
@@ -3317,6 +4470,33 @@ int main(int argc, char **argv)
             static const int nfs_seconds[] = {5, 10, 15, 20, 30};
             static bool nfs_told;
             nfs_set_read_timeout(nfs_seconds[app.global.nfs_timeout >= 0 && app.global.nfs_timeout < 5 ? app.global.nfs_timeout : 2]);
+            nfs_set_whole_file(app.global.nfs_whole_disc);
+            {
+                /* Keep disc copies on the console: <data>/cache/discs, up to the size chosen */
+                /* Keep disc copies on the console: on an extended storage drive when one is plugged in (its writes
+                 * matter less), <data>/cache/discs otherwise; worked out when the setting changes */
+                static const uint64_t gb[] = {0, 10, 25, 50, 100};
+                static char copies_dir[SwanStationPS5_PATH_MAX];
+                static int copies_for = -1;
+                const int k = app.global.nfs_disc_copies >= 0 && app.global.nfs_disc_copies < 5 ? app.global.nfs_disc_copies : 0;
+                if (k != copies_for && (k || !copies_dir[0])) /* (turned off: the same folder, for its copies to go) */
+                {
+                    copies_for = k;
+                    path_join(copies_dir, sizeof(copies_dir), app.paths.cache, "discs");
+                    for (int d = 0; k && d < DRIVE_EXT_COUNT; ++d)
+                        if (drive_usable(d))
+                        {
+                            char base[SwanStationPS5_PATH_MAX];
+                            snprintf(base, sizeof(base), "%s/" SwanStationPS5_TITLE, drive_paths[d]);
+                            mkdir(base, 0777);
+                            snprintf(copies_dir, sizeof(copies_dir), "%s/disc-copies", base);
+                            break;
+                        }
+                    if (k)
+                        SwanStationPS5_log("nfs: disc copies kept in %s, up to %u GB", copies_dir, (unsigned)gb[k]);
+                }
+                nfs_set_disc_copies(copies_dir, gb[k] << 30);
+            }
             const bool again = nfs_reconnecting() && app.game;
             if (again && !nfs_told)
                 app_toast("Reconnecting to the NFS server.");
@@ -3374,6 +4554,8 @@ int main(int argc, char **argv)
                     break;
                 }
             }
+            if (count_pending && !scan_async.thread) /* no scan of the share to wait for */
+                toast_game_count();
         }
         if (cheats_fetch_finished() && app.game && !ra_hardcore() &&
             cheats_load(&app.cheats, app.game, app.paths.cheats))
@@ -3385,6 +4567,7 @@ int main(int argc, char **argv)
             app.settings_preview = false;
         if (app.screen != SCREEN_GAME)
             ra_idle();
+        part_end(3, &part_t);
         draw_achievement();
         sbi_check_draw();
         play_draw();
@@ -3395,6 +4578,9 @@ int main(int argc, char **argv)
         toast_render();
         draw_speed_icon();
         plat_end_frame();
+        part_end(4, &part_t);
+        if (!part_game)
+            memset(part_worst, 0, sizeof(part_worst)); /* a game's frames only */
     }
 
     /* Only the desktop build gets here; the PS5 shell closes the title. */
@@ -3421,6 +4607,7 @@ int main(int argc, char **argv)
     SwanStationPS5_log("shutdown: interface freed");
     plat_shutdown();
     SwanStationPS5_log("shutdown: done");
+    SwanStationPS5_log_flush();
 #endif
 #if defined(__PROSPERO__)
     /* The system closes the title: exit()/_exit() raise SIGSYS on the console. As ProsperoStore does it: LoadExec
@@ -3452,6 +4639,7 @@ int main(int argc, char **argv)
     library_free(&app.library);
     SwanStationPS5_log("shutdown: interface freed");
     plat_release();
+    SwanStationPS5_log_flush();
     fflush(NULL);
     for (;;)
     {

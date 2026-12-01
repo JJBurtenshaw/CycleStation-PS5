@@ -37,12 +37,14 @@ float host_rumble_level(int port);
 void host_run_frame(void);
 /* Run-ahead: frames run only to show the future are silent and don't rumble. */
 void host_set_speculative(bool on);
+uint64_t host_run_worst_us(bool reset); /* the longest core->run on this thread since the last reset */
 uint32_t host_frames_new(void);      /* the core's frames so far: the game's own... */
 uint32_t host_frames_repeated(void); /* ...and the ones that repeat the last (a 30 fps game on a 60 fps core) */
 void host_reset(void);
 void host_apply_settings(const Settings *settings); /* takes effect without reloading */
 
 double host_fps(void);
+bool host_frame_ahead(void); /* a heavy game run a frame ahead on the emulation thread */
 int host_sample_rate(void);
 float host_aspect(void);
 /* Latest frame; returns NULL when the core has not produced one yet. */
@@ -76,5 +78,35 @@ bool host_disc_select(int index);
 /* GameShark codes, to the running core */
 void host_cheat_reset(void);
 void host_cheat_set(unsigned index, const char *code);
+
+#if defined(STATION_MD)
+/* MegaStation: the Sega CD BIOSes in `dir`, whatever their names: each region's file (Japan, USA, Europe), "" if none */
+void host_md_bios_scan(const char *dir, char names[3][128]);
+/* ...every one of a region's (0 Japan, 1 USA, 2 Europe), Automatic's choice first; how many */
+int host_md_bios_list(const char *dir, int region, char names[][128], int max);
+/* the one to use for a region: a file of the BIOS folder, or "" for Automatic (Settings > System > BIOS) */
+void host_md_bios_choose(int region, const char *name);
+/* what a file of the BIOS folder is, known by its CRC-32 ("Sega CD Model 2 v2.11X"), or "" */
+void host_md_bios_identity(const char *dir, const char *name, char *out, size_t size);
+/* ...and the 32X's: its 68000 vectors, Master SH-2 and Slave SH-2 BIOS (32X_G, _M, _S), "" for each not there */
+void host_md_32x_scan(const char *dir, char names[3][128]);
+#endif
+
+#if defined(SwanStationPS5_CORE_YMIR)
+/* YmirStation: the BIOS folder's Saturn BIOSes for a side (0 Japanese games, 1 the others), Automatic's choice first;
+ * what one is, known by its CRC-32 ("Saturn v1.01 (Japan)"), or "" */
+int host_saturn_bios_list(const char *dir, int side, char names[][128], int max);
+void host_saturn_bios_identity(const char *dir, const char *name, char *out, size_t size);
+#endif
+#if defined(STATION_SNES)
+/* CycleStation: what the BIOS folder has of a coprocessor's firmware ("dsp1b"), found by its CRC-32 under any name: the
+ * file(s) in out ("" none); true when all of it is there */
+bool host_snes_firmware_describe(const char *dir, const char *chip, char *out, size_t size);
+#endif
+/* The path of a file of the BIOS folder `dir` by the name the BIOS lists give it: "<zip>/<file>" for one of a zip's */
+void host_bios_path(const char *dir, const char *name, char *out, size_t size);
+
+/* TurboStation: the newest System Card in the BIOS folder or its zips, "<name> (<file>)"; false for none */
+bool host_pce_syscard_found(const char *dir, char *out, size_t size);
 
 #endif

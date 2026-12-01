@@ -8,14 +8,51 @@
  */
 #include "chd_reader.h"
 
-/* The core keeps its libchdr private except for the few calls the build script exports, renamed swanstation_*. */
+#include "../SwanStationPS5.h"
+
+#if defined(STATION_NO_CHD)
+/* a core without a libchdr to share (StubStation): rcheevos hashes the other image files itself */
+void ra_chd_reader_init(void)
+{
+}
+
+bool ra_chd_first_sector(const char *path, uint8_t out[2048])
+{
+    (void)path;
+    (void)out;
+    return false;
+}
+#else
+
+/* The core keeps its libchdr private except for the few calls the build script exports, renamed swanstation_*
+ * (YmirStation: ymir_*, by tools/build-ymir.sh). */
+#if defined(SwanStationPS5_CORE_YMIR)
+#define chd_open ymir_chd_open
+#define chd_close ymir_chd_close
+#define chd_read ymir_chd_read
+#define chd_get_header ymir_chd_get_header
+#define chd_get_metadata ymir_chd_get_metadata
+#elif defined(STATION_PCE)
+/* TurboStation: Geargrafx's libchdr, renamed gg_chd_* by tools/build-geargrafx.sh */
+#define chd_open gg_chd_open
+#define chd_close gg_chd_close
+#define chd_read gg_chd_read
+#define chd_get_header gg_chd_get_header
+#define chd_get_metadata gg_chd_get_metadata
+#elif defined(STATION_MD)
+/* MegaStation: BlastEm's libchdr, renamed md_chd_* by tools/build-blastem.sh */
+#define chd_open md_chd_open
+#define chd_close md_chd_close
+#define chd_read md_chd_read
+#define chd_get_header md_chd_get_header
+#define chd_get_metadata md_chd_get_metadata
+#else
 #define chd_open swanstation_chd_open
 #define chd_close swanstation_chd_close
 #define chd_read swanstation_chd_read
 #define chd_get_header swanstation_chd_get_header
 #define chd_get_metadata swanstation_chd_get_metadata
-
-#include "../SwanStationPS5.h"
+#endif
 #include "rc_hash.h"
 
 #include "libchdr/cdrom.h"
@@ -283,6 +320,18 @@ static uint32_t RC_CCONV chd_first_track_sector(void *handle)
     return 0; /* sectors are counted from the start of the track's data */
 }
 
+bool ra_chd_first_sector(const char *path, uint8_t out[2048])
+{
+    if (!is_chd(path))
+        return false;
+    void *h = chd_open_track(path, 1, NULL);
+    if (!h)
+        return false;
+    const bool ok = is_ours(h) && chd_read_sector(h, 0, out, 2048) == 2048;
+    chd_close_track(h);
+    return ok;
+}
+
 void ra_chd_reader_init(void)
 {
     rc_hash_get_default_cdreader(&fallback);
@@ -295,3 +344,4 @@ void ra_chd_reader_init(void)
     reader.first_track_sector = chd_first_track_sector;
     rc_hash_init_custom_cdreader(&reader);
 }
+#endif /* STATION_NO_CHD */

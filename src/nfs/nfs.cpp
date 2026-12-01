@@ -37,10 +37,13 @@
 #include <memory>
 #include <new>
 #include <mutex>
+#include <set>
 #include <string>
 #include <strings.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
+#include <unistd.h>
+#include <utime.h>
 #include <sys/types.h>
 #include <thread>
 #include <unistd.h>
@@ -90,7 +93,11 @@ namespace
 constexpr int kMaxFiles = 128, kMaxDirs = 32;
 constexpr int kFdBase = 0x6e660000;
 constexpr size_t kBlock = 512u << 10;                // what is read from the server at once, and cached
-constexpr size_t kCacheTotal = 128u << 20;           // read ahead in memory, for all the files together
+constexpr size_t kCacheWindow = 128u << 20;          // Load whole disc into memory off: only a window ahead
+constexpr size_t kCacheTotal = 1024u << 20;          // read ahead in memory, for all the files together: a whole
+                                                     // CD image fits (most are 300-700 MB), so once it is all read
+                                                     // no seek waits for the server (Virtua Fighter 2's sound
+                                                     // broke up on one at a match's end, a 100+ ms read)
 constexpr size_t kCacheLeast = 32u << 20;            // a file always gets at least this much
 constexpr uint64_t kReadAhead = 16u << 20;           // files bigger than this get a thread that reads ahead
 constexpr uint32_t kTypeReg = 1, kTypeDir = 2;
@@ -115,8 +122,12 @@ std::atomic<bool> g_any{false};
 std::atomic<bool> g_lost{false};
 std::atomic<bool> g_watching{false};
 std::atomic<int> g_timeout_ms{15000}; // how long a read may take (the setting)
+std::atomic<bool> g_whole{true};      // a big file read whole into memory (the setting), not only a window ahead
+// Keep disc copies on the console: a big file read whole is written to <dir>, and read from there the next time
+std::mutex g_copy_m;
+std::string g_copy_dir;
+std::atomic<uint64_t> g_copy_limit{0}; // the most the copies may take together (0: none kept)
 std::atomic<bool> g_reconnecting{false};
-std::atomic<bool> g_reconnect_told{false};
 
 int64_t now_ms()
 {
@@ -153,6 +164,9 @@ struct File
     int gen = 0;
     NtfsFile *nt = nullptr;
     int virt = 0; // 1 the .cue, 2 the .bin of a disc played from the drive (discplay.h)
+    uint64_t mtime = 0;      // the server's, to tell a copy on the console is still this file's
+    int local_fd = -1;       // read from the console's copy of the file (Keep disc copies on the console)
+    std::string copy_path;   // where its copy is (or would go)
 };
 
 struct DirH
@@ -160,6 +174,7 @@ struct DirH
     bool used = false;
     Share *share = nullptr;
     nfsdir *dir = nullptr;
+    std::string rel;                // the folder on the server (its entries' attributes go in g_attrs)
     std::vector<std::string> names; // a folder above the shares: only their names
     std::vector<uint8_t> types;     // an NTFS folder: the type of each name
     size_t next = 0;
@@ -310,6 +325,99 @@ bool disc_name(const char *path, std::string &name)
     return true;
 }
 
+// What a folder's listing said of each entry (READDIRPLUS gives every file's attributes with its name), so a stat soon
+// after costs nothing: the shelf checks the size of each of a thousand .bin files on a share, and a stat each was a
+// round trip to the server each (half a minute for a folder that big). The shares are read-only here, so an entry only
+// goes stale when the files change on the server: kept kAttrTtl, and replaced by each new listing of its folder.
+struct Attrs
+{
+    uint64_t size, mtime, mode, ino;
+    bool dir;
+    std::chrono::steady_clock::time_point when;
+};
+void fill_stat(struct stat *st, bool dir, uint64_t size, uint64_t mtime, uint64_t mode, uint64_t ino);
+constexpr auto kAttrTtl = std::chrono::minutes(10);
+constexpr size_t kAttrMax = 50000; // entries (a few MB): past it, the oldest listings are forgotten all at once
+std::mutex g_attr_mutex;
+std::map<std::pair<const Share *, std::string>, Attrs> g_attrs;
+// The folders listed to their end, and when: a name one of them didn't hold isn't there (a cover.png looked for beside
+// every game: a failed lookup on the server each, otherwise).
+std::map<std::pair<const Share *, std::string>, std::chrono::steady_clock::time_point> g_listed;
+// every listed path in lower case: a server that ignores case finds "Cover.PNG" as "cover.png", so a name is only taken
+// as missing when nothing listed matches it in any case
+std::set<std::pair<const Share *, std::string>> g_lower;
+
+std::string lower(std::string s)
+{
+    for (char &c : s)
+        c = static_cast<char>(tolower(static_cast<unsigned char>(c)));
+    return s;
+}
+
+std::string child_rel(const std::string &dir, const char *name)
+{
+    return dir == "/" || dir.empty() ? "/" + std::string(name) : dir + "/" + name;
+}
+
+void listing_started(const Share *share, const std::string &rel)
+{
+    std::lock_guard<std::mutex> g(g_attr_mutex);
+    g_listed.erase({share, rel});
+}
+
+void listing_complete(const Share *share, const std::string &rel)
+{
+    std::lock_guard<std::mutex> g(g_attr_mutex);
+    if (g_listed.size() >= kAttrMax / 8)
+        g_listed.clear();
+    g_listed[{share, rel}] = std::chrono::steady_clock::now();
+}
+
+void remember_attrs(const Share *share, const std::string &rel, const nfsdirent *e)
+{
+    if (!strcmp(e->name, ".") || !strcmp(e->name, ".."))
+        return;
+    Attrs a{e->size, static_cast<uint64_t>(e->mtime.tv_sec), e->mode, e->inode, e->type == kTypeDir,
+            std::chrono::steady_clock::now()};
+    std::lock_guard<std::mutex> g(g_attr_mutex);
+    if (g_attrs.size() >= kAttrMax)
+    {
+        g_attrs.clear();
+        g_lower.clear();
+        g_listed.clear();
+    }
+    const std::string child = child_rel(rel, e->name);
+    g_attrs[{share, child}] = a;
+    g_lower.insert({share, lower(child)});
+}
+
+// 1: its folder's listing had it (`st` filled), -1: its folder was listed to its end without it, 0: not known
+int listed_attrs(const Share *share, const std::string &rel, struct stat *st)
+{
+    const auto now = std::chrono::steady_clock::now();
+    std::lock_guard<std::mutex> g(g_attr_mutex);
+    auto it = g_attrs.find({share, rel});
+    if (it != g_attrs.end())
+    {
+        if (now - it->second.when > kAttrTtl)
+            g_attrs.erase(it);
+        else
+        {
+            const Attrs &a = it->second;
+            fill_stat(st, a.dir, a.size, a.mtime, a.mode, a.ino);
+            return 1;
+        }
+    }
+    const size_t slash = rel.rfind('/');
+    if (slash == std::string::npos || slash + 1 >= rel.size())
+        return 0;
+    const std::string parent = slash == 0 ? "/" : rel.substr(0, slash);
+    auto d = g_listed.find({share, parent});
+    if (d == g_listed.end() || now - d->second > kAttrTtl)
+        return 0;
+    return g_lower.count({share, lower(rel)}) ? 0 : -1;
+}
+
 int resolve(const char *path, Where &w)
 {
     std::string p;
@@ -383,6 +491,9 @@ int nfs_stat_path(const Where &w, struct stat *st)
         fill_stat(st, true, 0, 0, 0, 1);
         return 0;
     }
+    const int listed = listed_attrs(w.share, w.rel, st); // its folder was just listed
+    if (listed)
+        return listed > 0 ? 0 : ENOENT;
     nfs_stat_64 s;
     int rc;
     {
@@ -434,6 +545,11 @@ void free_cache(File *f)
 void free_file(File *f)
 {
     free_cache(f);
+    if (f->local_fd >= 0)
+    {
+        __real_close(f->local_fd);
+        f->local_fd = -1;
+    }
     if (f->nt)
     {
         ntfsfs_close(f->nt);
@@ -529,6 +645,8 @@ File *open_ntfs(const char *path, int *error)
     return f;
 }
 
+std::string copy_name(const File *f); // the name of a file's copy on the console (below)
+
 File *open_file(const char *path, int *error)
 {
     if (is_disc(path))
@@ -558,6 +676,29 @@ File *open_file(const char *path, int *error)
     f->share = w.share;
     f->rel = w.rel;
     f->size = static_cast<uint64_t>(st.st_size);
+    f->mtime = static_cast<uint64_t>(st.st_mtime);
+    if (g_copy_limit && f->size > kReadAhead)
+    {
+        std::string dir;
+        {
+            std::lock_guard<std::mutex> g(g_copy_m);
+            dir = g_copy_dir;
+        }
+        if (!dir.empty())
+        {
+            f->copy_path = dir + "/" + copy_name(f);
+            struct stat cs;
+            if (__real_stat(f->copy_path.c_str(), &cs) == 0 && static_cast<uint64_t>(cs.st_size) == f->size)
+            {
+                f->local_fd = __real_open(f->copy_path.c_str(), O_RDONLY);
+                if (f->local_fd >= 0)
+                {
+                    utime(f->copy_path.c_str(), nullptr); /* played now: the last copy to go */
+                    SwanStationPS5_log("nfs: %s: read from its copy on the console", f->rel.c_str());
+                }
+            }
+        }
+    }
     int rc;
     {
         std::lock_guard<std::mutex> g(w.share->lock);
@@ -702,7 +843,122 @@ void trim(Cache *c, uint64_t at, size_t cap)
 size_t cache_cap()
 {
     const int n = g_workers.load() > 0 ? g_workers.load() : 1;
-    return std::max<size_t>(kCacheTotal / static_cast<size_t>(n), kCacheLeast);
+    return std::max<size_t>((g_whole || g_copy_limit ? kCacheTotal : kCacheWindow) / static_cast<size_t>(n), kCacheLeast);
+}
+
+// The name of a file's copy on the console: the share, the path, the size and the server's time of the file, hashed
+std::string copy_name(const File *f)
+{
+    uint64_t h = 1469598103934665603ull;
+    auto mix = [&h](const void *p, size_t n) {
+        for (size_t i = 0; i < n; ++i)
+            h = (h ^ static_cast<const uint8_t *>(p)[i]) * 1099511628211ull;
+    };
+    mix(f->share->url.data(), f->share->url.size());
+    mix(f->rel.data(), f->rel.size());
+    mix(&f->size, sizeof(f->size));
+    mix(&f->mtime, sizeof(f->mtime));
+    char name[40];
+    snprintf(name, sizeof(name), "%016llx.img", static_cast<unsigned long long>(h));
+    return name;
+}
+
+// The copies over the limit go, the least recently played first (a copy's time is when it was last used)
+void trim_copies(const std::string &dir, uint64_t limit, const std::string &keep)
+{
+    struct Copy
+    {
+        std::string path;
+        uint64_t size;
+        time_t used;
+    };
+    std::vector<Copy> copies;
+    uint64_t total = 0;
+    if (DIR *d = __real_opendir(dir.c_str()))
+    {
+        while (struct dirent *e = __real_readdir(d))
+        {
+            const size_t len = strlen(e->d_name);
+            if (len < 5 || strcmp(e->d_name + len - 4, ".img") != 0)
+                continue;
+            const std::string path = dir + "/" + e->d_name;
+            struct stat st;
+            if (__real_stat(path.c_str(), &st) == 0)
+            {
+                copies.push_back({path, static_cast<uint64_t>(st.st_size), st.st_mtime});
+                total += static_cast<uint64_t>(st.st_size);
+            }
+        }
+        __real_closedir(d);
+    }
+    std::sort(copies.begin(), copies.end(), [](const Copy &a, const Copy &b) { return a.used < b.used; });
+    for (const Copy &c : copies)
+    {
+        if (total <= limit)
+            break;
+        if (c.path == keep)
+            continue;
+        if (unlink(c.path.c_str()) == 0)
+        {
+            total -= c.size;
+            SwanStationPS5_log("nfs: disc copy %s removed (copies over their limit)", c.path.c_str());
+        }
+    }
+}
+
+// The whole file, from memory, to its copy on the console: written beside it, then put in place (stops if the file
+// is closed meanwhile)
+void write_copy(File *f, const std::vector<Block> &parts, Cache *c)
+{
+    const uint64_t limit = g_copy_limit;
+    if (!limit || f->size > limit)
+        return;
+    std::string dir;
+    {
+        std::lock_guard<std::mutex> g(g_copy_m);
+        dir = g_copy_dir;
+    }
+    if (dir.empty())
+        return;
+    mkdir(dir.c_str(), 0777);
+    const std::string part = f->copy_path + ".part";
+    const int fd = __real_open(part.c_str(), O_WRONLY | O_CREAT | O_TRUNC, 0644);
+    if (fd < 0)
+    {
+        SwanStationPS5_log("nfs: %s: no copy on the console (%s: %s)", f->rel.c_str(), part.c_str(), strerror(errno));
+        return;
+    }
+    const int64_t t0 = now_ms();
+    bool ok = true;
+    for (const Block &b : parts)
+    {
+        if (c->stop)
+        {
+            ok = false;
+            break;
+        }
+        for (size_t done = 0; ok && done < b.len;)
+        {
+            const ssize_t w = write(fd, b.data + done, b.len - done);
+            if (w <= 0)
+                ok = false;
+            else
+                done += static_cast<size_t>(w);
+        }
+        if (!ok)
+            break;
+    }
+    ok = __real_close(fd) == 0 && ok;
+    if (!ok || rename(part.c_str(), f->copy_path.c_str()) != 0)
+    {
+        unlink(part.c_str());
+        if (!c->stop)
+            SwanStationPS5_log("nfs: %s: the copy on the console could not be written", f->rel.c_str());
+        return;
+    }
+    SwanStationPS5_log("nfs: %s: copied to the console (%llu MB in %.1f s), read from there next time", f->rel.c_str(),
+                       static_cast<unsigned long long>(f->size >> 20), (now_ms() - t0) / 1000.0);
+    trim_copies(dir, limit, f->copy_path);
 }
 
 // The thread of a big file: the block the game wants first, then the ones after it, as far as its share of memory goes.
@@ -726,8 +982,34 @@ void read_ahead(File *f)
                     target = k;
                     break;
                 }
+        /* everything ahead read: the rest of the file, from its start, while it fits (the whole disc in memory) */
+        if (target == ~0ull && (g_whole || g_copy_limit) && c->bytes + kBlock <= cap)
+            for (uint64_t k = 0; k < blocks && k < at; ++k)
+                if (!c->blocks.count(k))
+                {
+                    target = k;
+                    break;
+                }
         if (target == ~0ull)
         {
+            static thread_local File *told = nullptr;
+            if (told != f && c->blocks.size() == blocks)
+            {
+                told = f;
+                SwanStationPS5_log("nfs: %s: all %llu MB in memory, no more reads from the server", f->rel.c_str(),
+                                   (unsigned long long)(f->size >> 20));
+                /* the whole file here: a copy on the console for the next time (without the lock: the blocks stay
+                 * until this thread ends, which closing the file waits for) */
+                if (g_copy_limit && f->local_fd < 0 && !f->copy_path.empty())
+                {
+                    std::vector<Block> parts;
+                    for (uint64_t k = 0; k < blocks; ++k)
+                        parts.push_back(c->blocks[k]);
+                    lk.unlock();
+                    write_copy(f, parts, c);
+                    lk.lock();
+                }
+            }
             trim(c, at, cap);
             c->cv.wait_for(lk, std::chrono::milliseconds(200));
             continue;
@@ -827,6 +1109,25 @@ size_t read_at(File *f, uint64_t pos, void *dst, size_t n)
             f->err = true;
         }
         return read;
+    }
+    if (f->local_fd >= 0)
+    {
+        size_t got = 0;
+        uint8_t *out = static_cast<uint8_t *>(dst);
+        while (got < n && pos < f->size)
+        {
+            const ssize_t r = __real_pread(f->local_fd, out + got, static_cast<size_t>(std::min<uint64_t>(n - got, f->size - pos)),
+                                           static_cast<off_t>(pos));
+            if (r <= 0)
+            {
+                errno = EIO;
+                f->err = true;
+                break;
+            }
+            got += static_cast<size_t>(r);
+            pos += static_cast<uint64_t>(r);
+        }
+        return got;
     }
     size_t got = 0;
     uint8_t *out = static_cast<uint8_t *>(dst);
@@ -1288,6 +1589,11 @@ extern "C" bool nfs_mount_running(void)
     return g_background.load() == 1;
 }
 
+extern "C" bool nfs_mount_busy(void)
+{
+    return g_background.load() != 0; /* mounting, or done and its rescan not yet run */
+}
+
 extern "C" bool nfs_mount_finished(void)
 {
     int done = 2;
@@ -1297,6 +1603,25 @@ extern "C" bool nfs_mount_finished(void)
 extern "C" void nfs_set_read_timeout(int seconds)
 {
     g_timeout_ms = std::max(seconds, 3) * 1000;
+}
+
+extern "C" void nfs_set_whole_file(bool on)
+{
+    g_whole = on;
+}
+
+extern "C" void nfs_set_disc_copies(const char *dir, uint64_t limit_bytes)
+{
+    const uint64_t before = g_copy_limit.exchange(limit_bytes);
+    std::string d = dir ? dir : "";
+    {
+        std::lock_guard<std::mutex> g(g_copy_m);
+        if (g_copy_dir != d)
+            g_copy_dir = d;
+    }
+    /* turned off: the copies go (their space back); a smaller limit: the oldest over it */
+    if (before && limit_bytes < before && !d.empty())
+        std::thread([d, limit_bytes] { trim_copies(d, limit_bytes, std::string()); }).detach();
 }
 
 extern "C" bool nfs_reconnecting(void)
@@ -1703,6 +2028,8 @@ extern "C"
         else
         {
             d->share = w.share;
+            d->rel = w.rel;
+            listing_started(w.share, w.rel);
             int rc;
             {
                 std::lock_guard<std::mutex> g(w.share->lock);
@@ -1742,7 +2069,11 @@ extern "C"
                 e = nfs_readdir(d->share->ctx, d->dir);
             }
             if (!e)
+            {
+                listing_complete(d->share, d->rel); // every name it holds was seen
                 return nullptr;
+            }
+            remember_attrs(d->share, d->rel, e);
             name = e->name;
             ino = e->inode;
             type = e->type == kTypeDir ? DT_DIR : e->type == kTypeReg ? DT_REG : DT_UNKNOWN;

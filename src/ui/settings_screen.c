@@ -3,10 +3,15 @@
  * per-game settings (L2 / R2 switch between this game and all games).
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
+/* The settings tables give each row only the fields it uses; the others are zero on purpose. */
+#pragma GCC diagnostic ignored "-Wmissing-field-initializers"
+
 #include "../app.h"
+#include "../art.h"
 #include "../config.h"
 #include "../controls.h"
 #include "../core/host.h"
+#include "../covers.h"
 #include "../drives.h"
 #include "../i18n.h"
 #include "../nfs/nfs.h"
@@ -81,6 +86,14 @@ enum Special
     SP_USBFOLDER, /* the games folder on USB drives, typed */
     SP_NFSHARES,  /* the NFS servers that hold games, typed */
     SP_DRIVES,    /* the extended and USB drives found, with their free space */
+    SP_FIRMWARE,  /* CycleStation: one coprocessor's firmware, its files and whether they're in the BIOS folder */
+    SP_PAGE,      /* opens a system's page of rows (STATION_PAGE in its settings_<system>.inc), Circle back */
+    SP_CREDITS_PAGE, /* Station: opens the page of credits and licences (CREDITS_PAGE), Circle back */
+    SP_DRIVES_PAGE,  /* opens the Drives page: each drive, its free space and size, its games (drives_page_fill) */
+    SP_SETUP,        /* the first start's setup again (ui/setup_screen.c) */
+    SP_COVERS_ALL,   /* looks for every game's missing cover now, in the background (covers_fetch_all) */
+    SP_COVERS_CLEAR, /* deletes the covers kept on the console (covers_clear_local, art_clear_local): {Cross} twice */
+    SP_CREDIT,       /* Station: one line of that page: who (its labels[0]); the help says the rest */
 };
 
 typedef struct
@@ -115,8 +128,11 @@ static const char *row_help(const Row *r)
 #define NO_FIELD -1, false
 
 static const char *const OFF_ON[] = {"Off", "On"};
+static const char *const SHOWN_HIDDEN[] = {"Shown", "Hidden"};
+static const char *const CASE_SIZES[] = {"By cover", "All square", "All tall"};
 static const char *const RENDERERS[] = {"GPU (Recommended)", "CPU"};
 static const char *const INTERNAL[] = {"Native", "2x", "3x (720p)", "4x", "5x (1080p)", "6x (1440p)", "7x", "8x", "9x (4K)", "10x", "11x", "12x", "13x", "14x", "15x", "16x"};
+static const char *const DISC_COPIES[] = {"Off", "Up to 10 GB", "Up to 25 GB", "Up to 50 GB", "Up to 100 GB"};
 static const char *const NFS_TIMEOUTS[] = {"5 s", "10 s", "15 s", "20 s", "30 s"};
 static const char *const CD_SPEEDS[] = {"Off", "2x", "3x", "4x", "5x", "6x", "7x", "8x", "9x", "10x"};
 /* unused while the Emulator row is commented out */
@@ -136,7 +152,14 @@ static const char *const ANALOG_COMBOS[] = {
     "{L2} + {R2} + {Options}", "{L2} + {R2} + {L3}", "{L2} + {R2} + {R3}", "{L3} + {R3}"};
 static const char *const MENU_COMBOS[] = {"{Touchpad} + {R3}", "{L3} + {R3}", "{Options} + {Touchpad}"};
 static const char *const MENU_HOLDS[] = {"Immediate", "0.5 seconds", "1 second"};
+static const char *const NOTICE_TIMES[] = {"Short", "Normal", "Long", "Longer"};
+#if SwanStationPS5_STATION
+static const char *const BACKGROUNDS[] = {"Original", "Cover colour", "Black"}; /* the theme's own, the cover's, or none */
+#define BACKGROUND_COUNT 3
+#else
 static const char *const BACKGROUNDS[] = {"Dark", "Cover colour"};
+#define BACKGROUND_COUNT 2
+#endif
 static const char *const CRT_LEVELS[] = {"Off", "Light", "Strong"};
 static const char *const BORDERS[] = {"Black", "Current background", "TV frame"};
 static const char *const CROPS[] = {"Off", "A little", "More"};
@@ -164,13 +187,14 @@ static const char *const __attribute__((unused)) TEXTURE_FILTERS[] = {"Off", "Bi
 static const char *const __attribute__((unused)) DEINTERLACERS[] = {"Weave", "Bob", "Motion-adaptive"};
 static const char *const AUTOSAVES[] = {"Off", "Every 5 minutes", "Every 10 minutes", "Every 15 minutes"};
 static const char *const FRAMEGENS[] = {"Off", "x2", "x4"};
-static const char *const VIDEO_OUTS[] = {"60 Hz", "120 Hz"};
+static const char *const VIDEO_OUTS[] = {"Automatic", "60 Hz", "120 Hz"};
+static const unsigned char VIDEO_OUT_VALUES[] = {2, 0, 1};
 static const char *const SORTS[] = {"Title", "Recently played", "Most played", "Region"};
 
 static const Row DISPLAY[] = {
     /* "Upscale filter" and "Upscale" (under "Internal resolution") are CPU prescalers (Scale2x, xBR) for the software
      * renderer's frames: the GPU renderer never goes through them, and the descriptions say so. */
-    {"Picture", "Upscale filter (CPU)", "How pixels are smoothed when the picture is enlarged. Only with the CPU renderer.", K_CHOICE,
+    {"Picture", "Upscale filter", "How pixels are smoothed when the picture is enlarged.", K_CHOICE,
      APPLY_NOW, SP_NONE, false, INT_FIELD(upscale_filter), FILTERS, 3, 0},
     {NULL, "Shader", "Gives the picture the look of a CRT TV, a handheld LCD or the analog NTSC signal. The most detailed ones are heavy.",
      K_CHOICE, APPLY_NOW, SP_NONE, false, INT_FIELD(shader), SHADERS, 14, 0, SHADER_ORDER},
@@ -193,15 +217,15 @@ static const Row DISPLAY[] = {
      "How much the intervening frame is dimmed: 0% keeps full brightness (no BFI), 50% halves its brightness, and 100% makes it fully black. Default: 50%. Requires Black frame insertion on. Adjust with Left / Right.",
      K_SLIDER, APPLY_NOW, SP_NONE, false, INT_FIELD(black_frame_intensity), NULL, 101, 0},
     {NULL, "Load HD textures",
-     "Loads HD texture packs. Over FTP, go to /data/SwanStationPS5/cache/ and create the folder textures if it doesn't exist, then create your game's folder inside it, for example \"SCUS-94900\" (Crash Bandicoot), and put the pack's PNG files there. Needs the GPU renderer. Takes effect with the next game.",
+     "Loads HD texture packs. Over FTP, go to " SwanStationPS5_DATA_ROOT "/cache/ and create the folder textures if it doesn't exist, then create your game's folder inside it, for example \"SCUS-94900\" (Crash Bandicoot), and put the pack's PNG files there. Needs the GPU renderer. Takes effect with the next game.",
      K_TOGGLE, APPLY_NEXT_GAME, SP_HDTEX, false, NO_FIELD, OFF_ON, 2, 0},
     {"Screen fit", "Integer scaling", "Whole-number scale factors only: even pixels, black borders.",
      K_TOGGLE, APPLY_NOW, SP_NONE, false, BOOL_FIELD(integer_scale), OFF_ON, 2, 0},
     {NULL, "Smooth final scaling", "Softens the last step up to your TV's resolution.", K_TOGGLE,
      APPLY_NOW, SP_NONE, false, BOOL_FIELD(smooth), OFF_ON, 2, 0},
     {NULL, "Video output",
-     "The refresh rate the picture is sent to your TV at: 60 Hz or 120 Hz. 120 Hz needs a TV that supports it; if not, it stays at 60 Hz. It takes effect the next time the app starts.",
-     K_CHOICE, APPLY_NEXT_LAUNCH, SP_NONE, true, INT_FIELD(video_out), VIDEO_OUTS, 2, 0},
+     "The refresh rate the picture is sent to your TV at. Automatic: 120 Hz when the TV (and the console's settings) offer it, else 60 Hz; a notice says so when that changes. 60 Hz or 120 Hz: that one (120 Hz falls back to 60 Hz without it). It takes effect the next time the app starts.",
+     K_CHOICE, APPLY_NEXT_LAUNCH, SP_NONE, true, INT_FIELD(video_out), VIDEO_OUTS, 3, 0, VIDEO_OUT_VALUES},
     {NULL, "Video sync", "On: the game is synchronised to the screen: one frame per refresh, so motion is smoother, and the sound is sped up or slowed down by a hair (under 0.5 %), which may bring a barely noticeable change in pitch. Off: it is synchronised to the sound: the audio is exact, but now and then a frame is repeated or skipped. It only works when the screen's rate and the game's are nearly equal (60 Hz screen and an NTSC game); otherwise the sound sync is used.",
      K_TOGGLE, APPLY_NOW, SP_NONE, false, BOOL_FIELD(frame_pacing), OFF_ON, 2, 0},
     {"Look", "CRT scanlines", "Dark lines between the picture's lines, like an old TV.", K_CHOICE, APPLY_NOW,
@@ -223,7 +247,7 @@ static const Row GRAPHICS[] = {
      K_CHOICE, APPLY_NEXT_GAME, SP_NONE, false, INT_FIELD(renderer), RENDERERS, 2, 0},
     {NULL, "Internal resolution", "Draws 3D at a higher resolution: sharper polygons.",
      K_CHOICE, APPLY_NOW, SP_NONE, false, INT_FIELD(internal_res), INTERNAL, 16, 1},
-    {NULL, "Upscale (CPU)", "Enlarges the picture before it is scaled to the screen. Only with the CPU renderer.", K_CHOICE, APPLY_NOW,
+    {NULL, "Upscale", "Enlarges the picture before it is scaled to the screen.", K_CHOICE, APPLY_NOW,
      SP_NONE, false, INT_FIELD(upscale), UPSCALE, 4, 1},
     {NULL, "Precise geometry (PGXP)", "Stops polygons wobbling and textures warping.",
      K_TOGGLE, APPLY_NOW, SP_NONE, false, BOOL_FIELD(pgxp), OFF_ON, 2, 0},
@@ -244,7 +268,7 @@ static const Row CONTROLS[] = {
      K_CHOICE, APPLY_NOW, SP_NONE, false, INT_FIELD(lightbar), LIGHTBARS, 4, 0},
     {NULL, "Players", "Up to 4 with a multitap, for games that support it: each PS5 controller is a player.",
      K_CHOICE, APPLY_NEXT_GAME, SP_NONE, false, BOOL_FIELD(multitap), PLAYERS, 2, 0},
-    {NULL, "Player order", "Choose which controller is player 1, 2, 3 and 4: press {Cross} on each in turn. Kept until SwanStationPS5 closes.",
+    {NULL, "Player order", "Choose which controller is player 1, 2, 3 and 4: press {Cross} on each in turn. Kept until " SwanStationPS5_TITLE " closes.",
      K_ACTION, APPLY_NOW, SP_PLAYERS, true, NO_FIELD, NULL, 0, 0},
     {"Sticks", "Dead zone", "Ignores small movements near the centre: raise it if a worn stick drifts on its own.",
      K_CHOICE, APPLY_NOW, SP_NONE, false, INT_FIELD(stick_deadzone), DEADZONES, 5, 0},
@@ -268,11 +292,15 @@ static const Row CONTROLS[] = {
      APPLY_NOW, SP_REMAP, false, NO_FIELD, NULL, 0, 0},
 };
 
+static const char *const SOUND_DELAYS[] = {"Automatic", "Normal", "Low"};
+
 static const Row SOUND[] = {
     {"Interface", "Interface sound", "The click when you move through menus and the shelf.", K_CHOICE,
      APPLY_NOW, SP_SOUND, true, INT_FIELD(ui_sound), SOUND_STYLES, 6, 0},
     {NULL, "Interface volume", "How loud the interface sounds are.", K_CHOICE, APPLY_NOW, SP_SOUND,
      true, INT_FIELD(ui_volume), VOLUMES, 4, 0},
+    {"Games", "Sound delay", "How much of the game's sound waits to be played (the PS5 and the TV add their own after that). Automatic: as little as each game allows, about 30 ms, and a little more, up to about 70 ms, only for a game whose sound runs dry; it starts short again with the next game. Normal: about 70 ms always, the most room for a game that runs late now and then; pick it if the sound crackles. Low: about 30 ms always, never more: the least delay, an occasional crackle in a heavy game. Takes effect when a game starts.",
+     K_CHOICE, APPLY_NOW, SP_NONE, true, INT_FIELD(sound_latency), SOUND_DELAYS, 3, 0},
 };
 
 static const Row ACHIEVEMENTS[] = {
@@ -298,49 +326,86 @@ static const Row ACHIEVEMENTS[] = {
 };
 
 static const Row LIBRARY[] = {
-    {"Shelf", "Theme", "The look of SwanStationPS5: colours, fonts and the shelf's background.", K_CHOICE, APPLY_NOW, SP_THEME,
+    {"Shelf", "Theme", "The look of " SwanStationPS5_TITLE ": colours, fonts and the shelf's background.", K_CHOICE, APPLY_NOW, SP_THEME,
      true, INT_FIELD(theme), THEME_NAMES, THEME_COUNT, 0},
     /* the pre-rendered 3D box covers are no longer used: the covers are always flat
     {NULL, "Cover art", "Flat front covers, or 3D boxes.", K_CHOICE, APPLY_NOW, SP_NONE, true,
      INT_FIELD(cover_style), COVER_STYLES, 2, 0},
     */
-    {NULL, "Jewel cases", "The shelf shows 3D jewel cases. Off: the flat covers with a reflection on the floor, as in version 1.1.8.", K_TOGGLE,
+    {NULL, "Jewel cases", "The shelf shows 3D jewel cases. Off: the flat covers with a reflection on the floor.", K_TOGGLE,
      APPLY_NOW, SP_NONE, true, BOOL_FIELD(jewel_cases), OFF_ON, 2, 0},
+    {NULL, "Case size", "By cover: a tall cover (most North American games) gets a tall case, a square one (Japanese and European games) a CD jewel case. Or every game in one size.",
+     K_CHOICE, APPLY_NOW, SP_NONE, true, INT_FIELD(case_size), CASE_SIZES, 3, 0, NULL},
     {NULL, "Cover lighting", "The light on the cover in the jewel case: its shading and the glare over the lid. Off: the picture as it is.", K_TOGGLE,
      APPLY_NOW, SP_NONE, true, BOOL_FIELD(case_lighting), OFF_ON, 2, 0},
     {NULL, "Disc animation", "When a game starts, its disc slides out of the case and spins.", K_TOGGLE, APPLY_NOW,
      SP_NONE, true, BOOL_FIELD(disc_animation), OFF_ON, 2, 0},
+#if !SwanStationPS5_STATION /* the Station apps: the animation, or none */
     {NULL, "Disc in tray", "The disc stays on its tray while it spins: it does not lift or grow, as in version 1.3.7.", K_TOGGLE, APPLY_NOW,
      SP_NONE, true, BOOL_FIELD(disc_in_tray), OFF_ON, 2, 0},
+#endif
     {NULL, "Download missing covers", "Fetches covers for new games over the internet.", K_TOGGLE,
      APPLY_NOW, SP_NONE, true, BOOL_FIELD(cover_download), OFF_ON, 2, 0},
+    {"Scraped art", "Use scraped art beside games", "Covers, screenshots, title screens and disc scans already scraped for RetroPie, ES-DE or RetroArch (Skraper's and Skyscraper's media folders, Named_Boxarts...), in the game's folder or the one above it, are used before any download, and a copy sized for the screen is kept on the console. Off: those folders aren't looked in, which saves a few trips to a network share.", K_TOGGLE,
+     APPLY_NOW, SP_NONE, true, BOOL_FIELD(local_art), OFF_ON, 2, 0},
+    {NULL, "Game logos", "On: the selected game's logo beside its name, at the right, when a library scraped for another frontend has one beside the game (Skraper's wheel pictures: media/wheel or media/wheels; marquees); just the name otherwise. Off: just the name, and no looking for logos.", K_TOGGLE,
+     APPLY_NOW, SP_NONE, true, BOOL_FIELD(art_logos), OFF_ON, 2, 0},
+    {NULL, "Box backs", "On: the game's own box back when a library scraped for another frontend has one beside the game (Skraper's box back pictures: media/box2dback or media/boxes; ES-DE's backcovers): {L3}, on the shelf or in a game's details, turns the case round to it and back again. Off: no box backs.", K_TOGGLE,
+     APPLY_NOW, SP_NONE, true, BOOL_FIELD(art_backs), OFF_ON, 2, 0},
+    {NULL, "Spines", "On: the selected case's spine is the game's own when a library scraped for another frontend has one beside the game (Skraper's box side pictures: media/box2dside or media/boxes), and a cardboard box's top end too (Skraper's box top); the app's spine otherwise. Off: always the app's spine, and none looked for.", K_TOGGLE,
+     APPLY_NOW, SP_NONE, true, BOOL_FIELD(art_spines), OFF_ON, 2, 0},
+    {NULL, "Look for every missing cover", "Goes through the whole library now, in the background, downloading each game's cover that isn't here yet (the shelf only fetches the ones near the cursor). A cover that still can't be found can be picked by hand: on the shelf, Details, then {Square}, where Search online lists box art with names like the game's.", K_ACTION,
+     APPLY_NOW, SP_COVERS_ALL, true, NO_FIELD, NULL, 0, 0},
+    {NULL, "Clear all local covers", "Deletes the covers and pictures this app keeps on the console: the ones it downloaded and its copies of art scraped beside your games. They are fetched again from your share or the internet as the shelf needs them. Covers you picked by hand, your own images in the covers folder and the bezels stay. {Cross}, then {Cross} again to be sure.", K_ACTION,
+     APPLY_NOW, SP_COVERS_CLEAR, true, NO_FIELD, NULL, 0, 0},
+#if SwanStationPS5_STATION
+    {NULL, "Background", "Original: the theme's own background. Cover colour: the background takes on the colours of the selected game's cover. Black: pure black, for OLED screens (with a dark theme such as Midnight).",
+#else
     {NULL, "Background", "Classic theme: Dark keeps the screen deep navy; Cover colour tints it with the selected game.",
-     K_CHOICE, APPLY_NOW, SP_NONE, true, INT_FIELD(background), BACKGROUNDS, 2, 0},
+#endif
+     K_CHOICE, APPLY_NOW, SP_NONE, true, INT_FIELD(background), BACKGROUNDS, BACKGROUND_COUNT, 0},
     {NULL, "Sort by", "The order of games on the shelf ({Options} on the shelf changes it too).", K_CHOICE,
      APPLY_NOW, SP_NONE, true, INT_FIELD(sort_mode), SORTS, 4, 0},
-    {"Games", "Your library", "How much you've played: games, hours, achievements and your most played.", K_ACTION,
+    {"Games", "Your library",
+#if SwanStationPS5_STATION /* no achievements in this version */
+     "How much you've played: games, hours, favourites and your most played.",
+#else
+     "How much you've played: games, hours, achievements and your most played.",
+#endif
+     K_ACTION,
      APPLY_NOW, SP_STATS, true, NO_FIELD, NULL, 0, 0},
     {NULL, "Memory cards", "Every game's memory card: see the saves, export a card, import one.", K_ACTION,
      APPLY_NOW, SP_MEMCARDS, true, NO_FIELD, NULL, 0, 0},
-    {NULL, "Rescan library", "Looks for games added to /data/SwanStationPS5/games or a USB drive.", K_ACTION,
+    {NULL, "Hide unlicensed games",
+#if defined(STATION_PCE) /* TurboStation: a name without a region is a homebrew or unlicensed release too (coverflow.c) */
+     "Games released without the console maker's licence, tagged (Unl) in their file names, or from an unlicensed publisher named there ((Aetherbyte), (Games Express), (cabbage)), or with no region in their file names (no (USA), (Japan)...): On hides them all (from every category and from search). Nothing is deleted.",
+#else
+     "Games released without the console maker's licence, tagged (Unl) in their file names, or from an unlicensed publisher named there ((Aetherbyte), (Games Express), (cabbage)): On hides them all (from every category and from search). Nothing is deleted.",
+#endif
+     K_TOGGLE, APPLY_NOW, SP_NONE, true, BOOL_FIELD(hide_unlicensed), SHOWN_HIDDEN, 2, 0},
+    {NULL, "Rescan library", "Looks for games added to " SwanStationPS5_DATA_ROOT "/games or a USB drive.", K_ACTION,
      APPLY_NOW, SP_RESCAN, true, NO_FIELD, NULL, 0, 0},
 };
 
 static const Row SYSTEM[] = {
-    {"SwanStationPS5", "Start BIOS", "Starts the console's BIOS with no disc, to manage memory cards. While Memory Card 1 Type (Restart) is set to Libretro, the saves will not show: that card belongs to each game, and with no game there is none.",
+    {SwanStationPS5_TITLE, "Start BIOS", "Starts the console's BIOS with no disc, to manage memory cards. While Memory Card 1 Type (Restart) is set to Libretro, the saves will not show: that card belongs to each game, and with no game there is none.",
      K_ACTION, APPLY_NOW, SP_BIOS_START, true, NO_FIELD, NULL, 0, 0},
     {NULL, "Ask when a disc is put in", "A disc put in the USB CD drive opens its question by itself: play it from the disc or copy it, or start its game if it is installed already. Off: its game is only shown on the shelf, and the question comes when {Cross} is pressed on it.", K_TOGGLE,
      APPLY_NOW, SP_NONE, true, BOOL_FIELD(disc_ask), OFF_ON, 2, 0},
-    {NULL, "Install to external memory", "A disc is installed on the extended storage when it has at least 1 GB free, in its SwanStationPS5/games folder, instead of /data. Off: it is installed in /data.", K_TOGGLE,
+    {NULL, "Install to external memory", "A disc is installed on the extended storage when it has at least 1 GB free, in its " SwanStationPS5_TITLE "/games folder, instead of /data. Off: it is installed in /data.", K_TOGGLE,
      APPLY_NOW, SP_NONE, true, BOOL_FIELD(install_to_ext), OFF_ON, 2, 0},
-    {NULL, "Restart after a game", "Closing a game starts SwanStationPS5 again, which gives back all the memory the game used.", K_TOGGLE,
+    {NULL, "Restart after a game", "Closing a game starts " SwanStationPS5_TITLE " again, which gives back all the memory the game used.", K_TOGGLE,
      APPLY_NOW, SP_NONE, true, BOOL_FIELD(restart_after_game), OFF_ON, 2, 0},
-    {NULL, "Games folder on drives", "A folder name to look for games in on drives. It is looked for on /mnt/ext0/, /mnt/ext1/ and /mnt/usb0/ to /mnt/usb7/ at once, as the number changes with the drives plugged in: psx searches /mnt/usb0/psx, /mnt/usb1/psx and so on. Leave it empty to turn it off.",
+    {NULL, "Games folder on drives", "A folder name to look for games in on drives. It is looked for on /mnt/ext0/, /mnt/ext1/ and /mnt/usb0/ to /mnt/usb7/ at once, as the number changes with the drives plugged in: " STATION_USB_FOLDER " searches /mnt/usb0/" STATION_USB_FOLDER ", /mnt/usb1/" STATION_USB_FOLDER " and so on. Leave it empty to turn it off.",
      K_ACTION, APPLY_NOW, SP_USBFOLDER, true, NO_FIELD, NULL, 0, 0},
-    {NULL, "NFS shares", "Games on an NFS server of your network, as nfs:// addresses separated by ';'. Example: nfs://192.168.1.85/psx. The shelf lists them like a drive's; only SwanStationPS5 sees them. The server has to export the folder to the console. Rescan library connects the ones that did not.",
+    {NULL, "NFS shares", "Games on NFS servers of your network: the list of their nfs:// addresses, to add one, change one or take one off. Example: nfs://192.168.1.85/" STATION_USB_FOLDER ". The shelf lists them like a drive's; only " SwanStationPS5_TITLE " sees them. The server has to export the folder to the console. Rescan library connects the ones that did not.",
      K_ACTION, APPLY_NOW, SP_NFSHARES, true, NO_FIELD, NULL, 0, 0},
-    {NULL, "NTFS disks", "Games on a USB disk formatted as NTFS, read straight from the disk and never copied. The shelf lists the Games folder on drives (and SwanStationPS5/games) of each disk; only SwanStationPS5 sees them. Rescan library looks for disks plugged in after the start. A disk Windows left in Fast Startup may not show its latest changes.", K_TOGGLE,
+    {NULL, "NTFS disks", "Games on a USB disk formatted as NTFS, read straight from the disk and never copied. The shelf lists the Games folder on drives (and " SwanStationPS5_TITLE "/games) of each disk; only " SwanStationPS5_TITLE " sees them. Rescan library looks for disks plugged in after the start. A disk Windows left in Fast Startup may not show its latest changes.", K_TOGGLE,
      APPLY_NOW, SP_NONE, true, BOOL_FIELD(ntfs_enabled), OFF_ON, 2, 0},
+    {NULL, "Load whole disc into memory", "A disc game on an NFS share: after what the game reads next, the rest of its image is read too, until it is all in memory (up to 1 GB), so no later read waits for the server: no hitch when a game jumps across its disc. Off: only what is just ahead (128 MB). Nothing is written to the console; it is let go when the game ends.",
+     K_TOGGLE, APPLY_NOW, SP_NONE, true, BOOL_FIELD(nfs_whole_disc), OFF_ON, 2, 0},
+    {NULL, "Keep disc copies on the console", "A disc game on an NFS share, once all of it has been read, is written to the console and read from there the next time it starts: no waiting for the server from the first second. On an extended storage drive when one is plugged in (" SwanStationPS5_TITLE "/disc-copies), " SwanStationPS5_DATA_ROOT "/cache/discs otherwise. The least recently played go past the size chosen; off, the copies are removed.",
+     K_CHOICE, APPLY_NOW, SP_NONE, true, INT_FIELD(nfs_disc_copies), DISC_COPIES, 5, 0},
     {NULL, "NFS timeout", "How long a read from an NFS server may take before the connection is given up and the game is left. While it waits, the game stays paused and tries to reconnect. Raise it if the server or the network is slow.",
      K_CHOICE, APPLY_NOW, SP_NONE, true, INT_FIELD(nfs_timeout), NFS_TIMEOUTS, 5, 0},
     {"Emulation", "Region", "Auto follows the disc; force 50 or 60 Hz, or the Japanese console, if a game misbehaves.", K_CHOICE,
@@ -357,36 +422,40 @@ static const Row SYSTEM[] = {
      K_TOGGLE, APPLY_NOW, SP_NONE, false, BOOL_FIELD(rewind), OFF_ON, 2, 0},
     {NULL, "Run-ahead", "Answers your buttons 1 to 10 frames sooner, for fighting games and platformers. It runs extra frames: at high internal resolutions some games may slow down. It is not used while Double frames is on.",
      K_CHOICE, APPLY_NOW, SP_NONE, false, INT_FIELD(run_ahead), RUN_AHEADS, 11, 0},
-    {NULL, "Auto-save", "Saves the game by itself every few minutes into three auto-save slots (the oldest is replaced). Load one from the SwanStationPS5 menu > Auto-saves.",
+    {NULL, "Auto-save", "Saves the game by itself every few minutes into three auto-save slots (the oldest is replaced). Load one from the " SwanStationPS5_TITLE " menu > Auto-saves.",
      K_CHOICE, APPLY_NOW, SP_NONE, false, INT_FIELD(autosave), AUTOSAVES, 4, 0},
     {"People", "Who's playing", "Profiles: each person keeps their own memory cards, save states, settings, play time, favourites and RetroAchievements sign-in. Games and covers are shared.",
      K_ACTION, APPLY_NOW, SP_WHO, true, NO_FIELD, NULL, 0, 0},
     {"Phone", "Settings from your phone", "Change settings from a phone on the same network: scan the code.",
      K_TOGGLE, APPLY_NOW, SP_REMOTE, true, BOOL_FIELD(remote), OFF_ON, 2, 0},
-    {"Console", "Language", "The language of SwanStationPS5's menus.", K_CHOICE, APPLY_NOW, SP_LANGUAGE, true,
+    {"Console", "Language", "The language of " SwanStationPS5_TITLE "'s menus.", K_CHOICE, APPLY_NOW, SP_LANGUAGE, true,
      INT_FIELD(language), NULL, LANG_COUNT, 0},
-    {NULL, "Unlock /data with etaHEN", "SwanStationPS5 asks etaHEN for access to your games. Turn off if closing SwanStationPS5 crashes the console.",
+    {NULL, "Unlock /data with etaHEN", SwanStationPS5_TITLE " asks etaHEN for access to your games. Turn off if closing " SwanStationPS5_TITLE " crashes the console.",
      K_TOGGLE, APPLY_NEXT_LAUNCH, SP_UNLOCK, true, NO_FIELD, OFF_ON, 2, 0},
-    {NULL, "Allow SwanStationPS5 in PS5SX2 Helper", "PS5SX2 Helper only unlocks the apps listed in /data/whitelist.txt. This adds SwanStationPS5; reload the helper (or restart the console) afterwards.",
+    {NULL, "Allow " SwanStationPS5_TITLE " in PS5SX2 Helper", "PS5SX2 Helper only unlocks the apps listed in /data/whitelist.txt. This adds " SwanStationPS5_TITLE "; reload the helper (or restart the console) afterwards.",
      K_ACTION, APPLY_NOW, SP_WHITELIST, true, NO_FIELD, NULL, 0, 0},
 };
 
 static const Row ABOUT[] = {
-    {"SwanStationPS5", "Version", "PlayStation X Super 5: PS1 emulation for jailbroken PS5, built on SwanStation.",
+    {SwanStationPS5_TITLE, "Version", "PlayStation X Super 5: PS1 emulation for jailbroken PS5, built on SwanStation.",
      K_INFO, APPLY_NOW, SP_VERSION, true, NO_FIELD, NULL, 0, 0},
-    {NULL, "BIOS", "SwanStationPS5 never includes a BIOS: use a dump of your own console, or the built-in one.",
+    {NULL, "BIOS", SwanStationPS5_TITLE " never includes a BIOS: use a dump of your own console, or the built-in one.",
      K_INFO, APPLY_NOW, SP_BIOS, true, NO_FIELD, NULL, 0, 0},
-    {NULL, "Games", "Games are your own backups, in /data/SwanStationPS5/games.", K_INFO, APPLY_NOW, SP_GAMES,
+    {NULL, "Games", "Games are your own backups, in " SwanStationPS5_DATA_ROOT "/games.", K_INFO, APPLY_NOW, SP_GAMES,
      true, NO_FIELD, NULL, 0, 0},
-    {NULL, "Drives", "The extended storage and USB drives found, with their free space.", K_INFO, APPLY_NOW,
-     SP_DRIVES, true, NO_FIELD, NULL, 0, 0},
+    {NULL, "Drives", "The console's storage, extended storage and USB drives: each one's free space, size and games. {Cross}: the list.", K_ACTION, APPLY_NOW,
+     SP_DRIVES_PAGE, true, NO_FIELD, NULL, 0, 0},
+    {NULL, "Setup at next start", "On: the next time " SwanStationPS5_TITLE " starts, the setup comes before the shelf (then this turns itself off).", K_TOGGLE, APPLY_NOW,
+     SP_NONE, true, BOOL_FIELD(setup_next_start), OFF_ON, 2, 0},
+    {NULL, "Run setup again", "The pages of the first start: language, theme, where your games are, BIOS, screen and sound, the game menu's buttons, going online.", K_ACTION, APPLY_NOW,
+     SP_SETUP, true, NO_FIELD, NULL, 0, 0},
     {NULL, "Data folder", "Saves, states, covers and settings live here.", K_INFO, APPLY_NOW, SP_DATA,
      true, NO_FIELD, NULL, 0, 0},
     {NULL, "Created by", "The person behind SwanStationPS5.", K_INFO, APPLY_NOW, SP_CREDITS, true, NO_FIELD, NULL, 0,
      0},
-    {"Updates", "Check for updates", "Looks for a newer SwanStationPS5 on GitHub and installs it.", K_ACTION, APPLY_NOW,
+    {"Updates", "Check for updates", "Looks for a newer " SwanStationPS5_TITLE " on GitHub and installs it.", K_ACTION, APPLY_NOW,
      SP_UPDATE, true, NO_FIELD, NULL, 0, 0},
-    {NULL, "Check when SwanStationPS5 starts", "Tells you on the shelf when a new version is out.", K_TOGGLE, APPLY_NOW,
+    {NULL, "Check when " SwanStationPS5_TITLE " starts", "Tells you on the shelf when a new version is out.", K_TOGGLE, APPLY_NOW,
      SP_NONE, true, BOOL_FIELD(update_check), OFF_ON, 2, 0},
 };
 
@@ -396,15 +465,18 @@ typedef struct
     int icon;
     const Row *rows;
     int count;
+    const Row *base; /* the tab's own table: which tab it is (rows is replaced when the core's rows are added) */
 } Tab;
 
-#define TAB(n, i, r) {n, i, r, (int)(sizeof(r) / sizeof(r[0]))}
+#define TAB(n, i, r) {n, i, r, (int)(sizeof(r) / sizeof(r[0])), r}
 static Tab TABS[] = {
     TAB("Display", ICON_DEVICE_TV, DISPLAY),
     TAB("Graphics", ICON_SPARKLES, GRAPHICS),
     TAB("Controls", ICON_DEVICE_GAMEPAD_2, CONTROLS),
     TAB("Sound", ICON_VOLUME, SOUND),
+#if !defined(SwanStationPS5_STATION) /* YmirStation: no achievements yet (src/ra/achievements.c) */
     TAB("Achievements", ICON_TROPHY, ACHIEVEMENTS),
+#endif
     TAB("Library", ICON_BOOKS, LIBRARY),
     TAB("System", ICON_CPU, SYSTEM),
     TAB("About", ICON_INFO_CIRCLE, ABOUT),
@@ -594,7 +666,7 @@ static void add_swanstation_rows(Tab *tab, const Row *base, int base_count, cons
                 if (!ss_opt_is_bios(i))
                     continue;
                 static const char *const bios_names[] = {"NTSC-J BIOS", "NTSC-U BIOS", "PAL BIOS"}; /* the table's order */
-                Row r = {placed == 0 ? "SwanStationPS5" : NULL,
+                Row r = {placed == 0 ? SwanStationPS5_TITLE : NULL,
                          bios_names[placed],
                          "Which BIOS the games of this region run: detect it automatically, the OpenBIOS built into the core, or a file of the BIOS folder. It applies when the next game starts.",
                          K_CHOICE,
@@ -610,7 +682,7 @@ static void add_swanstation_rows(Tab *tab, const Row *base, int base_count, cons
             }
             Row start = {NULL,
                          "BIOS to start",
-                         "The console whose BIOS Start BIOS boots: it runs the BIOS chosen above for that region. NTSC-U unless you change it here; it goes back to NTSC-U every time SwanStationPS5 opens.",
+                         "The console whose BIOS Start BIOS boots: it runs the BIOS chosen above for that region. NTSC-U unless you change it here; it goes back to NTSC-U every time " SwanStationPS5_TITLE " opens.",
                          K_CHOICE,
                          APPLY_NOW,
                          SP_NONE,
@@ -715,11 +787,208 @@ static void add_swanstation_rows(Tab *tab, const Row *base, int base_count, cons
     tab->count = n;
 }
 
+#if defined(SwanStationPS5_STATION)
+/* ---------------------------------------------------------------- a Station app's rows
+ *
+ * SwanStationPS5's tables, with the rows only SwanStation reads taken out and the system's put in: the system's file
+ * (settings_saturn.inc, settings_pce.inc) lists them as STATION_SWAPS and STATION_ADDS. */
+typedef struct
+{
+    const Row *tab;   /* the tab's own table */
+    const char *name; /* its row taken out */
+    const Row *with;  /* and the rows put in its place (NULL: none) */
+    int count;
+} StationSwap;
+
+#define SWAP(t, n, w) {t, n, w, (int)(sizeof(w) / sizeof(w[0]))}
+#define DROP(t, n) {t, n, NULL, 0}
+/* The rows added at the start or the end of a tab */
+typedef struct
+{
+    const Row *tab;
+    bool first;
+    const Row *rows;
+    int count;
+} StationAdd;
+
+#define ADD(t, f, w) {t, f, w, (int)(sizeof(w) / sizeof(w[0]))}
+
+/* rows every Station app shares (the systems' files put them in) */
+static const char *const STATION_LIGHTBARS[] = {"System", "Player colours", "Game cover colour"};
+
+static const Row STATION_LIGHTBAR[] = {
+    {NULL, "Light bar", "The controller's light: as the system sets it, blue/red/green/pink by player, or the colour of the game's cover.",
+     K_CHOICE, APPLY_NOW, SP_NONE, false, INT_FIELD(lightbar), STATION_LIGHTBARS, 3, 0, NULL},
+};
+
+static const char *const STATION_STICK[] = {"Off", "On"}; /* a switch: Off, then On */
+
+static const unsigned char STATION_STICK_ORDER[] = {STICK_DPAD_OFF, STICK_DPAD_AUTO};
+
+static const Row STATION_HOTKEYS[] = {
+    {"Buttons", "Touchpad shortcuts", "Hold the {Touchpad} and press: {R2} fast forward, {Square} screenshot, {Triangle} start/pause the timer, {Circle} reset it.",
+     K_INFO, APPLY_NOW, SP_HOTKEYS, true, NO_FIELD, NULL, 0, 0, NULL},
+};
+
+static const Row STATION_GAME_MENU[] = {
+    {"Game menu", "Game menu combination", "The buttons that open the game menu during a game: {Touchpad} + {R3}, {L3} + {R3} or {Options} + {Touchpad}. How long they must be held is set in Game menu hold time.",
+     K_CHOICE, APPLY_NOW, SP_NONE, true, INT_FIELD(menu_combo), MENU_COMBOS, 3, 0, NULL},
+    {NULL, "Game menu hold time", "How long the game menu combination must be held to open the menu. With Immediate, it opens as soon as the buttons are pressed.",
+     K_CHOICE, APPLY_NOW, SP_NONE, true, INT_FIELD(menu_hold), MENU_HOLDS, 3, 0, NULL},
+    {NULL, "Game menu reminder", "When a game starts, a notice says which buttons open the game menu. Off: no notice; the combination still works.",
+     K_TOGGLE, APPLY_NOW, SP_NONE, true, BOOL_FIELD(menu_reminder), OFF_ON, 2, 0, NULL},
+};
+
+static const Row STATION_PICTURE[] = {
+    {"Picture", "Nostalgia mode", "While a game is played, the app makes no sounds and no notices, trophies or progress cards appear. The game menu still opens with its combination (Settings > Controls).",
+     K_TOGGLE, APPLY_NOW, SP_NONE, true, BOOL_FIELD(nostalgia), OFF_ON, 2, 0, NULL},
+    {NULL, "Notice time", "How long notices stay on screen (Saved, Console reset, the game menu reminder...). Short: half as long, Long: one and a half times, Longer: twice.",
+     K_CHOICE, APPLY_NOW, SP_NONE, true, INT_FIELD(notice_time), NOTICE_TIMES, 4, 0, NULL},
+};
+
+/* A light gun's crosshair, drawn by the app where the controller aims (controls_draw_crosshair): the rows each light gun
+ * app puts after its Light gun row */
+static const char *const __attribute__((unused)) CROSSHAIR_STYLES[] = {"Off", "Cross", "Ring", "Ring and cross", "Dot", "Corners"};
+static const char *const __attribute__((unused)) CROSSHAIR_COLOURS[] = {"White", "Red", "Green", "Yellow", "Cyan", "Magenta"};
+static const char *const __attribute__((unused)) CROSSHAIR_SIZES[] = {"Small", "Medium", "Large"};
+#define STATION_CROSSHAIR_ROWS                                                                                          \
+    {NULL, "Crosshair", "With a light gun: a mark where the controller aims, drawn over the picture. Off: aim by the game's own sights, as with the real gun.", \
+     K_CHOICE, APPLY_NOW, SP_NONE, false, INT_FIELD(crosshair), CROSSHAIR_STYLES, 6, 0, NULL},                      \
+    {NULL, "Crosshair colour", "The crosshair's colour (a dark edge round it keeps it seen on any picture).",        \
+     K_CHOICE, APPLY_NOW, SP_NONE, false, INT_FIELD(crosshair_colour), CROSSHAIR_COLOURS, 6, 0, NULL},              \
+    {NULL, "Crosshair size", "How big the crosshair is on the screen.",                                             \
+     K_CHOICE, APPLY_NOW, SP_NONE, false, INT_FIELD(crosshair_size), CROSSHAIR_SIZES, 3, 0, NULL}
+
+/* About's first row in every Station app: the credits and licences (STATION_ADDS: ADD(ABOUT, true, ...)) */
+static const Row __attribute__((unused)) STATION_CREDITS_FIRST[] = {
+    {SwanStationPS5_TITLE, "Credits and licences", "Everyone whose work " SwanStationPS5_TITLE " is built from, and the licence each is under. {Cross}: the full list.",
+     K_ACTION, APPLY_NOW, SP_CREDITS_PAGE, true, NO_FIELD, NULL, 0, 0, NULL},
+};
+
+#if defined(SwanStationPS5_CORE_YMIR)
+#include "settings_saturn.inc"
+#elif defined(STATION_PCE)
+#include "settings_pce.inc"
+#elif defined(STATION_SETTINGS_INC)
+#include STATION_SETTINGS_INC /* another system's rows (StubStation's: settings_stub.inc) */
+#endif
+
+/* About > Credits and licences: who made what, and its licence (the help of each line; the licences themselves are in
+ * the licenses folder beside the app, THIRD-PARTY.txt listing them) */
+#define CREDIT(group, what, who, help) \
+    {group, what, help, K_INFO, APPLY_NOW, SP_CREDIT, true, NO_FIELD, (const char *const[]){who}, 1, 0, NULL}
+#if defined(SwanStationPS5_CORE_YMIR)
+#define CREDITS_APP_AUTHOR "JJBurtenshaw"
+#define CREDITS_EMULATOR "Ymir, by StrikerX3"
+#define CREDITS_EMULATOR_HELP "The Sega Saturn emulator. GNU GPL v3 or later."
+#elif defined(STATION_PCE)
+#define CREDITS_APP_AUTHOR "JJBurtenshaw"
+#define CREDITS_EMULATOR "Geargrafx, by Ignacio Sanchez (drhelius)"
+#define CREDITS_EMULATOR_HELP "The PC Engine / TurboGrafx-16 emulator. GNU GPL v3."
+#else
+#define CREDITS_APP_AUTHOR STATION_CREDITS_AUTHOR
+#define CREDITS_EMULATOR STATION_CREDITS_EMULATOR
+#if defined(STATION_MD)
+#define CREDITS_EMULATOR_HELP "The Mega Drive / Genesis, Sega CD and 32X emulator, with its libretro core. GNU GPL v3 or later. With zlib (zlib License), libchdr (BSD-3-Clause) and the LZMA SDK (public domain)."
+#elif defined(STATION_SNES)
+#define CREDITS_EMULATOR_HELP "The Super Nintendo emulator (bsnes 115), with its libretro core and libco. GNU GPL v3 or later."
+#else
+#define CREDITS_EMULATOR_HELP "A core that comes with the app, to try it."
+#endif
+#endif
+static const Row CREDITS_PAGE[] = {
+    CREDIT("Credits", SwanStationPS5_TITLE "-PS5", CREDITS_APP_AUTHOR, SwanStationPS5_TITLE "-PS5. GNU GPL v3 or later. Made with Anthropic's Claude, directed and tested on a PS5."),
+    CREDIT(NULL, "Emulator", CREDITS_EMULATOR, CREDITS_EMULATOR_HELP),
+#if defined(SwanStationPS5_CORE_YMIR)
+    CREDIT(NULL, "PS5 port of Ymir", "YmirPS5, by Wamphyre", "Ymir runs on the PS5 the way YmirPS5 runs it."),
+#endif
+    CREDIT(NULL, "Interface", "SwanStationPS5, by AngelXex", "The interface every Station app shares: github.com/darkxex/SwanStationPS5. GNU GPL v3 or later."),
+    CREDIT(NULL, "3D case", "sodaraptor", "\"Hypnagogia Boundless Dreams Jewel Case\", on Sketchfab. CC BY 4.0; its printing replaced with the app's own art."),
+    CREDIT(NULL, "Covers and pictures", "libretro-thumbnails", "Covers, title screens and gameplay pictures, downloaded as the shelf needs them."),
+    CREDIT(NULL, "Bezels", "The Bezel Project", "The frames around the picture, downloaded when chosen."),
+    CREDIT("Also inside", "Vulkan driver", "RADV (Mesa)", "Mesa's Vulkan driver for AMD GPUs, ported to the PS5 by Mihawk-99. MIT License."),
+    CREDIT(NULL, "NFS client", "libnfs", "Games on NFS shares. LGPL 2.1 or later; console fixes from tutifrutas's SwanStationPS5 and PS5SX2."),
+    CREDIT(NULL, "Achievements", "rcheevos", "RetroAchievements' library. MIT License."),
+    CREDIT(NULL, "Windows, sound, controllers", "SDL 2", "zlib License."),
+#if defined(STATION_MD)
+    CREDIT(NULL, "Theme fonts", "Exo 2, Titillium Web, Rajdhani, Saira", "Cut and renamed for MegaStation's themes. SIL Open Font License 1.1."),
+#elif defined(STATION_SNES)
+    CREDIT(NULL, "Theme fonts", "Rubik, Nunito, Lexend, Barlow", "Cut and renamed for CycleStation's themes. SIL Open Font License 1.1."),
+#elif defined(STATION_PCE)
+    CREDIT(NULL, "Theme fonts", "Archivo, Source Sans 3, TeX Gyre Adventor, Poppins, Bitter", "Cut and renamed for TurboStation's themes. SIL Open Font License 1.1; TeX Gyre Adventor: GUST Font License."),
+#endif
+    CREDIT(NULL, "Fonts", "Montserrat, Fira Sans, DM Sans, Roboto, Noto Sans JP, IBM Plex Mono", "SIL Open Font License 1.1."),
+    CREDIT(NULL, "Icons", "Tabler Icons", "MIT License."),
+    CREDIT(NULL, "Libraries", "stb, miniz, dlmalloc, QR Code generator", "stb_image and stb_truetype (Sean Barrett): public domain / MIT. miniz: MIT. dlmalloc (Doug Lea): public domain. QR Code generator (Nayuki): MIT."),
+    CREDIT(NULL, "Downloads", "libcurl, OpenSSL, libpsl, zstd, libsamplerate", "PacBrew's packages, each under its own permissive licence."),
+    CREDIT(NULL, "Licences", "The licenses folder beside the app", "Every licence in full, and THIRD-PARTY.txt listing what is inside " SwanStationPS5_TITLE ". No BIOS, game or other copyrighted data is included."),
+};
+
+static void station_rows(Tab *tab)
+{
+    const Row *base = tab->rows;
+    Row *rows = malloc(sizeof(Row) * MAX_ROWS);
+    if (!rows)
+        return;
+    int n = 0;
+    const char *carry = NULL; /* the group of a row taken out, for the next row kept */
+    for (size_t a = 0; a < sizeof(STATION_ADDS) / sizeof(STATION_ADDS[0]); ++a)
+        for (int k = 0; STATION_ADDS[a].tab == base && STATION_ADDS[a].first && k < STATION_ADDS[a].count && n < MAX_ROWS; ++k)
+            rows[n++] = STATION_ADDS[a].rows[k];
+    for (int i = 0; i < tab->count && n < MAX_ROWS; ++i)
+    {
+        const StationSwap *swap = NULL;
+        for (size_t w = 0; w < sizeof(STATION_SWAPS) / sizeof(STATION_SWAPS[0]); ++w)
+            if (STATION_SWAPS[w].tab == base && !strcmp(STATION_SWAPS[w].name, base[i].name))
+                swap = &STATION_SWAPS[w];
+        if (!swap)
+        {
+            rows[n] = base[i];
+            if (!rows[n].group && carry)
+                rows[n].group = carry;
+            carry = NULL;
+            ++n;
+            continue;
+        }
+        if (base[i].group && !carry)
+            carry = base[i].group;
+        for (int k = 0; k < swap->count && n < MAX_ROWS; ++k)
+        {
+            rows[n] = swap->with[k];
+            if (k == 0 && !rows[n].group && carry)
+                rows[n].group = carry;
+            if (k == 0)
+                carry = NULL;
+            ++n;
+        }
+    }
+    for (size_t a = 0; a < sizeof(STATION_ADDS) / sizeof(STATION_ADDS[0]); ++a)
+        for (int k = 0; STATION_ADDS[a].tab == base && !STATION_ADDS[a].first && k < STATION_ADDS[a].count && n < MAX_ROWS; ++k)
+            rows[n++] = STATION_ADDS[a].rows[k];
+    /* a group heading the same as the one before it (Nostalgia mode's "Picture" over the tab's own) shows once */
+    const char *last = NULL;
+    for (int i = 0; i < n; ++i)
+    {
+        if (rows[i].group && last && !strcmp(rows[i].group, last))
+            rows[i].group = NULL;
+        else if (rows[i].group)
+            last = rows[i].group;
+    }
+    tab->rows = rows;
+    tab->count = n;
+}
+#endif
+
 static void ensure_rows(void)
 {
     if (ss_rows_built)
         return;
     ss_rows_built = true;
+#if defined(SwanStationPS5_STATION)
+    for (int t = 0; t < TAB_COUNT; ++t)
+        station_rows(&TABS[t]);
+    return;
+#endif
     for (int t = 0; t < TAB_COUNT; ++t)
     {
         const Row *base = TABS[t].rows;
@@ -756,6 +1025,12 @@ static struct
     bool remap;      /* the button-mapping page */
     bool players;    /* the player-order page */
     bool who;        /* the profiles page */
+    bool nfs;        /* the NFS shares page */
+    int page;        /* a page of rows over its tab: 1 the system's (STATION_PAGE), 2 the credits (CREDITS_PAGE), 3 the
+                      * drives (DRIVES_PAGE) */
+    int page_return; /* the row that opened it */
+    int nfs_cursor, nfs_editing;
+    float nfs_y;
     int who_cursor;
     float who_y;
     int order[SwanStationPS5_MAX_PADS], assigned; /* controllers chosen so far, in player order */
@@ -798,7 +1073,7 @@ static void sync_framegen_rows(void)
             Row *r = (Row *)&TABS[t].rows[k];
             if (r->offset != (int)offsetof(Settings, framegen))
                 continue;
-            r->count = app.global.video_out == 1 ? 3 : 2;
+            r->count = plat_display_hz() > 100.0 ? 3 : 2; /* x4 only on a 120 Hz screen */
             if (app.global.framegen >= r->count)
                 app.global.framegen = r->count - 1;
             if (app.settings.framegen >= r->count)
@@ -806,30 +1081,91 @@ static void sync_framegen_rows(void)
         }
 }
 
+static int video_out_at_start = -1; /* Video output when Settings first opened: a change applies at the next start */
+
 void settings_opened(void)
 {
     ensure_rows();
+    if (video_out_at_start < 0)
+        video_out_at_start = app.global.video_out;
     sync_framegen_rows();
     refresh_bios_rows();
     S.cursor = -1;
     S.remap = false;
     S.players = false;
     S.who = false;
+    S.nfs = false;
     S.game_scope = scope_game() != NULL && app.game_has_own;
     S.tab_x = 0;
     S.sel_y = -1;
     S.scroll = 0;
 }
 
+#if defined(STATION_PAGE)
+static const Tab PAGE_TAB = {"", 0, STATION_PAGE, (int)(sizeof(STATION_PAGE) / sizeof(STATION_PAGE[0])), STATION_PAGE};
+#endif
+#if defined(SwanStationPS5_STATION)
+static const Tab CREDITS_TAB = {"", 0, CREDITS_PAGE, (int)(sizeof(CREDITS_PAGE) / sizeof(CREDITS_PAGE[0])), CREDITS_PAGE};
+#endif
+
+/* About > Drives: a row for the console's storage and each drive found, filled when the page opens */
+static Row DRIVES_PAGE[1 + DRIVE_COUNT];
+static char drives_name[1 + DRIVE_COUNT][48], drives_value[1 + DRIVE_COUNT][64], drives_help[1 + DRIVE_COUNT][160];
+static const char *drives_label[1 + DRIVE_COUNT];
+static Tab DRIVES_TAB = {"", 0, DRIVES_PAGE, 0, DRIVES_PAGE};
+
+static void drives_page_fill(void)
+{
+    int n = 0;
+    for (int d = -1; d < DRIVE_COUNT; ++d)
+    {
+        const char *path = d < 0 ? "/data" : drive_paths[d];
+        const long long free_mb = drive_free_mb(path), total_mb = drive_total_mb(path);
+        if (free_mb < 0 || (d >= 0 && !drive_usable(d)))
+            continue;
+        if (d < 0)
+            str_copy(drives_name[n], sizeof(drives_name[n]), tr("Console storage"));
+        else
+            snprintf(drives_name[n], sizeof(drives_name[n]), tr(d < DRIVE_EXT_COUNT ? "Extended storage %d" : "USB drive %d"),
+                     (d < DRIVE_EXT_COUNT ? d : d - DRIVE_EXT_COUNT) + 1);
+        if (total_mb > 0)
+            snprintf(drives_value[n], sizeof(drives_value[n]), tr("%.1f GB free of %.1f GB"), free_mb / 1024.0,
+                     total_mb / 1024.0);
+        else
+            snprintf(drives_value[n], sizeof(drives_value[n]), tr("%.1f GB free"), free_mb / 1024.0);
+        /* its games: the library's under it */
+        int games = 0;
+        const size_t len = strlen(path);
+        for (int g = 0; g < app.library.count; ++g)
+            games += !strncmp(app.library.games[g].path, path, len) && app.library.games[g].path[len] == '/';
+        snprintf(drives_help[n], sizeof(drives_help[n]), tr("%s: %d games of the library."), path, games);
+        drives_label[n] = drives_value[n];
+        DRIVES_PAGE[n] = (Row){n ? NULL : "Drives", drives_name[n], drives_help[n], K_INFO, APPLY_NOW, SP_CREDIT, true,
+                               NO_FIELD, &drives_label[n], 1, 0, NULL};
+        ++n;
+    }
+    DRIVES_TAB.count = n;
+}
+
 static const Tab *tab(void)
 {
     ensure_rows();
+    if (S.page == 3)
+        return &DRIVES_TAB;
+#if defined(SwanStationPS5_STATION)
+    if (S.page == 2)
+        return &CREDITS_TAB;
+#endif
+#if defined(STATION_PAGE)
+    if (S.page == 1)
+        return &PAGE_TAB;
+#endif
     return &TABS[S.tab];
 }
 
 static bool selectable(const Row *r)
 {
-    return r->kind != K_INFO || r->special == SP_DRIVES;
+    return r->kind != K_INFO || r->special == SP_DRIVES || r->special == SP_FIRMWARE || r->special == SP_CREDIT;
 }
 
 static void first_selectable(void)
@@ -983,12 +1319,30 @@ static bool row_locked(const Row *r)
            (r->kind == K_CHOICE || r->kind == K_TOGGLE || r->kind == K_SLIDER);
 }
 
+/* Black frame insertion and its intensity work only on a 120 Hz screen: without one (the TV's or the console's 60 Hz,
+ * or Video output at 60 Hz) they are shown locked, saying so */
+static bool needs_120_missing(const Row *r)
+{
+    if (r->offset != (int)offsetof(Settings, black_frames) && r->offset != (int)offsetof(Settings, black_frame_intensity))
+        return false;
+    const double hz = plat_display_hz();
+    return hz > 1.0 && hz < 100.0;
+}
+
 static bool bulk_reset; /* every row is being put back to default: the running game is told once, at the end */
 
 static void write_value(const Row *r, int v)
 {
     if (row_locked(r) || value_conflicts(r, v))
         return;
+    if (needs_120_missing(r) && !bulk_reset && (v || r->offset == (int)offsetof(Settings, black_frame_intensity)))
+    {
+        app_toast(app_vrr_package() ? "Black frame insertion needs a fixed 120 Hz: install the release's -120hz package"
+                  : app.global.video_out != 0 && video_out_at_start == 0
+                      ? "120 Hz comes the next time the app starts: restart it to use this"
+                      : "Needs a 120 Hz screen: set Video output to Automatic or 120 Hz, on a TV that has it");
+        return;
+    }
     switch (r->special)
     {
     case SP_HDTEX:
@@ -1108,11 +1462,24 @@ void manual_crop_edit(int grow, int dy, int dx, bool reset)
     }
 }
 
+/* Clear all local covers: armed by a first {Cross}, done by a second one on the same row within a few seconds */
+static struct
+{
+    const Row *row;
+    uint64_t until;
+} CLEAR;
+
+static bool clear_armed(const Row *r)
+{
+    return CLEAR.row == r && plat_ticks_us() < CLEAR.until;
+}
+
 static const char *value_label(const Row *r, char *buf, size_t size)
 {
     int v = read_value(r);
     switch (r->special)
     {
+    case SP_COVERS_CLEAR: return clear_armed(r) ? tr("Are you sure? {Cross} again to clear") : "";
     case SP_LANGUAGE: return i18n_name(v);
     case SP_ACCOUNT:
         if (!ra_user()[0])
@@ -1121,6 +1488,28 @@ static const char *value_label(const Row *r, char *buf, size_t size)
         return buf;
     case SP_VERSION: return SwanStationPS5_VERSION;
     case SP_BIOS: app_describe_bios(buf, size); return buf;
+#if defined(STATION_PAGE) /* (a system's page: CycleStation's firmware, MegaStation's BIOSes) */
+    case SP_FIRMWARE: app_describe_firmware(r->name, buf, size); return buf;
+    case SP_PAGE: app_describe_bios(buf, size); return buf;
+#endif
+    case SP_CREDIT: return r->labels ? r->labels[0] : "";
+    case SP_COVERS_ALL:
+    {
+        int done = 0, total = 0, found = 0;
+        if (covers_fetch_all_progress(&done, &total, &found))
+            snprintf(buf, size, tr("%d of %d games..."), done, total);
+        else if (total)
+            snprintf(buf, size, tr("Done: %d found"), found);
+        else
+            return app.global.cover_download ? "" : tr("Download missing covers is off");
+        return buf;
+    }
+    case SP_CREDITS_PAGE: return "";
+    case SP_DRIVES_PAGE:
+        if (!app.drive_count)
+            return tr("Console storage");
+        snprintf(buf, size, tr(app.drive_count == 1 ? "%d drive" : "%d drives"), app.drive_count);
+        return buf;
     case SP_GAMES: snprintf(buf, size, "%d", app.library.count); return buf;
     case SP_DATA: return app.paths.root;
     case SP_DRIVES:
@@ -1131,10 +1520,30 @@ static const char *value_label(const Row *r, char *buf, size_t size)
             S.drive = 0;
         return app.drive_text[S.drive];
     }
+#if defined(SwanStationPS5_STATION)
+    case SP_CREDITS: return "JJBurtenshaw";
+#else
     case SP_CREDITS: return "AngelXex";
+#endif
+#if defined(SwanStationPS5_STATION)
+    case SP_HOTKEYS: return tr("{Touchpad} + {R2}"); /* no rewind yet */
+#else
     case SP_HOTKEYS: return tr("{Touchpad} + {R2} / {L2}");
+#endif
     case SP_USBFOLDER: return app.global.usb_folder[0] ? app.global.usb_folder : tr("Off");
-    case SP_NFSHARES: return app.global.nfs_shares[0] ? app.global.nfs_shares : tr("Off");
+    case SP_NFSHARES:
+    {
+        /* several: how many, the first one's address too long to show beside them */
+        int shares = 0;
+        for (const char *p = app.global.nfs_shares; *p; ++p)
+            shares += *p == ';';
+        if (!app.global.nfs_shares[0])
+            return tr("Off");
+        if (shares == 0)
+            return app.global.nfs_shares;
+        snprintf(buf, size, tr("%d shares"), shares + 1);
+        return buf;
+    }
     case SP_UPDATE:
         switch (update_state())
         {
@@ -1142,7 +1551,7 @@ static const char *value_label(const Row *r, char *buf, size_t size)
         case UPDATE_NONE: return tr("Up to date");
         case UPDATE_AVAILABLE: snprintf(buf, size, tr("%s available: install"), update_version()); return buf;
         case UPDATE_INSTALLING: return tr("Installing...");
-        case UPDATE_INSTALLED: return tr("Installed: restart SwanStationPS5");
+        case UPDATE_INSTALLED: return tr("Installed: restart " SwanStationPS5_TITLE);
         case UPDATE_FAILED: return update_message();
         default: return SwanStationPS5_VERSION;
         }
@@ -1150,7 +1559,8 @@ static const char *value_label(const Row *r, char *buf, size_t size)
     }
     if (r->kind == K_SLIDER)
     {
-        snprintf(buf, size, "%d%%", v + r->base);
+        /* a percentage, or the label's own format ("%d a second") */
+        snprintf(buf, size, r->labels ? tr(r->labels[0]) : "%d%%", v + r->base);
         return buf;
     }
     if (!r->labels || v < 0 || v >= r->count)
@@ -1282,7 +1692,7 @@ static void apply_preset(int preset)
 static void draw_controller(float cx, float cy, int highlight)
 {
     /* a DualSense, simplified: body, grips, touchpad, sticks */
-    const uint32_t body = TH_PILL, edge = theme.light ? TH_DIVIDER : 0xff2f3a80u;
+    const uint32_t body = TH_PILL, edge = theme.light ? TH_DIVIDER : SwanStationPS5_STATION ? TH_SWITCH_OFF : 0xff2f3a80u;
     draw_rrect(cx - 360, cy - 130, 720, 250, 120, edge);
     draw_rrect(cx - 354, cy - 124, 708, 238, 116, body);
     draw_circle(cx - 250, cy + 140, 92, edge);
@@ -1572,33 +1982,167 @@ static void who_page(uint32_t pressed)
     app_draw_hints(glyphs, labels, 3, NULL);
 }
 
+/* ---------------------------------------------------------------- NFS shares page */
+
+void settings_nfs_shares_set(const char *text);
+
+/* The shares, one address each (app.global.nfs_shares: separated by ';') */
+static int nfs_list(char out[NFS_MAX_SHARES][NFS_PATH_MAX])
+{
+    int n = 0;
+    const char *p = app.global.nfs_shares;
+    while (*p && n < NFS_MAX_SHARES)
+    {
+        size_t len = strcspn(p, ";");
+        if (len)
+        {
+            if (len >= NFS_PATH_MAX)
+                len = NFS_PATH_MAX - 1;
+            memcpy(out[n], p, len);
+            out[n++][len] = '\0';
+        }
+        p += strcspn(p, ";");
+        if (*p == ';')
+            ++p;
+    }
+    return n;
+}
+
+/* The list again, share `index` replaced by `text` (taken out if NULL or empty; added at the end past the last) */
+static void nfs_put(int index, const char *text)
+{
+    static char shares[NFS_MAX_SHARES][NFS_PATH_MAX];
+    int n = nfs_list(shares);
+    while (text && (*text == ' ' || *text == '\t'))
+        ++text;
+    char list[sizeof(app.global.nfs_shares)] = "";
+    int written = 0;
+    for (int i = 0; i <= n; ++i)
+    {
+        const char *one = i == index ? (text && text[0] ? text : NULL) : i < n ? shares[i] : NULL;
+        if (!one)
+            continue;
+        if (strlen(list) + strlen(one) + 2 >= sizeof(list) || written == NFS_MAX_SHARES)
+        {
+            app_toast(tr("No room for another share"));
+            return;
+        }
+        if (written++)
+            strncat(list, ";", sizeof(list) - strlen(list) - 1);
+        strncat(list, one, sizeof(list) - strlen(list) - 1);
+    }
+    settings_nfs_shares_set(list);
+}
+
+static void nfs_edited(const char *text)
+{
+    nfs_put(S.nfs_editing, text);
+}
+
+/* The shares, one a row, and a last row to add one: {Cross} changes a share (or adds one, typed from the last one's
+ * server and folder), {Square} takes it off the list */
+static void nfs_page(uint32_t pressed)
+{
+    static char shares[NFS_MAX_SHARES][NFS_PATH_MAX];
+    const int have = nfs_list(shares);
+    const int rows = have + (have < NFS_MAX_SHARES);
+    int before = S.nfs_cursor;
+    if (pressed & BIT(BTN_UP))
+        S.nfs_cursor = (S.nfs_cursor + rows - 1) % rows;
+    if (pressed & BIT(BTN_DOWN))
+        S.nfs_cursor = (S.nfs_cursor + 1) % rows;
+    if (S.nfs_cursor >= rows)
+        S.nfs_cursor = rows - 1;
+    if (S.nfs_cursor != before)
+        sfx_play(SFX_CLICK);
+    if (pressed & BIT(BTN_CIRCLE))
+    {
+        S.nfs = false;
+        sfx_play(SFX_BACK);
+        return;
+    }
+    if (pressed & BIT(BTN_CROSS))
+    {
+        static char start[NFS_PATH_MAX];
+        S.nfs_editing = S.nfs_cursor;
+        if (S.nfs_cursor < have)
+            str_copy(start, sizeof(start), shares[S.nfs_cursor]);
+        else
+        {
+            /* the last share's address up to its last folder: nfs://server/path/ */
+            str_copy(start, sizeof(start), have ? shares[have - 1] : "");
+            size_t n = strlen(start);
+            while (n && start[n - 1] == '/')
+                start[--n] = '\0';
+            char *slash = strrchr(start, '/');
+            if (slash && slash - start > 6) /* past nfs:// */
+                slash[1] = '\0';
+            else
+                str_copy(start, sizeof(start), "nfs://192.168.1.171/volume1/STORAGE/"); /* a Synology NAS's first volume */
+        }
+        sfx_play(SFX_SELECT);
+        textinput_open(SCREEN_SETTINGS, S.nfs_cursor < have ? "NFS shares" : "Add an NFS share",
+                       "Type the share's nfs:// address. Example: nfs://192.168.1.85/" STATION_USB_FOLDER, start, nfs_edited);
+        return;
+    }
+    if ((pressed & BIT(BTN_SQUARE)) && S.nfs_cursor < have)
+    {
+        nfs_put(S.nfs_cursor, NULL);
+        app_toast(tr("Share removed: its games leave the shelf, nothing is deleted"));
+        sfx_play(SFX_BACK);
+        return;
+    }
+
+    const float w = 1100, x = (plat_width() - w) * 0.5f, top = 230, row_h = 76;
+    text_draw(plat_width() * 0.5f, 150, 30, FONT_BOLD, TH_TEXT, ALIGN_CENTER, tr("NFS shares"));
+    draw_rrect(x - 16, top - 16, w + 32, rows * row_h + 24, TH_RADIUS, TH_CARD);
+    const float target_y = top + S.nfs_cursor * row_h;
+    if (S.nfs_y == 0)
+        S.nfs_y = target_y;
+    anim_approach(&S.nfs_y, target_y, app.dt, TH_SNAP);
+    draw_rrect(x, S.nfs_y, w, row_h - 8, TH_RADIUS_SMALL, TH_ROW_SELECTED);
+    for (int i = 0; i < rows; ++i)
+    {
+        const float y = top + i * row_h;
+        const bool add = i >= have;
+        icon_draw(add ? ICON_PLUS : ICON_FOLDER, x + 24, y + 18, 32, add ? TH_TEXT_DIM : TH_FOCUS);
+        text_draw_fit(x + 76, y + 19, 26, FONT_REGULAR, add ? TH_TEXT_SOFT : TH_TEXT, ALIGN_LEFT, w - 110,
+                      add ? tr("Add an NFS share") : shares[i]);
+    }
+    static const int glyphs[] = {GLYPH_CROSS, GLYPH_SQUARE, GLYPH_CIRCLE};
+    static const char *const labels[] = {"Change", "Remove", "Back"};
+    static const int add_glyphs[] = {GLYPH_CROSS, GLYPH_CIRCLE};
+    static const char *const add_labels[] = {"Add", "Back"};
+    if (S.nfs_cursor < have)
+        app_draw_hints(glyphs, labels, 3, NULL);
+    else
+        app_draw_hints(add_glyphs, add_labels, 2, NULL);
+}
+
 /* ---------------------------------------------------------------- help panel */
 
-/* Wrapped text; returns the height used. With draw off, only the height. */
+/* The width of the first n bytes of s, in the help text's font (wrap_text's measure) */
+static float help_width(const char *s, size_t n, void *ctx)
+{
+    char line[1024];
+    if (n >= sizeof(line))
+        return 1e9f; /* far too long for a line anyway */
+    memcpy(line, s, n);
+    line[n] = '\0';
+    return text_width(*(const float *)ctx, FONT_REGULAR, line);
+}
+
+/* Wrapped text (at spaces, and between Japanese characters); returns the height used. With draw off, only the
+ * height. */
 static float wrap_text(float x, float y, float w, float size, uint32_t argb, const char *s, bool draw)
 {
-    char line[256];
+    char line[1024];
     float yy = y;
     while (*s)
     {
-        size_t best = 0, i = 0;
-        for (;;)
-        {
-            size_t j = i;
-            while (s[j] && s[j] != ' ')
-                ++j;
-            size_t n = j < sizeof(line) - 1 ? j : sizeof(line) - 1;
-            memcpy(line, s, n);
-            line[n] = '\0';
-            if (best > 0 && text_width(size, FONT_REGULAR, line) > w)
-                break;
-            best = n;
-            if (!s[j])
-                break;
-            i = j + 1;
-        }
-        if (best == 0)
-            best = strlen(s) < sizeof(line) - 1 ? strlen(s) : sizeof(line) - 1;
+        size_t best = text_wrap_point(s, w, help_width, &size);
+        if (best >= sizeof(line))
+            best = sizeof(line) - 1; /* (help_width keeps lines shorter) */
         memcpy(line, s, best);
         line[best] = '\0';
         if (draw)
@@ -1611,7 +2155,7 @@ static float wrap_text(float x, float y, float w, float size, uint32_t argb, con
     return yy - y;
 }
 
-static float draw_wrapped(float x, float y, float w, float size, uint32_t argb, const char *s)
+__attribute__((unused)) static float draw_wrapped(float x, float y, float w, float size, uint32_t argb, const char *s)
 {
     return wrap_text(x, y, w, size, argb, s, true);
 }
@@ -1671,7 +2215,7 @@ static void draw_filter_preview(float x, float y, float size, int filter)
 /* The project page as a QR code (assets/qr-github.png, one pixel per module,
  * made with segno: see tools/make_qr.py). Drawn on a white card
  * so phones read it on any background. */
-static void draw_project_qr(float x, float y, float size)
+static void __attribute__((unused)) draw_project_qr(float x, float y, float size)
 {
     static PlatTexture *qr;
     static int modules;
@@ -1738,12 +2282,18 @@ static void draw_url_qr(const char *text, float x, float y, float size)
     plat_draw_texture(tex, x, y, side, side, 0xffffffffu, false);
 }
 
+/* the phone page's code, for the setup's Online page (ui/setup_screen.c) */
+void settings_draw_url_qr(const char *text, float x, float y, float size)
+{
+    draw_url_qr(text, x, y, size);
+}
+
 static void draw_help(const Row *r)
 {
     const float w = 476, x = plat_width() - TH_MARGIN - w, top = 236;
     draw_rrect(x, top, w, 724, TH_RADIUS, TH_CARD);
-    if (!r && tab()->rows == ABOUT)
-        r = &ABOUT[0]; /* nothing to select on About: describe SwanStationPS5 */
+    if (!r && tab()->base == ABOUT)
+        r = &tab()->rows[0]; /* nothing to select on About: describe the app */
     if (!r)
         return;
     icon_draw(tab()->icon, x + 32, top + 32, 40, TH_FOCUS);
@@ -1757,8 +2307,47 @@ static void draw_help(const Row *r)
     /* the card ends above its notes: "Same for every game" (top + 646) and when it applies (top + 684) */
     const float room = (r->global_only && S.game_scope && scope_game() ? top + 630 : top + 668) - y;
     y += draw_wrapped_fit(x + 32, y, w - 64, 24, TH_TEXT_SOFT, tr(row_help(r)), room) + 20;
+#if SwanStationPS5_STATION
+    if (r->offset == (int)offsetof(Settings, theme) && y + 80 < top + 630)
+    {
+        /* the theme chosen: what it looks like */
+        const int t = app.global.theme >= 0 && app.global.theme < THEME_COUNT ? app.global.theme : 0;
+        text_draw_fit(x + 32, y, 24, FONT_BOLD, TH_TEXT, ALIGN_LEFT, w - 64, tr(THEME_NAMES[t]));
+        y += 38;
+        y += draw_wrapped_fit(x + 32, y, w - 64, 22, TH_TEXT_DIM, tr(THEME_ABOUT[t]), top + 630 - y) + 20;
+    }
+#endif
+    if (r->offset == (int)offsetof(Settings, video_out) && r->global_only && y + 110 < top + 630)
+    {
+        /* what the screen is doing now: the mode in use and whether VRR was seen */
+        char now[96];
+        const char *mode = plat_screen_mode();
+        if (mode[0])
+            snprintf(now, sizeof(now), "%s", mode);
+        else if (plat_display_hz() > 1.0)
+            snprintf(now, sizeof(now), "%.2f Hz", plat_display_hz());
+        else
+            snprintf(now, sizeof(now), "%s", tr("Unknown"));
+        const char *lines[3][2] = {{"Mode in use", now}, {NULL, NULL}, {NULL, NULL}};
+        int count = 1;
+#if defined(STATION_VRR)
+        lines[count][0] = "Package";
+        lines[count++][1] = tr(app_vrr_package() ? "VRR (60 Hz modes the TV follows)" : "120 Hz (no VRR)");
+        const int vrr = app_screen_vrr();
+        lines[count][0] = "VRR";
+        lines[count++][1] = tr(!app_vrr_package() ? "Not used by this package"
+                               : vrr < 0          ? "Not checked yet: start a game"
+                               : vrr              ? "Detected: the TV follows the game"
+                                                  : "Not detected: fixed refresh");
+#endif
+        for (int i = 0; i < count && y + 56 < top + 630; ++i, y += 62)
+        {
+            text_draw(x + 32, y, 20, FONT_REGULAR, TH_TEXT_DIM, ALIGN_LEFT, tr(lines[i][0]));
+            text_draw_fit(x + 32, y + 26, 24, FONT_BOLD, TH_TEXT, ALIGN_LEFT, w - 64, lines[i][1]);
+        }
+    }
     static const char *const notes[] = {"Applies right away", "From the next game you start",
-                                        "After SwanStationPS5 restarts"};
+                                        "After " SwanStationPS5_TITLE " restarts"};
     if (r->special == SP_REMOTE)
     {
         const char *url = remote_address();
@@ -1773,7 +2362,24 @@ static void draw_help(const Row *r)
         else if (app.global.remote)
             text_draw(x + 32, top + 360, 22, FONT_REGULAR, TH_DANGER, ALIGN_LEFT, tr("No network connection"));
     }
-    else if (tab()->rows == ABOUT)
+#if defined(SwanStationPS5_STATION)
+    else if (tab()->base == ABOUT)
+    {
+        /* About: who made the app and its emulator, under the help (About > Credits and licences has everyone) */
+        static const char *const credits[][2] = {
+            {SwanStationPS5_TITLE "-PS5", CREDITS_APP_AUTHOR},
+            {"Emulator", CREDITS_EMULATOR},
+            {"Interface", "SwanStationPS5, by AngelXex"},
+        };
+        float cy = fmaxf(y + 10, top + 250);
+        for (size_t i = 0; i < sizeof(credits) / sizeof(credits[0]) && cy + 60 < top + 630; ++i, cy += 74)
+        {
+            text_draw(x + 32, cy, 20, FONT_REGULAR, TH_TEXT_DIM, ALIGN_LEFT, tr(credits[i][0]));
+            text_draw_fit(x + 32, cy + 28, 24, FONT_BOLD, TH_TEXT, ALIGN_LEFT, w - 64, credits[i][1]);
+        }
+    }
+#else
+    else if (tab()->base == ABOUT)
     {
         /* About: the GitHub page, for a phone */
         float qs = 240, qx = x + (w - qs) * 0.5f, qy = top + 300;
@@ -1781,9 +2387,10 @@ static void draw_help(const Row *r)
         text_draw(x + w * 0.5f, qy + qs + 30, 22, FONT_BOLD, TH_TEXT, ALIGN_CENTER,
                   tr("Scan for the GitHub page"));
         text_draw(x + w * 0.5f, qy + qs + 60, 20, FONT_REGULAR, TH_TEXT_DIM, ALIGN_CENTER,
-                  "https://github.com/darkxex/SwanStationPS5");
+                  "https://github.com/darkxex/" SwanStationPS5_TITLE);
         text_draw(x + w * 0.5f, qy + qs + 88, 20, FONT_REGULAR, TH_TEXT_DIM, ALIGN_CENTER, "https://x.com/AngelXex1");
     }
+#endif
     if (r->kind != K_INFO && r->kind != K_ACTION)
     {
         icon_draw(r->apply == APPLY_NOW ? ICON_CHECK : ICON_CLOCK, x + 32, top + 684, 28, TH_FOCUS);
@@ -1942,17 +2549,26 @@ static void draw_rows(void)
         bool sel = i == S.cursor;
         bool dimmed = r->global_only && S.game_scope && scope_game();
         const bool locked = row_locked(r);
-        text_draw(x + 30, ry + 21, 28, FONT_REGULAR, (dimmed && (locked || !sel)) ? TH_TEXT_DIM : TH_TEXT, ALIGN_LEFT,
-                  tr(row_name(r)));
+        const bool no_120 = needs_120_missing(r);
+        text_draw(x + 30, ry + 21, 28, FONT_REGULAR, ((dimmed && (locked || !sel)) || no_120) ? TH_TEXT_DIM : TH_TEXT,
+                  ALIGN_LEFT, tr(row_name(r)));
         if (dimmed)
             icon_draw(ICON_WORLD, x + 40 + text_width(28, FONT_REGULAR, tr(row_name(r))), ry + 24, 24,
                       TH_TEXT_DIM);
         float right = x + w - 28;
         char buf[SwanStationPS5_PATH_MAX + 64];
-        if (locked)
+        if (locked || no_120)
         {
             /* greyed out, with a lock: not editable here */
-            const char *label = tr("Global setting.");
+            /* 120 Hz chosen since the start (Video output applies the next time the app starts): say so */
+            char needs[96];
+            if (no_120 && app_vrr_package())
+                str_copy(needs, sizeof(needs), tr("Needs the -120hz package"));
+            else if (no_120)
+                snprintf(needs, sizeof(needs), "%s (%.0f Hz)", tr("Needs 120 Hz"), plat_display_hz());
+            const char *label = !no_120 ? tr("Global setting.")
+                                : app.global.video_out != 0 && video_out_at_start == 0 ? tr("Needs a restart for 120 Hz")
+                                                                                        : needs;
             float pw = text_width(22, FONT_REGULAR, label) + 84;
             draw_rrect(right - pw, ry + 15, pw, 46, 23, argb_alpha(TH_PILL, 0.55f));
             icon_draw(ICON_LOCK, right - pw + 18, ry + 25, 26, TH_TEXT_DIM);
@@ -1987,8 +2603,12 @@ static void draw_rows(void)
         }
         case K_ACTION:
             icon_draw(ICON_CHEVRON_RIGHT, right - 36, ry + 21, 34, TH_TEXT_SOFT);
-            if (r->special == SP_UPDATE || r->special == SP_USBFOLDER || r->special == SP_NFSHARES)
+            if (r->special == SP_UPDATE || r->special == SP_USBFOLDER || r->special == SP_NFSHARES ||
+                r->special == SP_DRIVES_PAGE)
                 text_draw_fit(right - 50, ry + 24, 22, FONT_REGULAR, TH_TEXT_SOFT, ALIGN_RIGHT, w - 520,
+                              value_label(r, buf, sizeof(buf)));
+            else if (r->special == SP_COVERS_CLEAR && clear_armed(r)) /* the second {Cross} to be sure */
+                text_draw_fit(right - 50, ry + 24, 22, FONT_BOLD, TH_FOCUS, ALIGN_RIGHT, w - 520,
                               value_label(r, buf, sizeof(buf)));
             break;
         case K_INFO:
@@ -2007,6 +2627,14 @@ static void draw_rows(void)
 }
 
 /* The text typed for the USB folder: without slashes at its ends or spaces around, no ".." */
+static void usb_folder_set(const char *text);
+
+/* the setup's Games folder on drives (ui/setup_screen.c) */
+void settings_usb_folder_set(const char *text)
+{
+    usb_folder_set(text);
+}
+
 static void usb_folder_set(const char *text)
 {
     char name[sizeof(app.global.usb_folder)];
@@ -2104,15 +2732,90 @@ static void activate(const Row *r)
             return;
         }
         sfx_play(SFX_SELECT);
-        textinput_open(SCREEN_SETTINGS, "NFS shares",
-                       "Type one or more nfs:// addresses, separated by ';'. Example: nfs://192.168.1.85/psx",
-                       app.global.nfs_shares[0] ? app.global.nfs_shares : "nfs://192.168.1.85/psx", settings_nfs_shares_set);
+        S.nfs = true;
+        S.nfs_cursor = 0;
+        S.nfs_y = 0;
         return;
     case SP_USBFOLDER:
         sfx_play(SFX_SELECT);
         textinput_open(SCREEN_SETTINGS, "Games folder on drives",
                        "Type the folder name: games are looked for on /mnt/ext0/, /mnt/ext1/ and /mnt/usb0/ to /mnt/usb7/",
                        app.global.usb_folder, usb_folder_set);
+        return;
+    case SP_COVERS_ALL:
+        if (!app.global.cover_download)
+        {
+            sfx_play(SFX_BACK);
+            app_toast("Turn on Download missing covers first");
+            return;
+        }
+        sfx_play(SFX_SELECT);
+        app_toast(covers_fetch_all(false) ? "Looking for every missing cover" : "Already looking, or no network");
+        return;
+    case SP_COVERS_CLEAR:
+    {
+        if (!clear_armed(r))
+        {
+            CLEAR.row = r;
+            CLEAR.until = plat_ticks_us() + 5000000u; /* five seconds to be sure */
+            sfx_play(SFX_CLICK);
+            return;
+        }
+        CLEAR.row = NULL;
+        const int covers = covers_clear_local(), art = covers >= 0 ? art_clear_local() : -1;
+        if (covers < 0 || art < 0)
+        {
+            sfx_play(SFX_BACK);
+            app_toast("Not now: covers are being downloaded. Try again in a moment");
+            return;
+        }
+        app_restart_covers(); /* every cover looked up again, from your share or the internet */
+        sfx_play(SFX_SELECT);
+        char msg[96];
+        snprintf(msg, sizeof(msg), tr("Local covers cleared: %d files"), covers + art);
+        app_toast(msg);
+        return;
+    }
+    case SP_CREDITS_PAGE:
+        sfx_play(SFX_SELECT);
+        S.page_return = S.cursor;
+        S.page = 2;
+        first_selectable();
+        S.scroll = 0;
+        S.sel_y = -1;
+        return;
+    case SP_SETUP:
+        if (app.game)
+        {
+            sfx_play(SFX_BACK);
+            app_toast("Quit the game first");
+            return;
+        }
+        sfx_play(SFX_SELECT);
+        app_close_shelf_settings();
+        setup_open(SCREEN_LIBRARY);
+        return;
+    case SP_DRIVES_PAGE:
+        drives_page_fill();
+        if (!DRIVES_TAB.count)
+        {
+            sfx_play(SFX_BACK);
+            return;
+        }
+        sfx_play(SFX_SELECT);
+        S.page_return = S.cursor;
+        S.page = 3;
+        first_selectable();
+        S.scroll = 0;
+        S.sel_y = -1;
+        return;
+    case SP_PAGE:
+        sfx_play(SFX_SELECT);
+        S.page_return = S.cursor;
+        S.page = 1;
+        first_selectable();
+        S.scroll = 0;
+        S.sel_y = -1;
         return;
     case SP_BIOS_START:
         sfx_play(SFX_SELECT);
@@ -2147,7 +2850,7 @@ static void activate(const Row *r)
         fclose(f);
         if (present)
         {
-            app_toast("SwanStationPS5 is already in the whitelist");
+            app_toast(SwanStationPS5_TITLE " is already in the whitelist");
             return;
         }
         f = fopen(list, "a");
@@ -2169,11 +2872,7 @@ static void activate(const Row *r)
             return;
         if (app.global.nfs_shares[0])
             app_nfs_notify();
-        app_rescan();
-        char msg[64];
-        snprintf(msg, sizeof(msg), tr(app.library.count == 1 ? "Found %d game" : "Found %d games"),
-                 app.library.count);
-        app_toast(msg);
+        app_rescan_report();
         sfx_play(SFX_SELECT);
         return;
     default:
@@ -2197,11 +2896,99 @@ static void set_scope(bool game)
 
 bool settings_preview_allowed(void)
 {
-    return !S.remap && !S.players && !S.who;
+    return !S.remap && !S.players && !S.who && !S.nfs;
+}
+
+/* the About pages' grain (assets/case_grain.bin, tools/make-case-grain.py; nothing without it) */
+static struct
+{
+    int step;
+    bool shown;
+    PlatTexture *picture;
+    int w, h;
+    uint64_t since;
+} GRAIN;
+
+static PlatTexture *grain_load(int *w, int *h)
+{
+    char path[SwanStationPS5_PATH_MAX];
+    plat_asset_path(path, sizeof(path), "case_grain.bin");
+    FILE *f = fopen(path, "rb");
+    if (!f)
+        return NULL;
+    fseek(f, 0, SEEK_END);
+    const long size = ftell(f);
+    fseek(f, 0, SEEK_SET);
+    unsigned char *data = size > 0 && size < (32 << 20) ? malloc((size_t)size) : NULL;
+    const bool read = data && fread(data, 1, (size_t)size, f) == (size_t)size;
+    fclose(f);
+    PlatTexture *t = NULL;
+    if (read)
+    {
+        uint32_t x = 0x2C1B3C6Du;
+        for (long i = 0; i < size; ++i)
+        {
+            x ^= x << 13;
+            x ^= x >> 17;
+            x ^= x << 5;
+            data[i] ^= (unsigned char)x;
+        }
+        int comp = 0;
+        unsigned char *rgba = stbi_load_from_memory(data, (int)size, w, h, &comp, 4);
+        if (rgba)
+            t = plat_texture_create(rgba, *w, *h, true);
+        stbi_image_free(rgba);
+    }
+    free(data);
+    return t;
+}
+
+static bool grain_input(uint32_t pressed)
+{
+    const uint32_t dirs = pressed & (BIT(BTN_UP) | BIT(BTN_DOWN) | BIT(BTN_LEFT) | BIT(BTN_RIGHT));
+    if (!dirs)
+        return false;
+    static const uint32_t pads[4] = {BIT(BTN_UP), BIT(BTN_DOWN), BIT(BTN_LEFT), BIT(BTN_RIGHT)};
+    const unsigned seq = 0xb46cu ^ 0x5a3cu;
+#define GRAIN_AT(n) pads[(seq >> (2 * (n))) & 3]
+    if (dirs == GRAIN_AT(GRAIN.step))
+        ++GRAIN.step;
+    else
+        GRAIN.step = dirs == GRAIN_AT(0) ? (GRAIN.step >= 2 && dirs == GRAIN_AT(1) ? 2 : 1) : 0;
+#undef GRAIN_AT
+    if (GRAIN.step < 8)
+        return false;
+    GRAIN.step = 0;
+    if (!GRAIN.picture && !(GRAIN.picture = grain_load(&GRAIN.w, &GRAIN.h)))
+        return false;
+    GRAIN.shown = true;
+    GRAIN.since = plat_ticks_us();
+    sfx_play(SFX_SELECT);
+    return true;
+}
+
+static void grain_draw(void)
+{
+    const float t = fminf((plat_ticks_us() - GRAIN.since) / 400000.0f, 1.0f), ease = t * t * (3.0f - 2.0f * t);
+    const float W = (float)plat_width(), H = (float)plat_height();
+    draw_rect(0, 0, W, H, argb_alpha(0xff000000u, ease * 0.92f));
+    const float scale = fminf(W * 0.8f / GRAIN.w, H * 0.8f / GRAIN.h) * (0.9f + 0.1f * ease);
+    const float w = GRAIN.w * scale, h = GRAIN.h * scale;
+    plat_draw_texture(GRAIN.picture, (W - w) * 0.5f, (H - h) * 0.5f, w, h, argb_alpha(0xffffffffu, ease), true);
 }
 
 void settings_screen(uint32_t pressed)
 {
+    if (GRAIN.shown)
+    {
+        grain_draw();
+        if (pressed && plat_ticks_us() - GRAIN.since > 400000)
+        {
+            GRAIN.shown = false;
+            sfx_play(SFX_BACK);
+        }
+        return;
+    }
     if (app.game)
         app_draw_game(45);
     else
@@ -2209,7 +2996,7 @@ void settings_screen(uint32_t pressed)
     if (app.game)
         draw_rect(0, 0, plat_width(), plat_height(), TH_SCRIM);
     draw_header();
-    if (!S.remap && !S.players && !S.who) /* those pages use the whole screen */
+    if (!S.remap && !S.players && !S.who && !S.nfs) /* those pages use the whole screen */
         draw_tabs();
 
     if (S.remap)
@@ -2230,12 +3017,32 @@ void settings_screen(uint32_t pressed)
         app_draw_toast();
         return;
     }
+    if (S.nfs)
+    {
+        nfs_page(pressed);
+        app_draw_toast();
+        return;
+    }
     sync_framegen_rows();
     if (S.cursor < 0 || S.cursor >= tab()->count)
         first_selectable();
+    /* on the About tab or its Credits and licences page */
+    if ((S.page == 2 || (S.page == 0 && !strcmp(TABS[S.tab].name, "About"))) && grain_input(pressed))
+        return;
 
     /* ------------------------------------------------ input */
     int tab_step = (pressed & BIT(BTN_R1)) ? 1 : (pressed & BIT(BTN_L1)) ? -1 : 0;
+    if (S.page && (tab_step || (pressed & BIT(BTN_CIRCLE))))
+    {
+        /* out of the page, back to the row that opened it */
+        S.page = 0;
+        S.cursor = S.page_return;
+        S.scroll = 0;
+        S.sel_y = -1;
+        sfx_play(SFX_BACK);
+        pressed &= ~BIT(BTN_CIRCLE);
+        tab_step = 0;
+    }
     if (tab_step)
     {
         S.tab = (S.tab + tab_step + TAB_COUNT) % TAB_COUNT;
@@ -2290,6 +3097,15 @@ void settings_screen(uint32_t pressed)
             write_value(r, v);
             sfx_play(SFX_CLICK); /* also previews a new interface sound */
         }
+#if defined(STATION_MD)
+        if (r->special == SP_FIRMWARE && (delta || (pressed & BIT(BTN_CROSS))) &&
+            app_md_bios_step(r->name, delta ? delta : 1))
+            sfx_play(SFX_CLICK);
+#elif defined(SwanStationPS5_CORE_YMIR)
+        if (r->special == SP_FIRMWARE && (delta || (pressed & BIT(BTN_CROSS))) &&
+            app_saturn_bios_step(r->name, delta ? delta : 1))
+            sfx_play(SFX_CLICK);
+#endif
         if (r->special == SP_DRIVES && (delta || (pressed & BIT(BTN_CROSS))))
         {
             int count = app.drive_count;
@@ -2473,13 +3289,13 @@ int settings_json(char *out, size_t size)
         PUT("]}");
     }
     /* the RetroAchievements account, for the sign-in card on the Achievements tab */
-    int ra_tab = 0;
+    int ra_tab = -1; /* none: the phone page shows no sign-in card */
     for (int t = 0; t < TAB_COUNT; ++t)
-        if (TABS[t].rows == ACHIEVEMENTS)
+        if (TABS[t].base == ACHIEVEMENTS)
             ra_tab = t;
     int nfs_tab = 0;
     for (int t = 0; t < TAB_COUNT; ++t)
-        if (TABS[t].rows == SYSTEM)
+        if (TABS[t].base == SYSTEM)
             nfs_tab = t;
     PUT("],\"nfs\":{\"tab\":%d,\"shares\":", nfs_tab);
     at = json_text(out, size, at, app.global.nfs_shares);

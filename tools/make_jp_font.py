@@ -4,7 +4,7 @@
 """
 Noto Sans JP is ~9 MB; SwanStationPS5 only needs kana, punctuation, the kanji its
 translations use and the common kanji (JIS level 1) of memory card save titles. This keeps those (plus all kana, so short new strings work)
-and writes assets/fonts/NotoSansJP-SwanStationPS5.ttf (SIL Open Font License 1.1).
+and writes assets/fonts/NotoSansJP-subset.ttf (SIL Open Font License 1.1).
 
   pip install fonttools
   python tools/make_jp_font.py      (run again after adding Japanese text to src/i18n.c)
@@ -21,7 +21,7 @@ from fontTools.varLib import instancer
 ROOT = Path(__file__).resolve().parent.parent
 SOURCE = "https://github.com/google/fonts/raw/main/ofl/notosansjp/NotoSansJP%5Bwght%5D.ttf"
 CACHE = ROOT / "build" / "NotoSansJP-wght.ttf"
-OUT = ROOT / "assets" / "fonts" / "NotoSansJP-SwanStationPS5.ttf"
+OUT = ROOT / "assets" / "fonts" / "NotoSansJP-subset.ttf"
 
 
 def jis_level1() -> set[int]:

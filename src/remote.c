@@ -115,6 +115,38 @@ static char *read_asset(const char *name, size_t *len)
     return data;
 }
 
+/* The page says "YmirStation" (assets/remote.html): another Station app's name in its place (TurboStation) */
+static char *with_title(char *page, size_t *len)
+{
+    static const char ymir[] = "YmirStation";
+    const size_t from = sizeof(ymir) - 1, to = strlen(SwanStationPS5_TITLE);
+    if (!page || !strcmp(SwanStationPS5_TITLE, ymir))
+        return page;
+    size_t count = 0;
+    for (size_t i = 0; i + from <= *len; ++i)
+        if (!memcmp(page + i, ymir, from))
+            ++count, i += from - 1;
+    if (!count)
+        return page;
+    char *out = malloc(*len + count * to);
+    if (!out)
+        return page;
+    size_t n = 0;
+    for (size_t i = 0; i < *len;)
+    {
+        if (i + from <= *len && !memcmp(page + i, ymir, from))
+        {
+            memcpy(out + n, SwanStationPS5_TITLE, to);
+            n += to, i += from;
+        }
+        else
+            out[n++] = page[i++];
+    }
+    free(page);
+    *len = n;
+    return out;
+}
+
 static const char *query(const char *q, const char *name, char *out, size_t size)
 {
     size_t n = strlen(name);
@@ -624,7 +656,7 @@ static void serve(int fd)
     if (!strcmp(path, "/") || !strcmp(path, "/index.html"))
     {
         size_t len;
-        char *page = read_asset("remote.html", &len);
+        char *page = with_title(read_asset("remote.html", &len), &len);
         if (page)
             respond(fd, "200 OK", "text/html; charset=utf-8", page, len);
         else

@@ -20,6 +20,8 @@ void config_defaults(Settings *s)
     s->internal_res = 9; /* 9x (4K) */
     s->cd_speed = 1;
     s->nfs_timeout = 2;
+    s->nfs_whole_disc = true;
+    s->nfs_disc_copies = 0;
     s->frame_pacing = true; /* Video sync */
     s->black_frame_intensity = 50;
     s->true_colour = true; /* True Color is on by default */
@@ -28,20 +30,44 @@ void config_defaults(Settings *s)
     s->region = REGION_AUTO;
     s->dithering = true;
     s->lightgun = 1; /* Off */
+#if defined(STATION_JEWEL_ONLY)
+    s->case_size = 1; /* every game in a CD jewel case */
+#endif
+#if defined(STATION_CASE_CHOICE)
+    s->case_style = 2; /* StubStation: each test game in its kind of case, by its cover */
+#endif
+#if defined(STATION_PCE)
+    s->pce_turbo_rate = 11; /* 15 presses a second (Turbo rate's 4 + 11) */
+#endif
+    s->saturn_crosshair = true; /* YmirStation: the Virtua Gun's crosshair */
+    s->crosshair = 3;           /* Station: a ring and a cross, white, medium */
+    s->crosshair_size = 1;
     s->analog = true; /* DualShock: it starts in digital mode, so digital-only games still work */
     s->boot_intro = true; /* the BIOS runs its full start-up (no fast boot) */
     s->cover_style = COVER_FLAT;
     s->cover_download = true;
+    s->local_art = true;
+    s->test_notice = true;
+    s->art_logos = false; /* off: just the name (on: the game's logo beside it, when it has one) */
+    s->art_backs = true;  /* on: the game's own back or spine when it has one, the app's otherwise */
+    s->art_spines = true;
     s->ui_sound = 0;  /* Soft */
     s->ui_volume = 1; /* 50 % */
     s->vibration = 4;
     s->menu_combo = 1;
     s->menu_hold = 1;
+    s->menu_reminder = true;
+    s->notice_time = 1;
+    s->video_out = 2; /* Automatic: 120 Hz when the screen has it */
     s->quick_resume = true;
     s->update_check = true;
+#if defined(SwanStationPS5_STATION)
+    snprintf(s->usb_folder, sizeof(s->usb_folder), STATION_USB_FOLDER); /* /mnt/ext0/saturn, /mnt/usb0/saturn... */
+#else
     snprintf(s->usb_folder, sizeof(s->usb_folder), "psx"); /* /mnt/ext0/psx, /mnt/ext1/psx and /mnt/usb0/psx to /mnt/usb7/psx */
+#endif
     s->bezel = false; /* the game's artwork frame, when there is one */
-    s->theme = THEME_GRAYRAT; /* Grayrat (ui/theme.h) */
+    s->theme = THEME_DEFAULT; /* Grayrat, or YmirStation's Saturn (ui/theme.h) */
     s->pgxp = true; /* no wobbling polygons */
     s->ra_popups = true;
     s->ra_popup_sound = true;
@@ -54,6 +80,7 @@ void config_defaults(Settings *s)
     s->brightness = 1;
     s->game_fixes = true;
     s->disc_animation = true;
+    s->cart_animation = true;
     s->jewel_cases = true;
     s->case_lighting = true;
     s->disc_ask = true;
@@ -138,8 +165,21 @@ static bool config_apply(Settings *s, const char *path)
             s->last_game = atoi(value);
         else if (strcmp(key, "stick_dpad") == 0)
             s->stick_dpad = atoi(value) % STICK_DPAD_COUNT;
+#if defined(SwanStationPS5_STATION)
+        /* the Saturn's pad is digital: the stick drives its D-pad (On) or not (Off); PS1's Always is On */
+        if (strcmp(key, "stick_dpad") == 0 && s->stick_dpad == STICK_DPAD_ALWAYS)
+            s->stick_dpad = STICK_DPAD_AUTO;
+#endif
         else if (strcmp(key, "menu_combo") == 0)
             s->menu_combo = atoi(value) >= 0 && atoi(value) < 3 ? atoi(value) : 1;
+        else if (strcmp(key, "hide_unlicensed") == 0)
+            s->hide_unlicensed = as_bool(value);
+        else if (strcmp(key, "setup_next_start") == 0)
+            s->setup_next_start = as_bool(value);
+        else if (strcmp(key, "menu_reminder") == 0)
+            s->menu_reminder = as_bool(value);
+        else if (strcmp(key, "notice_time") == 0)
+            s->notice_time = atoi(value) >= 0 && atoi(value) < 4 ? atoi(value) : 1;
         else if (strcmp(key, "menu_hold") == 0)
             s->menu_hold = atoi(value) >= 0 && atoi(value) < 3 ? atoi(value) : 1;
         else if (strcmp(key, "integer_scale") == 0)
@@ -163,12 +203,26 @@ static bool config_apply(Settings *s, const char *path)
             s->cover_style = atoi(value) % COVER_STYLE_COUNT;
         else if (strcmp(key, "cover_download") == 0)
             s->cover_download = as_bool(value);
+        else if (strcmp(key, "local_art") == 0)
+            s->local_art = as_bool(value);
+        else if (strcmp(key, "test_notice") == 0)
+            s->test_notice = as_bool(value);
+        /* (art_logos, art_backs, art_spines: their old names, from when they were off by default: not read, so every
+         * setup starts with them on) */
+        else if (strcmp(key, "logos_shown") == 0) /* (logos_on, when they were on by default: not read) */
+            s->art_logos = as_bool(value);
+        else if (strcmp(key, "backs_on") == 0)
+            s->art_backs = as_bool(value);
+        else if (strcmp(key, "spines_on") == 0)
+            s->art_spines = as_bool(value);
         else if (strcmp(key, "ui_sounds") == 0 && !as_bool(value))
             s->ui_sound = 5; /* older config: sounds off -> SFX_STYLE_OFF */
         else if (strcmp(key, "ui_sound") == 0)
             s->ui_sound = atoi(value) % 6;
         else if (strcmp(key, "language") == 0)
             s->language = atoi(value) % 5;
+        else if (strcmp(key, "sound_latency") == 0)
+            s->sound_latency = clamp_int(atoi(value), 0, 2);
         else if (strcmp(key, "ui_volume") == 0)
             s->ui_volume = atoi(value) % 4;
         else if (strcmp(key, "vibration") == 0)
@@ -225,7 +279,13 @@ static bool config_apply(Settings *s, const char *path)
         else if (strcmp(key, "ra_popup_style") == 0)
             s->ra_popup_style = atoi(value) % 3;
         else if (strcmp(key, "lightbar") == 0)
+        {
             s->lightbar = atoi(value) % 4;
+#if defined(SwanStationPS5_STATION)
+            if (s->lightbar == 3) /* the DualShock's analog mode: the Saturn has none, player colours instead */
+                s->lightbar = 1;
+#endif
+        }
         else if (strcmp(key, "stick_deadzone") == 0)
             s->stick_deadzone = atoi(value) % 5;
         else if (strcmp(key, "stick_response") == 0)
@@ -234,6 +294,9 @@ static bool config_apply(Settings *s, const char *path)
             {
             int v = atoi(value);
             s->trigger_effects = v >= 0 && v <= 5 ? v : 1;
+#if SwanStationPS5_STATION
+            s->trigger_effects = s->trigger_effects ? 1 : 0; /* YmirStation's setting is Off / On */
+#endif
         }
         else if (strcmp(key, "racing_triggers") == 0)
             s->racing_triggers = as_bool(value);
@@ -277,6 +340,10 @@ static bool config_apply(Settings *s, const char *path)
             s->disc_in_tray = as_bool(value);
         else if (strcmp(key, "disc_animation") == 0)
             s->disc_animation = as_bool(value);
+        else if (strcmp(key, "cart_animation") == 0)
+            s->cart_animation = as_bool(value);
+        else if (strcmp(key, "cart_in_case") == 0)
+            s->cart_in_case = as_bool(value);
         else if (strcmp(key, "disc_ask") == 0)
             s->disc_ask = as_bool(value);
         else if (strcmp(key, "ntfs_enabled") == 0)
@@ -287,6 +354,85 @@ static bool config_apply(Settings *s, const char *path)
             s->restart_after_game = as_bool(value);
         else if (strcmp(key, "jewel_cases") == 0)
             s->jewel_cases = as_bool(value);
+        else if (strcmp(key, "case_style") == 0)
+            s->case_style = atoi(value) % 3;
+        else if (strcmp(key, "case_size") == 0)
+            s->case_size = atoi(value) % 3;
+#if defined(STATION_JEWEL_ONLY)
+        if (strcmp(key, "case_size") == 0) /* every game in a CD jewel case (TurboStation: as HuCards and CDs came) */
+            s->case_size = 1;
+#endif
+        else if (strcmp(key, "saturn_region") == 0)
+            s->saturn_region = atoi(value) % 5;
+        else if (strcmp(key, "saturn_cd_speed") == 0)
+            s->saturn_cd_speed = atoi(value) % 4;
+        else if (strcmp(key, "saturn_cart") == 0)
+            s->saturn_cart = atoi(value) % 4;
+        else if (strcmp(key, "saturn_sh2_cache") == 0)
+            s->saturn_sh2_cache = as_bool(value);
+        else if (strcmp(key, "saturn_deinterlace") == 0) /* before Automatic: on or off; off is Automatic now */
+            s->saturn_deinterlace = as_bool(value) ? 2 : 0;
+        else if (strcmp(key, "saturn_deinterlacing") == 0)
+            s->saturn_deinterlace = atoi(value) % 3;
+        else if (strcmp(key, "saturn_meshes") == 0)
+            s->saturn_meshes = as_bool(value);
+        else if (strcmp(key, "saturn_audio_interp") == 0)
+            s->saturn_audio_interp = atoi(value) % 2;
+        else if (strcmp(key, "saturn_controller1") == 0)
+            s->saturn_pad1 = atoi(value) % 5;
+        else if (strcmp(key, "saturn_controller2") == 0)
+            s->saturn_pad2 = atoi(value) % 4;
+        /* before Automatic (0.2.0): 0 Control Pad (the default, now Automatic), 1.. the others, one place on */
+        else if (strcmp(key, "saturn_pad1") == 0)
+            s->saturn_pad1 = atoi(value) % 4 ? atoi(value) % 4 + 1 : 0;
+        else if (strcmp(key, "saturn_pad2") == 0)
+            s->saturn_pad2 = atoi(value) % 3 ? atoi(value) % 3 + 1 : 0;
+        else if (strcmp(key, "saturn_bup_shared") == 0)
+            s->saturn_bup_shared = as_bool(value);
+        else if (strcmp(key, "saturn_crosshair") == 0)
+        {
+            s->saturn_crosshair = as_bool(value);
+            if (!s->saturn_crosshair)
+                s->crosshair = 0; /* the crosshair turned off before it had styles */
+        }
+        else if (strcmp(key, "crosshair") == 0)
+            s->crosshair = clamp_int(atoi(value), 0, 5);
+        else if (strcmp(key, "crosshair_colour") == 0)
+            s->crosshair_colour = clamp_int(atoi(value), 0, 5);
+        else if (strcmp(key, "crosshair_size") == 0)
+            s->crosshair_size = clamp_int(atoi(value), 0, 2);
+        else if (strcmp(key, "pce_console") == 0)
+            s->pce_console = atoi(value) & 3;
+        else if (strcmp(key, "pce_cdrom") == 0)
+            s->pce_cdrom = atoi(value) & 3;
+        else if (strcmp(key, "pce_syscard") == 0)
+            s->pce_syscard = atoi(value) & 3;
+        else if (strcmp(key, "pce_sprite_limit") == 0)
+            s->pce_sprite_limit = as_bool(value);
+        else if (strcmp(key, "pce_six_button") == 0)
+            s->pce_six_button = as_bool(value);
+        else if (strcmp(key, "pce_turbo") == 0)
+            s->pce_turbo = as_bool(value);
+        else if (strcmp(key, "pce_turbo_rate") == 0)
+            s->pce_turbo_rate = clamp_int(atoi(value), 0, 26);
+        else if (strcmp(key, "emu_thread") == 0)
+            s->emu_thread = clamp_int(atoi(value), 0, 2);
+        else if (strcmp(key, "snes_aspect") == 0)
+            s->snes_aspect = clamp_int(atoi(value), 0, 3);
+        else if (strcmp(key, "snes_overscan") == 0)
+            s->snes_overscan = as_bool(value);
+        else if (strcmp(key, "snes_blur") == 0)
+            s->snes_blur = as_bool(value);
+        else if (strcmp(key, "snes_entropy") == 0)
+            s->snes_entropy = clamp_int(atoi(value), 0, 2);
+        else if (strcmp(key, "snes_hle") == 0)
+            s->snes_hle = as_bool(value);
+        else if (strcmp(key, "snes_mouse") == 0)
+            s->snes_mouse = as_bool(value);
+        else if (strcmp(key, "snes_scope") == 0)
+            s->snes_scope = clamp_int(atoi(value), 0, 3);
+        else if (strcmp(key, "md_gun") == 0)
+            s->md_gun = clamp_int(atoi(value), 0, 3);
         else if (strcmp(key, "case_lighting") == 0)
             s->case_lighting = as_bool(value);
         else if (strcmp(key, "negcon") == 0)
@@ -295,6 +441,10 @@ static bool config_apply(Settings *s, const char *path)
             s->touch_mouse = as_bool(value);
         else if (strcmp(key, "run_ahead") == 0)
             s->run_ahead = atoi(value) % 11;
+#if defined(SwanStationPS5_STATION)
+        if (strcmp(key, "run_ahead") == 0) /* not yet with Ymir's much larger states (Settings hides it) */
+            s->run_ahead = 0;
+#endif
         else if (strcmp(key, "fast_effects") == 0)
             s->fast_effects = as_bool(value);
         else if (strcmp(key, "nostalgia") == 0)
@@ -305,20 +455,45 @@ static bool config_apply(Settings *s, const char *path)
             s->black_frames = as_bool(value);
         else if (strcmp(key, "black_frame_intensity") == 0)
             s->black_frame_intensity = clamp_int(atoi(value), 0, 100);
-        else if (strcmp(key, "video_out") == 0)
-            s->video_out = atoi(value) % 2;
+        else if (strcmp(key, "video_mode") == 0)
+            s->video_out = clamp_int(atoi(value), 0, 2);
+        else if (strcmp(key, "video_out") == 0 && atoi(value) == 1)
+            s->video_out = 1; /* before 0.9.1: 120 Hz chosen (its 0 was the old default: Automatic now) */
         else if (strcmp(key, "framegen") == 0)
             s->framegen = as_bool(value) ? 1 : atoi(value) == 2 ? 2 : 0;
         else if (strcmp(key, "usb_folder") == 0)
+        {
             snprintf(s->usb_folder, sizeof(s->usb_folder), "%s", value);
+#if defined(SwanStationPS5_STATION)
+            if (strcmp(value, "psx") == 0) /* SwanStationPS5's default, saved before: this system's */
+                snprintf(s->usb_folder, sizeof(s->usb_folder), STATION_USB_FOLDER);
+#endif
+        }
+        else if (strcmp(key, "nfs_disc_copies") == 0)
+            s->nfs_disc_copies = atoi(value) >= 0 && atoi(value) <= 4 ? atoi(value) : 0;
+        else if (strcmp(key, "nfs_whole_disc") == 0)
+            s->nfs_whole_disc = atoi(value) != 0;
         else if (strcmp(key, "nfs_timeout") == 0)
             s->nfs_timeout = atoi(value) >= 0 && atoi(value) <= 4 ? atoi(value) : 2;
+        else if (strcmp(key, "saturn_bios_japan") == 0)
+            snprintf(s->saturn_bios[0], sizeof(s->saturn_bios[0]), "%s", value);
+        else if (strcmp(key, "saturn_bios_overseas") == 0)
+            snprintf(s->saturn_bios[1], sizeof(s->saturn_bios[1]), "%s", value);
+        else if (strcmp(key, "md_bios_j") == 0 || strcmp(key, "md_bios_u") == 0 || strcmp(key, "md_bios_e") == 0)
+        {
+            const int r = key[8] == 'j' ? 0 : key[8] == 'u' ? 1 : 2;
+            snprintf(s->md_bios[r], sizeof(s->md_bios[r]), "%s", value);
+        }
         else if (strcmp(key, "nfs_shares") == 0)
             snprintf(s->nfs_shares, sizeof(s->nfs_shares), "%s", value);
         else if (strcmp(key, "fsr") == 0)
             s->fsr = as_bool(value);
         else if (strcmp(key, "rewind") == 0)
             s->rewind = as_bool(value);
+#if defined(SwanStationPS5_STATION)
+        if (strcmp(key, "rewind") == 0) /* not yet with Ymir's much larger states (Settings hides it) */
+            s->rewind = false;
+#endif
         else if (strcmp(key, "quick_resume") == 0)
             s->quick_resume = as_bool(value);
         else if (strcmp(key, "crt") == 0)
@@ -330,7 +505,13 @@ static bool config_apply(Settings *s, const char *path)
         else if (strcmp(key, "update_check") == 0)
             s->update_check = as_bool(value);
         else if (strcmp(key, "background") == 0)
-            s->background = atoi(value) % 2;
+            s->background = clamp_int(atoi(value), 0,
+#if defined(SwanStationPS5_STATION)
+                                      2 /* Black too */
+#else
+                                      1
+#endif
+            );
         else if (strcmp(key, "shelf_category") == 0)
             s->shelf_category = atoi(value) % 16;
         else if (strcmp(key, "button_map") == 0)
@@ -382,8 +563,14 @@ bool config_load_game(Settings *out, const Settings *global, const char *path)
     out->last_game = global->last_game;
     out->cover_style = global->cover_style;
     out->cover_download = global->cover_download;
+    out->local_art = global->local_art;
+    out->test_notice = global->test_notice;
+    out->art_logos = global->art_logos;
+    out->art_backs = global->art_backs;
+    out->art_spines = global->art_spines;
     out->ui_sound = global->ui_sound;
     out->ui_volume = global->ui_volume;
+    out->sound_latency = global->sound_latency;
     out->language = global->language;
     out->sort_mode = global->sort_mode;
     out->shelf_category = global->shelf_category;
@@ -392,8 +579,16 @@ bool config_load_game(Settings *out, const Settings *global, const char *path)
     out->update_check = global->update_check;
     snprintf(out->usb_folder, sizeof(out->usb_folder), "%s", global->usb_folder);
     snprintf(out->nfs_shares, sizeof(out->nfs_shares), "%s", global->nfs_shares);
+    memcpy(out->md_bios, global->md_bios, sizeof(out->md_bios));
+    memcpy(out->saturn_bios, global->saturn_bios, sizeof(out->saturn_bios));
     out->nfs_timeout = global->nfs_timeout;
+    out->nfs_whole_disc = global->nfs_whole_disc;
+    out->nfs_disc_copies = global->nfs_disc_copies;
     out->nostalgia = global->nostalgia;
+    out->menu_reminder = global->menu_reminder;
+    out->setup_next_start = global->setup_next_start;
+    out->hide_unlicensed = global->hide_unlicensed;
+    out->notice_time = global->notice_time;
     out->quick_resume = global->quick_resume;
     return true;
 }
@@ -465,7 +660,7 @@ bool config_save(const Settings *s, const char *path)
     if (!f)
         return false;
     fprintf(f,
-            "# SwanStationPS5 settings\n"
+            "# " SwanStationPS5_TITLE " settings\n"
             "smooth=%d\nshow_fps=%d\nregion=%d\n"
             "dithering=%d\ncd_speed=%d\nanalog=%d\nstate_slot=%d\nlast_game=%d\n"
             "cover_style=%d\ncover_download=%d\nui_sound=%d\nui_volume=%d\n"
@@ -476,11 +671,16 @@ bool config_save(const Settings *s, const char *path)
             s->cover_download, s->ui_sound, s->ui_volume, s->integer_scale, s->internal_res, s->upscale,
             s->upscale_filter, s->stick_dpad, s->language, s->vibration,
             s->sort_mode, s->shelf_category, s->background, s->menu_combo, s->menu_hold);
+    fprintf(f, "local_art=%d\ntest_notice=%d\nlogos_shown=%d\nbacks_on=%d\nspines_on=%d\n", s->local_art, s->test_notice,
+            s->art_logos, s->art_backs, s->art_spines);
     fprintf(f, "widescreen=%d\nmultitap=%d\nrewind=%d\nquick_resume=%d\ncrt=%d\nborder=%d\nremote=%d\nupdate_check=%d\n",
             s->widescreen, s->multitap, s->rewind, s->quick_resume, s->crt, s->border, s->remote,
             s->update_check);
-    fprintf(f, "ntfs_enabled=%d\n", s->ntfs_enabled);
+    fprintf(f, "ntfs_enabled=%d\nsound_latency=%d\n", s->ntfs_enabled, s->sound_latency);
     fprintf(f, "renderer=%d\nusb_folder=%s\nnfs_timeout=%d\nnfs_shares=%s\n", s->renderer, s->usb_folder, s->nfs_timeout, s->nfs_shares);
+    fprintf(f, "nfs_whole_disc=%d\nnfs_disc_copies=%d\n", s->nfs_whole_disc ? 1 : 0, s->nfs_disc_copies);
+    fprintf(f, "md_bios_j=%s\nmd_bios_u=%s\nmd_bios_e=%s\n", s->md_bios[0], s->md_bios[1], s->md_bios[2]);
+    fprintf(f, "saturn_bios_japan=%s\nsaturn_bios_overseas=%s\n", s->saturn_bios[0], s->saturn_bios[1]);
     fprintf(f, "version=%s\n", SwanStationPS5_VERSION); /* a newer version starts with clean settings (main.c) */
     fprintf(f, "pgxp=%d\nra_popups=%d\nra_tracker=%d\ncrop_edges=%d\n", s->pgxp, s->ra_popups, s->ra_tracker,
             s->crop_edges);
@@ -497,9 +697,33 @@ bool config_save(const Settings *s, const char *path)
             s->msaa, s->texture_filter, s->filter_2d, s->supersampling, s->deinterlace, s->pal60, s->game_fixes);
     fprintf(f, "fmv_smooth=%d\ntrue_colour=%d\nboot_intro=%d\nsharpen=%d\ndisc_animation=%d\ndisc_in_tray=%d\nnegcon=%d\njewel_cases=%d\ncase_lighting=%d\ndisc_ask=%d\ninstall_to_ext=%d\nrestart_after_game=%d\n",
             s->fmv_smooth, s->true_colour, s->boot_intro, s->sharpen, s->disc_animation, s->disc_in_tray, s->negcon, s->jewel_cases, s->case_lighting, s->disc_ask, s->install_to_ext, s->restart_after_game);
+    fprintf(f, "case_size=%d\ncase_style=%d\n", s->case_size, s->case_style);
+    fprintf(f, "saturn_region=%d\nsaturn_cd_speed=%d\nsaturn_cart=%d\nsaturn_sh2_cache=%d\nsaturn_deinterlacing=%d\nsaturn_meshes=%d\nsaturn_audio_interp=%d\n",
+            s->saturn_region, s->saturn_cd_speed, s->saturn_cart, s->saturn_sh2_cache, s->saturn_deinterlace,
+            s->saturn_meshes, s->saturn_audio_interp);
+    fprintf(f, "saturn_controller1=%d\nsaturn_controller2=%d\nsaturn_bup_shared=%d\nsaturn_crosshair=%d\n", s->saturn_pad1,
+            s->saturn_pad2, s->saturn_bup_shared, s->saturn_crosshair);
+#if defined(STATION_PCE)
+    fprintf(f, "pce_console=%d\npce_cdrom=%d\npce_syscard=%d\npce_sprite_limit=%d\npce_six_button=%d\npce_turbo=%d\npce_turbo_rate=%d\n",
+            s->pce_console, s->pce_cdrom, s->pce_syscard, s->pce_sprite_limit, s->pce_six_button, s->pce_turbo,
+            s->pce_turbo_rate);
+#endif
+#if defined(STATION_EMU_THREAD)
+    fprintf(f, "emu_thread=%d\n", s->emu_thread);
+    fprintf(f, "snes_aspect=%d\nsnes_overscan=%d\nsnes_blur=%d\nsnes_entropy=%d\nsnes_hle=%d\nsnes_mouse=%d\n",
+            s->snes_aspect, s->snes_overscan, s->snes_blur, s->snes_entropy, s->snes_hle, s->snes_mouse);
+    fprintf(f, "snes_scope=%d\n", s->snes_scope);
+#endif
+#if defined(STATION_MD)
+    fprintf(f, "md_gun=%d\n", s->md_gun);
+#endif
+    fprintf(f, "cart_animation=%d\ncart_in_case=%d\n", s->cart_animation, s->cart_in_case);
+    fprintf(f, "crosshair=%d\ncrosshair_colour=%d\ncrosshair_size=%d\n", s->crosshair, s->crosshair_colour,
+            s->crosshair_size);
     fprintf(f, "black_frames=%d\n", s->black_frames);
     fprintf(f, "black_frame_intensity=%d\n", s->black_frame_intensity);
-    fprintf(f, "touch_mouse=%d\nrun_ahead=%d\nfast_effects=%d\nframegen=%d\nvideo_out=%d\nfsr=%d\nframe_pacing=%d\nnostalgia=%d\n", s->touch_mouse, s->run_ahead,
+    fprintf(f, "menu_reminder=%d\nnotice_time=%d\nhide_unlicensed=%d\nsetup_next_start=%d\n", s->menu_reminder, s->notice_time, s->hide_unlicensed, s->setup_next_start);
+    fprintf(f, "touch_mouse=%d\nrun_ahead=%d\nfast_effects=%d\nframegen=%d\nvideo_mode=%d\nfsr=%d\nframe_pacing=%d\nnostalgia=%d\n", s->touch_mouse, s->run_ahead,
             s->fast_effects, s->framegen, s->video_out, s->fsr, s->frame_pacing, s->nostalgia);
     for (int i = 0; i < SS_OPT_COUNT; ++i)
     {
@@ -518,6 +742,24 @@ bool config_save(const Settings *s, const char *path)
     return ok && rename(temp, path) == 0;
 }
 
+/* The settings file in `dir`: <name>.ini. SwanStationPS5.ini, the name the settings had before, is renamed to it once
+ * (YmirStation), so the settings carry over. */
+static void settings_file(char *out, size_t size, const char *dir)
+{
+    path_join(out, size, dir, SwanStationPS5_NAME ".ini");
+    char old[SwanStationPS5_PATH_MAX];
+    path_join(old, sizeof(old), dir, "SwanStationPS5.ini");
+    if (strcmp(old, out) == 0)
+        return;
+    FILE *f = fopen(out, "rb");
+    if (f)
+    {
+        fclose(f);
+        return;
+    }
+    rename(old, out); /* nothing to do when there is no old one */
+}
+
 void config_paths(Paths *p, const char *root)
 {
     str_copy(p->root, sizeof(p->root), root);
@@ -529,7 +771,7 @@ void config_paths(Paths *p, const char *root)
     path_join(p->cheats, sizeof(p->cheats), root, "cheats");
     path_join(p->covers, sizeof(p->covers), root, "covers");
     path_join(p->logs, sizeof(p->logs), root, "logs");
-    path_join(p->config, sizeof(p->config), root, "SwanStationPS5.ini");
+    settings_file(p->config, sizeof(p->config), root);
     str_copy(p->user, sizeof(p->user), root);
 }
 
@@ -538,5 +780,5 @@ void config_user_paths(Paths *p, const char *dir)
     str_copy(p->user, sizeof(p->user), dir);
     path_join(p->saves, sizeof(p->saves), dir, "saves");
     path_join(p->states, sizeof(p->states), dir, "states");
-    path_join(p->config, sizeof(p->config), dir, "SwanStationPS5.ini");
+    settings_file(p->config, sizeof(p->config), dir);
 }
