@@ -19,7 +19,7 @@ It is also the source of every one of them: this repository builds all five apps
 
 <p align="center">
   <img src="systems/saturn/docs/screenshots/shelf.jpg" width="49%" alt="YmirStation: Virtua Fighter 2's case open on the shelf">
-  <img src="systems/pce/docs/screenshots/details.jpg" width="49%" alt="TurboStation: Akumajou Dracula X's details">
+  <img src="systems/pce/docs/screenshots/details.jpg" width="49%" alt="TurboStation: Lords of Thunder's details">
   <img src="systems/md/docs/screenshots/shelf.jpg" width="49%" alt="MegaStation: Ecco the Dolphin on the shelf">
   <img src="systems/saturn/docs/screenshots/game-menu.jpg" width="49%" alt="YmirStation: the game menu, with its save state slots">
 </p>
