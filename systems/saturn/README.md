@@ -11,7 +11,7 @@ settings folders, so an existing YmirPS5 setup shows up as it is.
 
 <p align="center">
   <img src="systems/saturn/docs/screenshots/shelf.jpg" width="49%" alt="The shelf: Virtua Fighter 2's case open, its disc inside">
-  <img src="systems/saturn/docs/screenshots/turn-case.jpg" width="49%" alt="Primal Rage's case turned to show its spine">
+  <img src="systems/saturn/docs/screenshots/grid.jpg" width="49%" alt="The grid of covers, Sonic R chosen, in a light theme">
   <img src="systems/saturn/docs/screenshots/game-menu.jpg" width="49%" alt="The game menu over Saturn Bomberman, with its save state slots">
   <img src="systems/saturn/docs/screenshots/virtua-gun.jpg" width="49%" alt="A light-gun game with the Virtua Gun's crosshair">
 </p>
