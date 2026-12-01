@@ -83,6 +83,9 @@ it round to its back, Triangle opens it.
   (Settings > Library > Use scraped art beside games).
 - **Zipped games and BIOS packs**: in the apps, a zipped game plays as it is, and a zip in the BIOS folder counts as
   the files in it.
+- **Settings from your phone**: every setting is also on a page in your phone's or computer's browser, on the same
+  network (turn it on in Settings > System > Settings from your phone, and scan its QR code); the first start's setup
+  can be done from there too.
 - **Eight themes**: StubStation's own four (Station, Station Grey, Dusk and Granite) and Arcade, Bubblegum, Midnight
   and Terminal, each with its own colours, fonts and shelf.
 
@@ -105,7 +108,9 @@ More detail: [`docs/FEATURES.md`](docs/FEATURES.md).
    (in FileZilla: right-click the folder → *File permissions* → `777`, recurse into subdirectories). Without this, the PS5
    says *"Can't start the game or app"* (CE-107750-0).
 3. **Restart ShadowMountPlus** (or the console). StubStation appears on the home screen.
-4. **Start StubStation once.** It creates its folders in `/data/StubStation/`.
+4. **Start StubStation once.** It creates its folders in `/data/StubStation/` and opens a short setup: the language, then
+   either the whole setup from your phone's or computer's browser (scan the QR code it shows, then *Finished setting
+   up*) or the setup's pages one at a time on the console. Pressing Cross through every page keeps the usual choices.
 5. **Copy the test games** (the files in the zip's `test-games` folder) to `/data/StubStation/games/`.
 6. **Restart StubStation** (or Settings > Library > Rescan library). The shelf opens with the test games.
 

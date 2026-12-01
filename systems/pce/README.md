@@ -53,6 +53,9 @@ TurboStation is built to play games as the consoles do:
   (Settings > Library > Use scraped art beside games).
 - **Zipped HuCards and System Card packs**: a zipped HuCard plays as it is, and a zip in the BIOS folder counts as
   the files in it.
+- **Settings from your phone**: every setting is also on a page in your phone's or computer's browser, on the same
+  network (turn it on in Settings > System > Settings from your phone, and scan its QR code); the first start's setup
+  can be done from there too.
 - **Eight themes**: TurboStation's own four (TurboGrafx, from the TurboGrafx-16 and TurboGrafx-CD boxes; PC Engine,
   from the PC Engine's white box; Dawn and Slate) and Arcade, Bubblegum, Midnight and Terminal, each with its own
   colours, fonts and shelf.
@@ -95,7 +98,9 @@ Arcade Card, which is emulated). The older cards are for a game set to one in Se
    (in FileZilla: right-click the folder → *File permissions* → `777`, recurse into subdirectories). Without this, the PS5
    says *"Can't start the game or app"* (CE-107750-0).
 3. **Restart ShadowMountPlus** (or the console). TurboStation appears on the home screen.
-4. **Start TurboStation once.** It creates its folders in `/data/TurboStation/`.
+4. **Start TurboStation once.** It creates its folders in `/data/TurboStation/` and opens a short setup: the language, then
+   either the whole setup from your phone's or computer's browser (scan the QR code it shows, then *Finished setting
+   up*) or the setup's pages one at a time on the console. Pressing Cross through every page keeps the usual choices.
 5. **Add your System Card** (for CD games) to `/data/TurboStation/bios/`, directly in the folder, under any name: they
    are recognised by their contents. Add the Games Express card there too if you have its games.
 6. **Add your games** to `/data/TurboStation/games/`, all together or in folders of your own (HuCards in one, CDs
