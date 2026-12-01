@@ -6,11 +6,11 @@
   "applicationDrmType": "free",
   "attribute": 0,
   "attribute2": 0,
-  "attribute3": 64,
-  "conceptId": "98510",
+  "attribute3": 524352,
+  "conceptId": "98642",
   "contentBadgeType": 1,
-  "contentId": "UP9000-PPSA98510_00-SWANSTATIONPS501",
-  "contentVersion": "01.006.006",
+  "contentId": "IV0000-PPSA98642_00-YMIRSTATION00000",
+  "contentVersion": "01.000.000",
   "downloadDataSize": 256,
   "gameIntent": {
     "permittedIntents": [
@@ -22,7 +22,7 @@
   "localizedParameters": {
     "defaultLanguage": "en-US",
     "en-US": {
-      "titleName": "SwanStationPS5"
+      "titleName": "YmirStation"
     }
   },
   "masterVersion": "01.00",
@@ -33,6 +33,6 @@
   },
   "requiredSystemSoftwareVersion": "0x0000000000000000",
   "sdkVersion": "0x0000000000000000",
-  "titleId": "PPSA98510",
+  "titleId": "PPSA98642",
   "versionFileUri": ""
 }
