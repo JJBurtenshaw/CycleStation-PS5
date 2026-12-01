@@ -11,7 +11,7 @@
 # has (renamed or left out) is deleted from the console, and so is a folder left empty by that.
 #
 # Settings (environment variables, all optional):
-#   SYSTEM    saturn (default), pce, md, snes or stub
+#   SYSTEM    stub (default), saturn, pce, md or snes
 #   PS5_HOST  the console's address  (default: 192.168.1.199)
 #   PS5_PORT  its FTP port           (default: 2121)
 #   PS5_USER  FTP user and password  (default: ps5 / ps5)
@@ -22,7 +22,7 @@ PS5_HOST=${PS5_HOST:-192.168.1.199}
 PS5_PORT=${PS5_PORT:-2121}
 PS5_USER=${PS5_USER:-ps5}
 PS5_PASS=${PS5_PASS:-ps5}
-SYSTEM=${SYSTEM:-saturn}
+SYSTEM=${SYSTEM:-stub}
 YS_DIR=$(git -C "$(dirname "$0")" rev-parse --show-toplevel)
 profile=$YS_DIR/src/profiles/$SYSTEM.h
 [[ $SYSTEM =~ ^[a-z][a-z0-9]{1,15}$ && -f $profile ]] || { echo "no profile $profile: check SYSTEM" >&2; exit 1; }
