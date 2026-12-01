@@ -1,0 +1,195 @@
+<p align="center"><img src="systems/snes/art/cyclestation-logo.png" width="240" alt="CycleStation logo"></p>
+
+# CycleStation-PS5
+
+**A cycle-accurate Super Nintendo / Super Famicom emulator for jailbroken PS5**, by JJBurtenshaw:
+[bsnes](https://github.com/bsnes-emu/bsnes), Near's accuracy-first SNES emulator, with a shelf of game cases, covers and
+bezels fetched for you, save states, and games from the PS5's drives, USB or NFS shares.
+
+The interface is [SwanStationPS5](https://github.com/darkxex/SwanStationPS5)'s, by AngelXex.
+
+## Cycle-accurate
+
+bsnes can run in two ways: with shortcuts (a scanline renderer, a faster sound chip, coprocessors a step behind the CPU)
+or emulating every part of the console clock cycle by clock cycle. CycleStation always runs the second way:
+
+- the cycle-based PPU (the picture chip): mid-scanline effects come out as on hardware;
+- the cycle-accurate DSP (the sound chip);
+- the coprocessors (SA-1, Super FX, DSP, Cx4...) in step with the CPU, and run from their own firmware when you have it;
+- no overclocking, no hotfixes, no run-ahead.
+
+It costs several times the processing of the fast way; the PS5 has room for it.
+
+### Tested against hardware
+
+CycleStation's bsnes is checked with [gilyon's snes-tests](https://github.com/gilyon/snes-tests), test cartridges
+whose author verified them on real consoles, each run from power-on at every power-on randomness the app offers (None,
+Low, High): all 9 runs pass.
+
+| Test cartridge | What it tests | Result |
+|---|---|---|
+| cputest-full | 65C816 CPU: every instruction in every addressing mode, emulation-mode wrapping | pass (3 of 3) |
+| cputest-basic | 65C816 CPU: every instruction in every addressing mode | pass (3 of 3) |
+| spctest | SPC-700 (the sound CPU): every instruction | pass (3 of 3) |
+
+`tools/test-snes-accuracy.py --roms <folder>` runs them again.
+
+## What it plays
+
+- **Super Nintendo / Super Famicom cartridges**: `.sfc` and `.smc` (with or without a copier header), zipped or not,
+  enhancement chips included: SA-1, Super FX, DSP, Cx4, S-DD1, SPC7110, OBC-1, ST010/011/018.
+
+Each game stands on the shelf in its cardboard box, its cover printed on the front (a Super Famicom box lower, as its
+cover's shape makes it), and when it starts its cartridge comes up out of the box: a Super Nintendo one, or a Super
+Famicom one for a Japanese game.
+
+### 120 Hz and VRR
+
+On a TV with VRR (and VRR on in the PS5's settings), CycleStation shows each frame when the game's own clock says:
+60.10 times a second for an American or Japanese game, 50.01 for a European one, the TV refreshing with it. Without
+VRR it fits the game to the screen as before. Settings > Display > Video output shows the mode in use and whether VRR
+was detected.
+
+### Settings of its own
+
+- **Display**: the aspect ratio (4:3 as on a TV, 8:7 square pixels, or NTSC or PAL pixels), overscan, hi-res blending.
+- **Controls**: a light gun in port 2, aimed by tilting the controller (its motion sensor): the Super Scope or
+  Konami's Justifier, each given to the games made for it (Super Scope 6, Battle Clash, Yoshi's Safari...; Lethal
+  Enforcers), with a crosshair where it aims (its style, colour and size, or off); the Super NES Mouse in port 1, on the touchpad
+  (Mario Paint gets it by itself); the Super Multitap (Players).
+- **System > Coprocessor firmware**: each coprocessor's firmware: the file(s) it was found in, or that it's missing.
+- **System**: the emulation thread (Automatic: heavy games, such as Super FX and SA-1 ones, on a CPU core of their
+  own), the console's power-on state, high-level coprocessors.
+
+### Coprocessor firmware
+
+A few games carry a coprocessor with firmware of its own (Pilotwings and Super Mario Kart's DSP1, Mega Man X2 and X3's
+Cx4, and so on). For the most accurate emulation, put dumps of your own in the BIOS folder under any names: each part
+is known by its checksum (BIOS files, below), alone or a chip's program and data in one file. Firmware already on the end
+of a game file is used first.
+
+Without it, DSP1, DSP2, DSP4, ST010 and Cx4 games use bsnes's high-level emulation of the chip (a notice says so when the
+game starts); DSP3, ST011 and ST018 games need theirs.
+
+## Also in the app
+
+- **Built for NFS shares**: games play straight from a NAS or PC on your network, each read whole as it starts, so
+  nothing waits for the network while you play.
+- **Your scraped art**: covers, screenshots, title screens and cartridge scans already scraped with Skraper, Skyscraper, ES-DE or
+  RetroArch, beside your games, are used before anything downloaded (Settings > Library > Use scraped art beside
+  games).
+- **Zipped games and firmware packs**: a zipped game plays as it is, and a zip in the BIOS folder counts as the files
+  in it.
+
+More detail: [`docs/FEATURES.md`](docs/FEATURES.md).
+
+## What you need
+
+- **A jailbroken PS5** with [etaHEN](https://github.com/etaHEN/etaHEN) and kstuff loaded.
+- **[ShadowMountPlus](https://github.com/drakmor/ShadowMountPlus)**, loaded at every boot: it puts CycleStation on the
+  home screen from `/data/homebrew/PPSA98646/`.
+- **An FTP client**, such as etaHEN's FTP server on port 2121 with FileZilla.
+
+## BIOS files
+
+The Super Nintendo has no BIOS: **nothing is required**. A few games carry a coprocessor with firmware of its own; put
+dumps in `/data/CycleStation/bios/` under any names: CycleStation knows each part by its CRC-32 (libretro-database's
+System.dat), alone or a chip's program and data in one file. A `.zip` there counts as the files in it: a BIOS pack can go in as it is, zipped.
+
+| Chip (games) | Without it | Program (CRC-32) | Data (CRC-32) |
+|---|---|---|---|
+| DSP1 (Pilotwings, Lock On...) | high-level DSP | 6 KB `DB9A4C92` | 2 KB `C8347CBD` |
+| DSP1B (Super Mario Kart, Pilotwings...) | high-level DSP | 6 KB `66A73998` | 2 KB `37A252C6` |
+| DSP2 (Dungeon Master) | high-level DSP | 6 KB `0C1CF838` | 2 KB `B3893C70` |
+| DSP3 (SD Gundam GX) | **won't run** | 6 KB `F29BE51C` | 2 KB `8B41A2BD` |
+| DSP4 (Top Gear 3000) | high-level DSP | 6 KB `14B77AE3` | 2 KB `EFA8B9B2` |
+| Cx4 (Mega Man X2, X3) | high-level Cx4 | - | 3 KB `B6E76A6A` |
+| ST010 (F1 ROC II) | high-level ST010 | 48 KB `691CBB4F` | 4 KB `216081B2` |
+| ST011 (Hayazashi Nidan Morita Shougi) | **won't run** | 48 KB `A741E9FB` | 4 KB `803256A7` |
+| ST018 (Hayazashi Nidan Morita Shougi 2) | **won't run** | 128 KB `F73D5E10` | 32 KB `B5255459` |
+
+The SA-1, Super FX (Star Fox, Yoshi's Island), S-DD1 and SPC7110 games need nothing: those chips have no firmware to
+dump. Files named as bsnes names them (`dsp1b.program.rom`, `cx4.data.rom`, `st018.rom`...) are used too, known or not.
+
+## Getting started
+
+1. **Install the app**: copy the `PPSA98646` folder from the release zip to `/data/homebrew/` over FTP, then set its
+   permissions to `777` (in FileZilla: right-click the folder → *File permissions* → `777`, recurse into subdirectories).
+2. **Restart ShadowMountPlus** (or the console), and start CycleStation once: it creates `/data/CycleStation/`.
+3. **Copy your games** to `/data/CycleStation/games/`, and any coprocessor firmware to `/data/CycleStation/bios/`.
+4. **Start CycleStation** again: the shelf fills, covers arriving as they download.
+
+### Folders
+
+```text
+/data/homebrew/PPSA98646/     the app
+/data/CycleStation/
+├── games/                    the games (.sfc, .smc)
+├── bios/                     coprocessor firmware, if you have it (any names)
+├── saves/                    battery saves (<game>.sav, written every few seconds while it changes)
+├── states/                   save states
+├── covers/                   your own cover images
+├── logs/                     the session log
+└── CycleStation.ini          settings
+```
+
+## Controls
+
+The PS5 controller's buttons are where the SNES pad's are:
+
+| DualSense | Super Nintendo |
+|---|---|
+| D-pad (or left stick) | D-pad |
+| Cross, Circle | B, A |
+| Square, Triangle | Y, X |
+| L1, R1 | L, R |
+| Create, Options | Select, Start |
+
+Settings > Controls > Players turns on the Super Multitap, for up to four players.
+
+**Light guns.** For a Super Scope or Justifier game, aim by pointing the controller at the screen (its motion sensor):
+R2 fires, R3 re-centres the aim, and the menus are worked from the pad as usual. With Adaptive triggers on, R2 resists
+and then gives way like a gun's trigger. A game looks for its gun when it's switched on, so start it over rather than
+resume it if it was last played without one. In Lethal Enforcers, shoot the middle of the target on the Adjust Aim
+screen first: that shot sets your aim.
+
+**During a game**, hold the touchpad and press: R2 fast forward, Square screenshot, Triangle start/pause the timer, Circle
+reset it. The game menu (save states, settings) opens with the buttons chosen in Settings > Controls > Game menu:
+touchpad + R3, L3 + R3 or Options + touchpad.
+
+## Building from source
+
+On Linux or WSL (Ubuntu 24.04):
+
+```bash
+sudo apt install clang-18 lld-18 llvm-18 make ninja-build ccache pkg-config python3 python3-venv tar unzip wget curl cmake
+git clone <this repository> CycleStation && cd CycleStation
+git submodule update --init --recursive third_party/rcheevos
+git submodule update --init third_party/swanstation      # its libretro headers
+git clone https://github.com/bsnes-emu/bsnes third_party/bsnes
+git -C third_party/bsnes checkout d217a2c6a              # the bsnes this version was tested with
+SYSTEM=snes make                                         # -> dist/PPSA98646/ and CycleStation-PS5-v<version>.zip
+```
+
+`tools/test-bsnes.sh` tries the emulator on a PC first (`tools/test-bsnes.sh game.sfc` for a game of your own) and says
+how fast it runs.
+
+## Credits
+
+- **CycleStation-PS5**: JJBurtenshaw.
+- **[bsnes](https://github.com/bsnes-emu/bsnes)**, the emulator: Near (byuu) and its contributors (GPL v3 or later),
+  with its libretro core.
+- **[SwanStationPS5](https://github.com/darkxex/SwanStationPS5)**, the interface: AngelXex.
+- Covers, title screens and gameplay pictures from [libretro-thumbnails](https://github.com/libretro-thumbnails);
+  bezels from [The Bezel Project](https://github.com/thebezelproject).
+- Everything else, with its licence: [`systems/snes/THIRD-PARTY.txt`](systems/snes/THIRD-PARTY.txt).
+
+**Made with AI.** CycleStation's changes to SwanStationPS5 were written with Anthropic's Claude, directed and tested
+on a PS5 by JJBurtenshaw. The logo and the home screen background were made with AI image generation.
+
+## Legal
+
+CycleStation is free software under the GNU General Public License v3 or later ([`LICENSE`](LICENSE)), as are bsnes and
+SwanStationPS5. No firmware or game is included: use dumps of your own. It is not affiliated with Nintendo or Sony.
+Super Nintendo, Super NES and Super Famicom are trademarks of Nintendo; PlayStation and PS5 are trademarks of Sony
+Interactive Entertainment.
