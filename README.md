@@ -17,6 +17,13 @@ a game, the game menu, save states, saves, settings, NFS shares and scraped art.
 
 It is also the source of every one of them: this repository builds all five apps (*Building from source*, below).
 
+<p align="center">
+  <img src="systems/saturn/docs/screenshots/shelf.jpg" width="49%" alt="YmirStation: Virtua Fighter 2's case open on the shelf">
+  <img src="systems/pce/docs/screenshots/details.jpg" width="49%" alt="TurboStation: Akumajou Dracula X's details">
+  <img src="systems/md/docs/screenshots/shelf.jpg" width="49%" alt="MegaStation: Ecco the Dolphin on the shelf">
+  <img src="systems/saturn/docs/screenshots/game-menu.jpg" width="49%" alt="YmirStation: the game menu, with its save state slots">
+</p>
+
 ## What it's for
 
 - **Checking your setup before an emulator is involved**: whether your TV's VRR follows a game's own frame rate,

@@ -9,7 +9,9 @@ the interface of [SwanStationPS5](https://github.com/darkxex/SwanStationPS5) by 
 HuCards, the CD-ROM² (Super CD-ROM² and Arcade CD-ROM² too) and the SuperGrafx.
 
 <p align="center">
-  <img src="systems/pce/docs/screenshots/shelf.jpg" width="49%" alt="The shelf: Bonk's Adventure in front, in the TurboGrafx theme">
+  <img src="systems/pce/docs/screenshots/shelf.jpg" width="49%" alt="The shelf: Bonk's Revenge in front, its spine scraped">
+  <img src="systems/pce/docs/screenshots/open-case.jpg" width="49%" alt="Final Lap Twin's case open, its HuCard inside">
+  <img src="systems/pce/docs/screenshots/details.jpg" width="49%" alt="Akumajou Dracula X's details: its disc scan, title screen and gameplay">
   <img src="systems/pce/docs/screenshots/game-menu.jpg" width="49%" alt="The game menu over Akumajou Dracula X, with its save state slots">
 </p>
 

@@ -8,6 +8,12 @@ MegaStation runs [BlastEm](https://www.retrodev.com/blastem/), the accurate Mega
 inside the interface of [SwanStationPS5](https://github.com/darkxex/SwanStationPS5) by AngelXex, reworked for Sega's
 16-bit consoles.
 
+<p align="center">
+  <img src="systems/md/docs/screenshots/shelf.jpg" width="49%" alt="The shelf: Ecco the Dolphin, on Sega CD and Mega Drive">
+  <img src="systems/md/docs/screenshots/32x-cd.jpg" width="49%" alt="Night Trap for the Sega CD 32X, in its own case">
+  <img src="systems/md/docs/screenshots/box-back.jpg" width="49%" alt="Space Harrier II's box turned to its back, with its details">
+</p>
+
 ## Accuracy first
 
 MegaStation is built to play games as the consoles do:
