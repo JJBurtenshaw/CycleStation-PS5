@@ -8,6 +8,10 @@ CycleStation runs [bsnes](https://github.com/bsnes-emu/bsnes), Near's accuracy-f
 the interface of [SwanStationPS5](https://github.com/darkxex/SwanStationPS5) by AngelXex, reworked for the Super
 Nintendo.
 
+<p align="center">
+  <img src="systems/snes/docs/screenshots/game-menu.jpg" width="49%" alt="The game menu over A.S.P. Air Strike Patrol, with its save state slots">
+</p>
+
 ## Accuracy first
 
 bsnes can run in two ways: with shortcuts (a scanline renderer, a faster sound chip, coprocessors a step behind the CPU)
