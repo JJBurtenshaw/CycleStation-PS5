@@ -1,170 +1,161 @@
-<p align="center"><img src="tools/art/ymirstation-logo.png" width="200" alt="YmirStation logo"></p>
+<p align="center"><img src="systems/snes/art/cyclestation-logo.png" width="240" alt="CycleStation logo"></p>
 
-# YmirStation-PS5
+# CycleStation-PS5
 
-**Sega Saturn emulation for jailbroken PS5**, by JJBurtenshaw.
+**A cycle-accurate Super Nintendo / Super Famicom emulator for jailbroken PS5**, by JJBurtenshaw:
+[bsnes](https://github.com/bsnes-emu/bsnes), Near's accuracy-first SNES emulator, with a shelf of game cases, covers and
+bezels fetched for you, save states, and games from the PS5's drives, USB or NFS shares.
 
-YmirStation runs [Ymir](https://github.com/ymir-emu/Ymir), the Sega Saturn emulator by StrikerX3, inside the interface
-of [SwanStationPS5](https://github.com/darkxex/SwanStationPS5) by AngelXex, reworked for the Saturn. How Ymir runs on the
-PS5 follows [YmirPS5](https://github.com/Wamphyre/YmirPS5) by Wamphyre, and YmirStation reads YmirPS5's game, BIOS and
-settings folders, so an existing YmirPS5 setup shows up as it is.
+The interface is [SwanStationPS5](https://github.com/darkxex/SwanStationPS5)'s, by AngelXex.
 
-<p align="center">
-  <img src="docs/screenshots/shelf.jpg" width="49%" alt="The shelf: Saturn cases in 3D, Virtua Fighter 2 in front">
-  <img src="docs/screenshots/virtua-gun.jpg" width="49%" alt="A light-gun game with the Virtua Gun's crosshair">
-</p>
+## Cycle-accurate
 
-## Accuracy first
+bsnes can run in two ways: with shortcuts (a scanline renderer, a faster sound chip, coprocessors a step behind the CPU)
+or emulating every part of the console clock cycle by clock cycle. CycleStation always runs the second way:
 
-YmirStation is built to play Saturn games as the console does:
+- the cycle-based PPU (the picture chip): mid-scanline effects come out as on hardware;
+- the cycle-accurate DSP (the sound chip);
+- the coprocessors (SA-1, Super FX, DSP, Cx4...) in step with the CPU, and run from their own firmware when you have it;
+- no overclocking, no hotfixes, no run-ahead.
 
-- **The hardware, emulated**: [Ymir](https://github.com/ymir-emu/Ymir) runs the Saturn's two SH-2 CPUs (with their
-  cache, for the games that rely on it: Settings > System), its two video chips, its sound and its CD drive, from your
-  own BIOS.
-- **Each game at its own pace**: every frame is shown when the game's own clock says, at the Saturn's refresh rate, not
-  rounded to the TV's. On a TV with VRR the TV follows the game, so no frame is dropped or shown twice.
-- **The CD at its real speed** by default (2x; Settings > System offers faster), as games timed their loading and
-  streaming for.
-- **Fixes to Ymir's emulation**, found while testing games: `tools/ymir-mainline-fixes.patch` (the CD drive finding
-  the last sector of each track, where seeks and CD audio failed).
+It costs several times the processing of the fast way; the PS5 has room for it.
 
-## Highlights
+### Tested against hardware
 
-- **A shelf of Saturn cases** in 3D: tall North American cases and square Japanese and European ones, or every game in one
-  size. Covers, title screens and gameplay pictures download by themselves.
-- **Saturn controllers**: the Control Pad, the 3D Control Pad (the left stick, and the triggers as its analog L and R),
-  the Virtua Gun (aim by pointing the DualSense, with a crosshair) and the Arcade Racer. **Automatic** picks the one
-  the game's disc says it works with: the Virtua Gun for light-gun games, the 3D Control Pad for games that take it.
-- **Cartridges**: RAM cartridges (1 and 4 MB, and the 6 MB development cartridge the Heart of Darkness prototype
-  needs), the backup memory cartridge, and the ROM cartridges of The King of Fighters '95 and Ultraman, chosen by game
-  from Ymir's game database.
-- **Multi-disc games** as one game (an `.m3u` playlist, or a game's discs in its folder), with discs changed from the
-  game menu.
-- **Saves**: each game has its own Saturn backup memory (or one shared memory, as on a real Saturn). The Saves screen
-  lists them, exports and imports `.bup` files, and copies, moves or deletes saves, several at a time.
-- **Save states**, fast forward, screenshots, a speedrun timer, per-game settings, profiles and play time.
-- **Games on an NFS server**, on USB drives and extended storage, as well as on the console.
-- In English, French, Portuguese, Spanish and Japanese.
+CycleStation's bsnes is checked with [gilyon's snes-tests](https://github.com/gilyon/snes-tests), test cartridges
+whose author verified them on real consoles, each run from power-on at every power-on randomness the app offers (None,
+Low, High): all 9 runs pass.
+
+| Test cartridge | What it tests | Result |
+|---|---|---|
+| cputest-full | 65C816 CPU: every instruction in every addressing mode, emulation-mode wrapping | pass (3 of 3) |
+| cputest-basic | 65C816 CPU: every instruction in every addressing mode | pass (3 of 3) |
+| spctest | SPC-700 (the sound CPU): every instruction | pass (3 of 3) |
+
+`tools/test-snes-accuracy.py --roms <folder>` runs them again.
+
+## What it plays
+
+- **Super Nintendo / Super Famicom cartridges**: `.sfc` and `.smc` (with or without a copier header), zipped or not,
+  enhancement chips included: SA-1, Super FX, DSP, Cx4, S-DD1, SPC7110, OBC-1, ST010/011/018.
+
+Each game stands on the shelf in its cardboard box, its cover printed on the front (a Super Famicom box lower, as its
+cover's shape makes it), and when it starts its cartridge comes up out of the box: a Super Nintendo one, or a Super
+Famicom one for a Japanese game.
+
+### 120 Hz and VRR
+
+On a TV with VRR (and VRR on in the PS5's settings), CycleStation shows each frame when the game's own clock says:
+60.10 times a second for an American or Japanese game, 50.01 for a European one, the TV refreshing with it. Without
+VRR it fits the game to the screen as before. Settings > Display > Video output shows the mode in use and whether VRR
+was detected.
+
+### Settings of its own
+
+- **Display**: the aspect ratio (4:3 as on a TV, 8:7 square pixels, or NTSC or PAL pixels), overscan, hi-res blending.
+- **Controls**: a light gun in port 2, aimed by tilting the controller (its motion sensor): the Super Scope or
+  Konami's Justifier, each given to the games made for it (Super Scope 6, Battle Clash, Yoshi's Safari...; Lethal
+  Enforcers), with a crosshair where it aims (its style, colour and size, or off); the Super NES Mouse in port 1, on the touchpad
+  (Mario Paint gets it by itself); the Super Multitap (Players).
+- **System > Coprocessor firmware**: each coprocessor's firmware: the file(s) it was found in, or that it's missing.
+- **System**: the emulation thread (Automatic: heavy games, such as Super FX and SA-1 ones, on a CPU core of their
+  own), the console's power-on state, high-level coprocessors.
+
+### Coprocessor firmware
+
+A few games carry a coprocessor with firmware of its own (Pilotwings and Super Mario Kart's DSP1, Mega Man X2 and X3's
+Cx4, and so on). For the most accurate emulation, put dumps of your own in the BIOS folder under any names: each part
+is known by its checksum (BIOS files, below), alone or a chip's program and data in one file. Firmware already on the end
+of a game file is used first.
+
+Without it, DSP1, DSP2, DSP4, ST010 and Cx4 games use bsnes's high-level emulation of the chip (a notice says so when the
+game starts); DSP3, ST011 and ST018 games need theirs.
 
 ## Also in the app
 
-- **Built for NFS shares**: games play straight from a NAS or PC on your network; a disc is read ahead into the
-  console's memory as you play, so a game that jumps across its disc doesn't stutter (Settings > System).
-- **Your scraped art**: covers, screenshots, title screens and disc scans already scraped with Skraper, Skyscraper,
-  ES-DE or RetroArch, beside your games, are used before anything downloaded (Settings > Library > Use scraped art
-  beside games).
-- **Eight themes**: the Saturn's own four (Saturn, Saturn Grey, Dusk and Granite) and Arcade, Bubblegum, Midnight and
-  Terminal, each with its own colours, fonts and shelf.
+- **Built for NFS shares**: games play straight from a NAS or PC on your network, each read whole as it starts, so
+  nothing waits for the network while you play.
+- **Your scraped art**: covers, screenshots, title screens and cartridge scans already scraped with Skraper, Skyscraper, ES-DE or
+  RetroArch, beside your games, are used before anything downloaded (Settings > Library > Use scraped art beside
+  games).
+- **Zipped games and firmware packs**: a zipped game plays as it is, and a zip in the BIOS folder counts as the files
+  in it.
 
 More detail: [`docs/FEATURES.md`](docs/FEATURES.md).
 
 ## What you need
 
 - **A jailbroken PS5** with [etaHEN](https://github.com/etaHEN/etaHEN) and kstuff loaded.
-- **[ShadowMountPlus](https://github.com/drakmor/ShadowMountPlus)**, loaded at every boot: it puts YmirStation on the
-  home screen from `/data/homebrew/PPSA98642/`.
+- **[ShadowMountPlus](https://github.com/drakmor/ShadowMountPlus)**, loaded at every boot: it puts CycleStation on the
+  home screen from `/data/homebrew/PPSA98646/`.
 - **An FTP client**, such as etaHEN's FTP server on port 2121 with FileZilla.
-- **Your own Saturn BIOS**, dumped from your own console (512 KB). YmirStation can't start games without one.
-- **Your own games**, dumped from discs you own. **CHD is recommended** (`.chd`); `.cue`/`.bin`, `.iso` and `.m3u`
-  playlists work too.
-
-> **No BIOS, games or other copyrighted data are included with YmirStation, and none will be provided.**
 
 ## BIOS files
 
-Put them in `/data/YmirStation/bios/` under any names: YmirStation knows each one by its CRC-32 (the checksums MAME
-lists), shows what it is in Settings > System > BIOS, and gives Japanese games a Japanese BIOS and the others an overseas one.
-With several, Settings > System > Saturn BIOS (Japan / other regions) chooses; Automatic takes the newest. A `.zip` there counts as the files in it: a BIOS pack can go in as it is, zipped.
+The Super Nintendo has no BIOS: **nothing is required**. A few games carry a coprocessor with firmware of its own; put
+dumps in `/data/CycleStation/bios/` under any names: CycleStation knows each part by its CRC-32 (libretro-database's
+System.dat), alone or a chip's program and data in one file. A `.zip` there counts as the files in it: a BIOS pack can go in as it is, zipped.
 
-| | File | Size | Known dumps (CRC-32) |
+| Chip (games) | Without it | Program (CRC-32) | Data (CRC-32) |
 |---|---|---|---|
-| **Required** (one at least) | Saturn BIOS, Japan | 512 KB | v1.01 `224B752C`, v1.003 `B3C63C25`, v1.00 `2ABA43C2` |
-| | Saturn BIOS, overseas (North America, Europe, Asia) | 512 KB | v1.01a `4AFCF0FA`, v1.00a `F90F0089` |
-| Optional | V-Saturn, Hi-Saturn BIOS (used after a Saturn's) | 512 KB | V-Saturn `E4D61811`, Hi-Saturn v1.02 `3408DBF4`, v1.01 `721E1B60` |
-| Optional | ROM cartridge of The King of Fighters '95 | 2 MB | `mpr-18811-mx.ic1`, `90412E10` |
-| Optional | ROM cartridge of Ultraman: Hikari no Kyojin Densetsu | 2 MB | `mpr-19367-mx.ic1`, `B9644B52` |
+| DSP1 (Pilotwings, Lock On...) | high-level DSP | 6 KB `DB9A4C92` | 2 KB `C8347CBD` |
+| DSP1B (Super Mario Kart, Pilotwings...) | high-level DSP | 6 KB `66A73998` | 2 KB `37A252C6` |
+| DSP2 (Dungeon Master) | high-level DSP | 6 KB `0C1CF838` | 2 KB `B3893C70` |
+| DSP3 (SD Gundam GX) | **won't run** | 6 KB `F29BE51C` | 2 KB `8B41A2BD` |
+| DSP4 (Top Gear 3000) | high-level DSP | 6 KB `14B77AE3` | 2 KB `EFA8B9B2` |
+| Cx4 (Mega Man X2, X3) | high-level Cx4 | - | 3 KB `B6E76A6A` |
+| ST010 (F1 ROC II) | high-level ST010 | 48 KB `691CBB4F` | 4 KB `216081B2` |
+| ST011 (Hayazashi Nidan Morita Shougi) | **won't run** | 48 KB `A741E9FB` | 4 KB `803256A7` |
+| ST018 (Hayazashi Nidan Morita Shougi 2) | **won't run** | 128 KB `F73D5E10` | 32 KB `B5255459` |
 
-One BIOS is enough to start games; a Japanese one and an overseas one give each game the BIOS of the console it was
-made for. A file that isn't a known dump is still used (after the known ones), and Settings > System says "not a known
-dump".
+The SA-1, Super FX (Star Fox, Yoshi's Island), S-DD1 and SPC7110 games need nothing: those chips have no firmware to
+dump. Files named as bsnes names them (`dsp1b.program.rom`, `cx4.data.rom`, `st018.rom`...) are used too, known or not.
 
 ## Getting started
 
-1. **Download** `YmirStation-PS5-v<version>.zip` (for example `YmirStation-PS5-v1.0.0.zip`) from the
-   [latest release](../../releases/latest) and extract it: it holds the `PPSA98642` folder.
-2. **Install the app**: copy the `PPSA98642` folder to `/data/homebrew/` over FTP, then set its permissions to `777`
-   (in FileZilla: right-click the folder → *File permissions* → `777`, recurse into subdirectories). Without this, the PS5
-   says *"Can't start the game or app"* (CE-107750-0).
-3. **Restart ShadowMountPlus** (or the console). YmirStation appears on the home screen.
-4. **Start YmirStation once.** It creates its folders in `/data/YmirStation/`.
-5. **Add your BIOS** to `/data/YmirStation/bios/`, directly in the folder. Any name works: `saturn_bios.bin`,
-   `sega_101.bin` and `mpr-17933.bin` are looked for first, then any file of exactly 512 KB.
-6. **Add your games** to `/data/YmirStation/games/`, all together or in folders of your own: every `.chd`, `.cue` and
-   `.m3u` is a game, and the discs of a game on several, named `(Disc 1)`, `(Disc 2)`..., are put together as one:
-   ```text
-   /data/YmirStation/games/NiGHTS into Dreams (USA).chd
-   /data/YmirStation/games/Panzer Dragoon Saga (USA) (Disc 1).chd ... (Disc 4).chd    one game, four discs
-   /data/YmirStation/games/Sega Rally Championship (USA).cue                          and its .bin tracks
-   ```
-7. **Restart YmirStation.** Covers download, then the shelf opens with your games.
+1. **Install the app**: copy the `PPSA98646` folder from the release zip to `/data/homebrew/` over FTP, then set its
+   permissions to `777` (in FileZilla: right-click the folder → *File permissions* → `777`, recurse into subdirectories).
+2. **Restart ShadowMountPlus** (or the console), and start CycleStation once: it creates `/data/CycleStation/`.
+3. **Copy your games** to `/data/CycleStation/games/`, and any coprocessor firmware to `/data/CycleStation/bios/`.
+4. **Start CycleStation** again: the shelf fills, covers arriving as they download.
 
 ### Folders
 
 ```text
-/data/homebrew/PPSA98642/     the app
-/data/YmirStation/
-├── games/                    your games, all together or in folders of your own
-├── bios/                     your Saturn BIOS, and the ROM cartridge dumps of The King of Fighters '95 and Ultraman
-│                             (2 MB each, any name; mpr-18811-mx.ic1 and mpr-19367-mx.ic1 in MAME's sets)
-├── saves/                    the Saturn's backup memory: backup/<product number>.bup per game, ymir_internal.bup shared
-├── saves-export/             saves exported from the Saves screen (.bup)
-├── import/                   .bup saves to import
+/data/homebrew/PPSA98646/     the app
+/data/CycleStation/
+├── games/                    the games (.sfc, .smc)
+├── bios/                     coprocessor firmware, if you have it (any names)
+├── saves/                    battery saves (<game>.sav, written every few seconds while it changes)
 ├── states/                   save states
-├── covers/                   your own cover images, and the downloaded ones
-├── logs/                     the session log (send it with bug reports)
-└── YmirStation.ini           settings
+├── covers/                   your own cover images
+├── logs/                     the session log
+└── CycleStation.ini          settings
 ```
-
-Also read: `/data/YmirPS5/games/` and `/data/YmirPS5/bios/` (YmirPS5's), and on USB drives and extended storage
-(`/mnt/usb0` to `/mnt/usb7`, `/mnt/ext0`, `/mnt/ext1`) a `YmirStation/games/` or `YmirPS5/games/` folder.
 
 ## Controls
 
-| DualSense | Saturn |
-|---|---|
-| Cross, Circle, R1 | A, B, C |
-| Square, Triangle, L1 | X, Y, Z |
-| L2, R2 | L, R (on the 3D Control Pad: analog) |
-| Options | Start |
-| D-pad (and the left stick on the Control Pad) | D-pad |
-| Left stick | the 3D Control Pad's stick, the Arcade Racer's wheel |
+The PS5 controller's buttons are where the SNES pad's are:
 
-**Virtua Gun:** point the DualSense at the screen to aim (motion sensor), R2 fires, L2 reloads, R3 re-centres the aim,
-Options is Start.
+| DualSense | Super Nintendo |
+|---|---|
+| D-pad (or left stick) | D-pad |
+| Cross, Circle | B, A |
+| Square, Triangle | Y, X |
+| L1, R1 | L, R |
+| Create, Options | Select, Start |
+
+Settings > Controls > Players turns on the Super Multitap, for up to four players.
+
+**Light guns.** For a Super Scope or Justifier game, aim by pointing the controller at the screen (its motion sensor):
+R2 fires, R3 re-centres the aim, and the menus are worked from the pad as usual. With Adaptive triggers on, R2 resists
+and then gives way like a gun's trigger. A game looks for its gun when it's switched on, so start it over rather than
+resume it if it was last played without one. In Lethal Enforcers, shoot the middle of the target on the Adjust Aim
+screen first: that shot sets your aim.
 
 **During a game**, hold the touchpad and press: R2 fast forward, Square screenshot, Triangle start/pause the timer, Circle
-reset it. The game menu (save states, discs, settings) opens with the buttons chosen in Settings > Controls > Game menu:
+reset it. The game menu (save states, settings) opens with the buttons chosen in Settings > Controls > Game menu:
 touchpad + R3, L3 + R3 or Options + touchpad.
-
-## Settings worth knowing
-
-- **Settings > System > Emulation**: region (Auto follows the disc; Europe runs at 50 Hz), CD read speed (2x is the
-  real one), cartridge, backup memory (per game or shared), SH-2 cache emulation (for the few games that need it).
-- **Settings > Graphics**: the Saturn's video options, deinterlacing and transparent meshes.
-- **Settings > Controls**: each player's controller (Automatic by default), the Virtua Gun's crosshair (its style, colour and size), adaptive triggers
-  (on: the Virtua Gun's trigger clicks; off: the triggers move freely).
-- **Per game**: press the left and right triggers at the top of Settings to change a setting for one game only.
-
-## Known limitations
-
-- No real discs: USB disc drives aren't supported. CHD images are the way to play.
-- No RetroAchievements, cheats, rewind or run-ahead yet.
-- Save states belong to the Ymir version that made them: states from YmirPS5, or from another YmirStation version, may
-  not load. Saturn saves (the backup memory) always carry over.
-- The game information shows a game's serial, region, play time and discs; Saturn game lists don't have its genre,
-  release date or players.
-- Some games need a particular setting (SH-2 cache emulation, a RAM cartridge): Ymir's game database sets these for the
-  games it knows.
 
 ## Building from source
 
@@ -172,35 +163,33 @@ On Linux or WSL (Ubuntu 24.04):
 
 ```bash
 sudo apt install clang-18 lld-18 llvm-18 make ninja-build ccache pkg-config python3 python3-venv tar unzip wget curl cmake
-# Ymir, at the commit this release was tested on
-git clone --recursive https://github.com/ymir-emu/Ymir.git ~/Ymir
-git -C ~/Ymir checkout 54e7e6ab && git -C ~/Ymir submodule update --init --recursive
-# YmirStation
-git clone <this repository> YmirStation && cd YmirStation
+git clone <this repository> CycleStation && cd CycleStation
 git submodule update --init --recursive third_party/rcheevos
 git submodule update --init third_party/swanstation      # its libretro headers
-python3 tools/make-art-index.py --saturn                 # optional: the cover lists
-YMIR_SOURCE=~/Ymir make                                  # -> dist/PPSA98642/, its zip, and YmirStation-PS5-v<version>.zip
+git clone https://github.com/bsnes-emu/bsnes third_party/bsnes
+git -C third_party/bsnes checkout d217a2c6a              # the bsnes this version was tested with
+SYSTEM=snes make                                         # -> dist/PPSA98646/ and CycleStation-PS5-v<version>.zip
 ```
 
-`tools/build-ymir.sh` builds Ymir's core from a copy of the checkout with `tools/ymir-mainline-ps5.patch` (what the PS5
-needs: no iconv, its own thread names), `tools/ymir-mainline-fixes.patch` (fixes to the emulation) and the commits in
-`tools/ymir-mainline-reverts.txt` undone. The libretro adapter is `cores/ymir/ymir_libretro.cpp`; `cores/ymir/test` is a
-PC test of it.
+`tools/test-bsnes.sh` tries the emulator on a PC first (`tools/test-bsnes.sh game.sfc` for a game of your own) and says
+how fast it runs.
 
 ## Credits
 
-- **YmirStation-PS5**: JJBurtenshaw.
-- **[Ymir](https://github.com/ymir-emu/Ymir)**, the Sega Saturn emulator: StrikerX3 and contributors.
-- **[YmirPS5](https://github.com/Wamphyre/YmirPS5)**, the PS5 port of Ymir that showed how to run it there: Wamphyre.
+- **CycleStation-PS5**: JJBurtenshaw.
+- **[bsnes](https://github.com/bsnes-emu/bsnes)**, the emulator: Near (byuu) and its contributors (GPL v3 or later),
+  with its libretro core.
 - **[SwanStationPS5](https://github.com/darkxex/SwanStationPS5)**, the interface: AngelXex.
-- Everything else, with its licence: [`docs/THIRD-PARTY.txt`](docs/THIRD-PARTY.txt).
+- Covers, title screens and gameplay pictures from [libretro-thumbnails](https://github.com/libretro-thumbnails);
+  bezels from [The Bezel Project](https://github.com/thebezelproject).
+- Everything else, with its licence: [`systems/snes/THIRD-PARTY.txt`](systems/snes/THIRD-PARTY.txt).
 
-**Made with AI.** YmirStation's changes to SwanStationPS5 were written with Anthropic's Claude, directed and tested on
-a PS5 by JJBurtenshaw. The logo was made with Recraft and the home screen background with ChatGPT.
+**Made with AI.** CycleStation's changes to SwanStationPS5 were written with Anthropic's Claude, directed and tested
+on a PS5 by JJBurtenshaw. The logo and the home screen background were made with AI image generation.
 
 ## Legal
 
-YmirStation is free software under the GNU General Public License v3 or later ([`LICENSE`](LICENSE)), as are Ymir and
-SwanStationPS5. It is not affiliated with Sega or Sony. Sega Saturn is a trademark of Sega; PlayStation and PS5 are
-trademarks of Sony Interactive Entertainment.
+CycleStation is free software under the GNU General Public License v3 or later ([`LICENSE`](LICENSE)), as are bsnes and
+SwanStationPS5. No firmware or game is included: use dumps of your own. It is not affiliated with Nintendo or Sony.
+Super Nintendo, Super NES and Super Famicom are trademarks of Nintendo; PlayStation and PS5 are trademarks of Sony
+Interactive Entertainment.
