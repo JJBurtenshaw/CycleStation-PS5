@@ -9,6 +9,7 @@ the interface of [SwanStationPS5](https://github.com/darkxex/SwanStationPS5) by 
 Nintendo.
 
 <p align="center">
+  <img src="systems/snes/docs/screenshots/yoshis-island.jpg" width="49%" alt="Yoshi's Island running at 60 frames a second, the Super FX 2 chip emulated">
   <img src="systems/snes/docs/screenshots/game-menu.jpg" width="49%" alt="The game menu over A.S.P. Air Strike Patrol, with its save state slots">
 </p>
 
