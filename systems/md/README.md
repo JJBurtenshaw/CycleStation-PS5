@@ -9,7 +9,7 @@ inside the interface of [SwanStationPS5](https://github.com/darkxex/SwanStationP
 16-bit consoles.
 
 <p align="center">
-  <img src="systems/md/docs/screenshots/shelf.jpg" width="49%" alt="The shelf: Ecco the Dolphin, on Sega CD and Mega Drive">
+  <img src="systems/md/docs/screenshots/shelf.jpg" width="49%" alt="The shelf: Sonic the Hedgehog 2 in front, Sonic 1 and 3 beside it">
   <img src="systems/md/docs/screenshots/32x-cd.jpg" width="49%" alt="Night Trap for the Sega CD 32X, in its own case">
   <img src="systems/md/docs/screenshots/box-back.jpg" width="49%" alt="Space Harrier II's box turned to its back, with its details">
   <img src="systems/md/docs/screenshots/game-menu.jpg" width="49%" alt="The game menu over Kolibri for the 32X, with its save state slots">

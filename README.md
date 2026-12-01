@@ -22,7 +22,7 @@ It is also the source of every one of them: this repository builds all five apps
   <img src="docs/screenshots/setup-phone.jpg" width="49%" alt="The setup's second step: the whole setup from a phone, with its QR code">
   <img src="systems/saturn/docs/screenshots/turn-case.jpg" width="49%" alt="YmirStation: Primal Rage's case turned to show its spine">
   <img src="systems/pce/docs/screenshots/details.jpg" width="49%" alt="TurboStation: Lords of Thunder's details">
-  <img src="systems/md/docs/screenshots/shelf.jpg" width="49%" alt="MegaStation: Ecco the Dolphin on the shelf">
+  <img src="systems/md/docs/screenshots/shelf.jpg" width="49%" alt="MegaStation: Sonic the Hedgehog 2 on the shelf">
   <img src="systems/snes/docs/screenshots/open-box.jpg" width="49%" alt="CycleStation: Kirby's Dream Land 3's box open, its cartridge out in front">
 </p>
 
