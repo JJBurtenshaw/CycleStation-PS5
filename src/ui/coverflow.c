@@ -145,6 +145,10 @@ static bool launch_is_cart(int game)
 
 static bool launch_animated(int game)
 {
+#if defined(STATION_VB)
+    (void)game; /* RedStation: no Virtual Boy box or cartridge to animate yet (the disc's would be wrong) */
+    return false;
+#endif
     return launch_is_cart(game) ? app.global.cart_animation : app.global.disc_animation;
 }
 

@@ -44,9 +44,15 @@ STATION_DEFINITIONS := STATION_SYSTEM_SNES=1
 APP_CORE ?= bsnes
 APP_PARAM ?= systems/snes/sce_sys/param.json
 APP_SCE_SYS ?= systems/snes/sce_sys
+else ifeq ($(SYSTEM),vb)
+# RedStation: the Virtual Boy, Beetle VB (tools/build-beetle-vb.sh), its eyes in 3D (src/core/stereo.c)
+STATION_DEFINITIONS := STATION_SYSTEM_VB=1
+APP_CORE ?= beetle-vb
+APP_PARAM ?= systems/vb/sce_sys/param.json
+APP_SCE_SYS ?= systems/vb/sce_sys
 # NEW-STATION: a new system's block goes here (tools/new-station.py writes it)
 else
-$(error SYSTEM must be saturn, pce, md, snes or stub (or a system tools/new-station.py added))
+$(error SYSTEM must be saturn, pce, md, snes, vb or stub (or a system tools/new-station.py added))
 endif
 export SYSTEM
 
@@ -67,6 +73,7 @@ SwanStationPS5_LIBNFS := build/libnfs-ps5/libnfs.a
 # geargrafx (SYSTEM=pce): Geargrafx, the PC Engine emulator, built by tools/build-geargrafx.sh.
 # blastem (SYSTEM=md): BlastEm, the Mega Drive / Genesis and Sega CD emulator, built by tools/build-blastem.sh.
 # bsnes (SYSTEM=snes): bsnes, the Super Nintendo emulator, built by tools/build-bsnes.sh.
+# beetle-vb (SYSTEM=vb): Beetle VB, Mednafen's Virtual Boy emulator, built by tools/build-beetle-vb.sh.
 APP_CORE ?= ymir
 ifeq ($(APP_CORE),geargrafx)
 # libchdr's headers are Geargrafx's own, copied by tools/build-geargrafx.sh (src/ra/chd_reader.c calls its gg_chd_*)
@@ -152,6 +159,27 @@ APP_ASSETS_OVERLAY ?= systems/snes/assets
 BSNES_SOURCE ?= third_party/bsnes
 APP_CORE_LICENSES ?= $(BSNES_SOURCE)/LICENSE.txt:LICENSE-bsnes.txt $(BSNES_SOURCE)/GPLv3.txt:LICENSE-bsnes-GPLv3.txt
 APP_THIRD_PARTY ?= systems/snes/THIRD-PARTY.txt
+else ifeq ($(APP_CORE),beetle-vb)
+# RedStation: Beetle VB's libretro core (tools/build-beetle-vb.sh), no libchdr (src/ra/chd_reader.c does without); the
+# other systems' data and theme fonts left out, and the tall case's and the other systems' cartridges' pictures
+SwanStationPS5_BEETLE_VB := build/beetle-vb-ps5/libbeetlevb.a
+APP_ASSETS_EXCLUDE ?= sbi_files cheats-index.txt chtdb-index.txt chtdb-patches-index.txt bezels-index.txt \
+	boxarts-index.txt snaps-index.txt titles-index.txt game-kinds.txt game-tips.txt qr-github.png \
+	saturn-bezels-index.txt saturn-boxarts-index.txt saturn-snaps-index.txt saturn-titles-index.txt \
+	pce-bezels-index.txt pce-boxarts-index.txt pce-snaps-index.txt pce-titles-index.txt \
+	pcecd-bezels-index.txt pcecd-boxarts-index.txt pcecd-snaps-index.txt pcecd-titles-index.txt \
+	sgx-bezels-index.txt sgx-boxarts-index.txt sgx-snaps-index.txt sgx-titles-index.txt \
+	md-bezels-index.txt md-boxarts-index.txt md-snaps-index.txt md-titles-index.txt \
+	mdcd-bezels-index.txt mdcd-boxarts-index.txt mdcd-snaps-index.txt mdcd-titles-index.txt \
+	32x-bezels-index.txt 32x-boxarts-index.txt 32x-snaps-index.txt 32x-titles-index.txt \
+	snes-bezels-index.txt snes-boxarts-index.txt snes-snaps-index.txt snes-titles-index.txt \
+	fonts/IBMPlexSans-400.ttf fonts/IBMPlexSans-600.ttf fonts/Fraunces-600.ttf fonts/WorkSans-400.ttf \
+	case_lidback_tall.png case_spine.png case_dvd_spine.png case_cart_md.png case_cart_32x.png case_cart_snes.png \
+	case_cart_sfc.png
+APP_ASSETS_OVERLAY ?= systems/vb/assets
+BEETLE_VB_SOURCE ?= third_party/beetle-vb
+APP_CORE_LICENSES ?= $(BEETLE_VB_SOURCE)/COPYING:LICENSE-Beetle-VB.txt
+APP_THIRD_PARTY ?= systems/vb/THIRD-PARTY.txt
 else ifeq ($(APP_CORE),ymir)
 # libretro.h still comes from SwanStation's source (headers only); libchdr's headers are Ymir's own, copied by
 # tools/build-ymir.sh, so src/ra/chd_reader.c reads its structures as the libchdr it calls lays them out.
@@ -189,7 +217,7 @@ endif
 # Frame generation (AMD FSR 3's frame interpolation, from PS5SX2), built by tools/build-framegen.sh
 SwanStationPS5_FRAMEGEN := build/framegen-ps5/libframegen.a
 endif
-APP_STATIC_ARCHIVES ?= $(SwanStationPS5_LIBNFS) $(SwanStationPS5_RCHEEVOS) $(SwanStationPS5_YMIR) $(SwanStationPS5_GEARGRAFX) $(SwanStationPS5_BLASTEM) $(SwanStationPS5_BSNES) $(SwanStationPS5_SWANSTATION) $(SwanStationPS5_FRAMEGEN)
+APP_STATIC_ARCHIVES ?= $(SwanStationPS5_LIBNFS) $(SwanStationPS5_RCHEEVOS) $(SwanStationPS5_YMIR) $(SwanStationPS5_GEARGRAFX) $(SwanStationPS5_BLASTEM) $(SwanStationPS5_BSNES) $(SwanStationPS5_BEETLE_VB) $(SwanStationPS5_SWANSTATION) $(SwanStationPS5_FRAMEGEN)
 APP_RUNTIME_MODULES ?=
 # fcntl: console_curl. The allocator family: ps5_heap.c (the C heap is too small). The file family: src/nfs/nfs.cpp
 # (a game on an /nfs share is read through libnfs by the scan and by the core alike).
@@ -257,7 +285,7 @@ doctor:
 	@printf '%s\n' '==> [doctor] Checking the Linux/WSL host without changing it'
 	@bash tools/doctor.sh
 
-test: test-saturn-db test-unit test-integration test-elevation test-update-check test-self-update test-black-frames test-radv-sync test-stats test-state-save
+test: test-saturn-db test-unit test-integration test-elevation test-update-check test-self-update test-black-frames test-radv-sync test-stats test-state-save test-stereo
 
 .PHONY: test-black-frames
 # CycleStation: test cartridges checked on real consoles, run through CycleStation's bsnes on this PC
@@ -265,6 +293,13 @@ test: test-saturn-db test-unit test-integration test-elevation test-update-check
 .PHONY: test-snes-accuracy
 test-snes-accuracy:
 	@python3 tools/test-snes-accuracy.py --roms "$(SNES_TEST_ROMS)"
+
+# RedStation: the Virtual Boy's two eyes and the TV's views made from them (src/core/stereo.c).
+.PHONY: test-stereo
+test-stereo:
+	@mkdir -p build/tests
+	@$(HOST_CC) -std=c11 -O2 -Wall -Wextra -Wpedantic -Werror -Isrc tests/test_stereo.c src/core/stereo.c -o build/tests/test_stereo
+	@build/tests/test_stereo
 
 test-black-frames:
 	@mkdir -p build/tests
@@ -503,6 +538,9 @@ ifeq ($(APP_CORE),blastem)
 endif
 ifeq ($(APP_CORE),bsnes)
 	@bash tools/build-bsnes.sh
+endif
+ifeq ($(APP_CORE),beetle-vb)
+	@bash tools/build-beetle-vb.sh
 endif
 ifeq ($(APP_VULKAN),1)
 ifeq ($(APP_CORE),swanstation)

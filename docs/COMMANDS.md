@@ -56,13 +56,13 @@ Swap `md` for `stub`, `saturn`, `pce` or `snes`. Several at once also works:
 ## 4. Create a new app using StubStation as a base
 
 A new app is a new system in this same checkout, not a separate project. The example makes PocketStation for a system
-called `gb`; pick your own name, system and a title ID no other app uses (the next free one is PPSA98647).
+called `gb`; pick your own name, system and a title ID no other app uses (the next free one is PPSA98648).
 
 1. Create the system. This writes its profile, settings, `systems/gb/` folder (README, `sce_sys`, placeholder art in the
    accent colour) and its Makefile block:
 
    ```bash
-   cd ~/StubStation && python3 tools/new-station.py gb PocketStation PPSA98647 --accent '#8bc34a'
+   cd ~/StubStation && python3 tools/new-station.py gb PocketStation PPSA98648 --accent '#8bc34a'
    ```
 
 2. Build it and put it on the PS5. It installs and runs StubStation's test core until an emulator is plugged in:
@@ -199,6 +199,8 @@ Each runs from the checkout and starts with `cd ~/StubStation`. All of them are 
 | A new computer: check the tools the build needs are installed | `cd ~/StubStation && tools/doctor.sh` |
 | Try MegaStation's emulator on the PC first, with a game of yours | `cd ~/StubStation && tools/test-blastem.sh game.md` |
 | Try CycleStation's emulator on the PC first, and see how fast it runs | `cd ~/StubStation && tools/test-bsnes.sh game.sfc` |
+| Build RedStation (in development: not in the all-apps lists until its PS VR2 view works) | `cd ~/StubStation && SYSTEM=vb tools/station/build-one.sh && tools/station/upload.sh vb` |
+| Try RedStation's emulator on the PC first: both eyes, and a picture of each 3D view | `cd ~/StubStation && tools/test-beetle-vb.sh game.vb` |
 | After adding interface text: list strings missing a translation (39 is the normal count) | `cd ~/StubStation && python3 tools/i18n_missing.py` |
 | New logo or background for an app (then build it) | `cd ~/StubStation && python3 tools/make-station-art.py snes` |
 | New case art for an app | `cd ~/StubStation && python3 tools/make-ymirstation-case-textures.py --system snes` |
@@ -214,6 +216,7 @@ Each runs from the checkout and starts with `cd ~/StubStation`. All of them are 
 | TurboStation | `pce` | PPSA98643 | 1.0.0 | `systems/pce/` | JJBurtenshaw/TurboStation-PS5 |
 | MegaStation | `md` | PPSA98645 | 1.0.1 | `systems/md/` | JJBurtenshaw/MegaStation-PS5 |
 | CycleStation | `snes` | PPSA98646 | 1.0.0 | `systems/snes/` | JJBurtenshaw/CycleStation-PS5 |
+| RedStation | `vb` | PPSA98647 | 0.1.0 (in development) | `systems/vb/` | not published yet |
 
 | Setting | Default | Used by |
 | --- | --- | --- |

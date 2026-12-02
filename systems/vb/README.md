@@ -1,0 +1,136 @@
+# RedStation-PS5
+
+**Accurate Virtual Boy emulation for jailbroken PS5, in 3D**, by JJBurtenshaw.
+
+RedStation runs [Beetle VB](https://github.com/libretro/beetle-vb-libretro), Mednafen's Virtual Boy emulator, inside
+the interface of [SwanStationPS5](https://github.com/darkxex/SwanStationPS5) by AngelXex, reworked for the Virtual Boy.
+The Virtual Boy showed each eye its own picture: RedStation keeps them apart from the emulator to the screen, for a
+PS VR2 headset, a 3D TV, anaglyph glasses, or one eye in 2D.
+
+> **In development.** The PS VR2 view is being built (it's what RedStation is for): this version plays on the TV.
+
+## Accuracy first
+
+- **The accurate CPU**: Beetle VB's V810 is timed instruction by instruction, its pipeline included, instead of the fast
+  approximation. The Virtual Boy is a small machine, so this costs the PS5 almost nothing.
+- **Both eyes, always**: the emulator always draws both eyes, as the console's two displays did, each pixel as bright as
+  the game set that LED. Colour, 3D view and headset are chosen after that, so changing them never changes how the game
+  runs, and never needs a restart.
+- **Each game at its own pace**: the Virtual Boy refreshes 50.27 times a second, far from a TV's 60. Every frame is shown
+  when the game's own clock says, not rounded to the TV's refresh. On a TV with VRR the TV follows the game, so no frame
+  is dropped or shown twice.
+
+## The 3D views
+
+The Virtual Boy shows depth through parallax: each eye's picture is drawn a little to the side of the other's. Settings
+> Display > 3D view chooses how both reach you:
+
+| View | For | What you see |
+|---|---|---|
+| **PS VR2** (in development) | a PS VR2 headset | each eye its own picture, on a screen floating in the dark, as in the Virtual Boy's visor |
+| **One eye (2D)** | any TV | the left eye's picture, red on black |
+| **Red/cyan glasses**, **Red/blue glasses** | anaglyph glasses | both eyes at once, in 3D |
+| **3D TV** | a 3D TV or monitor in its side-by-side mode | both eyes side by side, each in its half of the screen |
+| **Cross-eyed** | your own eyes | both side by side, the right eye's on the left: cross your eyes until they meet |
+
+**Colour**: the LEDs' red as on the Virtual Boy, or white, green, amber or blue (the anaglyph views use the glasses'
+colours).
+
+## What you need
+
+- **A jailbroken PS5** with [etaHEN](https://github.com/etaHEN/etaHEN) and kstuff loaded.
+- **[ShadowMountPlus](https://github.com/drakmor/ShadowMountPlus)**, loaded at every boot: it puts RedStation on the
+  home screen from `/data/homebrew/PPSA98647/`.
+- **An FTP client**, such as etaHEN's FTP server on port 2121 with FileZilla.
+- **Your own games**, dumped from cartridges you own: `.vb` (or `.vboy`), zipped or not.
+- **No BIOS**: the Virtual Boy has none.
+
+> **No games or other copyrighted data are included with RedStation, and none will be provided.**
+
+## Getting started
+
+1. **Download** `RedStation-PS5-v<version>.zip` from the [latest release](../../releases/latest) and extract it: it holds
+   the `PPSA98647` folder.
+2. **Install the app**: copy the `PPSA98647` folder to `/data/homebrew/` over FTP, then set its permissions to `777`
+   (in FileZilla: right-click the folder → *File permissions* → `777`, recurse into subdirectories). Without this, the PS5
+   says *"Can't start the game or app"* (CE-107750-0).
+3. **Restart ShadowMountPlus** (or the console). RedStation appears on the home screen.
+4. **Start RedStation once.** It creates its folders in `/data/RedStation/` and opens a short setup: the language, then
+   either the whole setup from your phone's or computer's browser (scan the QR code it shows, then *Finished setting
+   up*) or the setup's pages one at a time on the console. Pressing Cross through every page keeps the usual choices.
+5. **Add your games** to `/data/RedStation/games/`, all together or in folders of your own:
+   ```text
+   /data/RedStation/games/Wario Land (Japan, USA).vb
+   /data/RedStation/games/Red Alarm (USA).vb
+   ```
+6. **Restart RedStation.** Covers download, then the shelf opens with your games.
+
+### Folders
+
+```text
+/data/homebrew/PPSA98647/     the app
+/data/RedStation/
+├── games/                    your games, all together or in folders of your own
+├── saves/                    battery saves: <game>.sav
+├── saves-export/             saves exported from the Saves screen (.sav)
+├── import/                   .sav saves to import
+├── states/                   save states
+├── covers/                   your own cover images, and the downloaded ones
+├── logs/                     the session log (send it with bug reports)
+└── RedStation.ini            settings
+```
+
+Also read: on USB drives and extended storage (`/mnt/usb0` to `/mnt/usb7`, `/mnt/ext0`, `/mnt/ext1`) a `vb/` or
+`RedStation/` folder (Settings > System > Games folder on drives), and the NFS shares of Settings > System > NFS shares.
+
+## Controls
+
+The Virtual Boy's controller has two D-pads, one for each hand.
+
+| DualSense | Virtual Boy |
+|---|---|
+| D-pad (or the left stick) | left D-pad |
+| Right stick | right D-pad |
+| Cross, Circle | B, A |
+| L1, R1 | L, R (the triggers on the back) |
+| Create, Options | Select, Start |
+
+**During a game**, hold the touchpad and press: R2 fast forward, Square screenshot, Triangle start/pause the timer, Circle
+reset it. The game menu (save states, settings) opens with the buttons chosen in Settings > Controls > Game menu:
+touchpad + R3, L3 + R3 or Options + touchpad.
+
+## Also in the app
+
+- **Saves**: each game's battery save, written every few seconds while it changes. The Saves screen lists them, exports
+  and imports them, and deletes them.
+- **Save states**, fast forward, screenshots, a speedrun timer, per-game settings, profiles and play time.
+- **Games on NFS servers**, on USB drives and extended storage, as well as on the console.
+- **Your scraped art**: covers and screenshots already scraped with Skraper, Skyscraper, ES-DE or RetroArch, beside your
+  games, are used before anything downloaded.
+- **Settings from your phone**: every setting is also on a page in your phone's or computer's browser, on the same
+  network (Settings > System > Settings from your phone).
+- In English, French, Portuguese, Spanish and Japanese.
+
+## Building from source
+
+On Linux or WSL (Ubuntu 24.04):
+
+```bash
+sudo apt install clang-18 lld-18 llvm-18 make ninja-build ccache pkg-config python3 python3-venv tar unzip wget curl cmake gh
+gh auth login                                            # the build downloads the PS5's Vulkan driver with gh
+git clone <this repository> RedStation && cd RedStation
+SYSTEM=vb tools/station/build-one.sh                     # -> dist/PPSA98647/ and RedStation-PS5-v<version>.zip
+```
+
+The build clones Beetle VB beside the repository (`~/beetle-vb`) at the commit this release was tested on.
+`tools/test-beetle-vb.sh game.vb` tries the emulator on a PC first: it checks both eyes come out, and writes each 3D
+view of the last frame as a picture (`build/beetle-vb-test/view-*.ppm`).
+
+## Credits
+
+- **RedStation-PS5**: JJBurtenshaw.
+- **[Beetle VB](https://github.com/libretro/beetle-vb-libretro)**, the Virtual Boy emulator: Mednafen Team
+  ([Mednafen](https://mednafen.github.io)), as a libretro core by the libretro team.
+- **[SwanStationPS5](https://github.com/darkxex/SwanStationPS5)**, the interface: AngelXex.
+- Covers, title screens and gameplay pictures from [libretro-thumbnails](https://github.com/libretro-thumbnails);
+  bezels from [The Bezel Project](https://github.com/thebezelproject).

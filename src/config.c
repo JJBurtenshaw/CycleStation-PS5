@@ -433,6 +433,10 @@ static bool config_apply(Settings *s, const char *path)
             s->snes_scope = clamp_int(atoi(value), 0, 3);
         else if (strcmp(key, "md_gun") == 0)
             s->md_gun = clamp_int(atoi(value), 0, 3);
+        else if (strcmp(key, "vb_view") == 0)
+            s->vb_view = clamp_int(atoi(value), 0, 4);
+        else if (strcmp(key, "vb_colour") == 0)
+            s->vb_colour = clamp_int(atoi(value), 0, 4);
         else if (strcmp(key, "case_lighting") == 0)
             s->case_lighting = as_bool(value);
         else if (strcmp(key, "negcon") == 0)
@@ -716,6 +720,7 @@ bool config_save(const Settings *s, const char *path)
 #endif
 #if defined(STATION_MD)
     fprintf(f, "md_gun=%d\n", s->md_gun);
+    fprintf(f, "vb_view=%d\nvb_colour=%d\n", s->vb_view, s->vb_colour);
 #endif
     fprintf(f, "cart_animation=%d\ncart_in_case=%d\n", s->cart_animation, s->cart_in_case);
     fprintf(f, "crosshair=%d\ncrosshair_colour=%d\ncrosshair_size=%d\n", s->crosshair, s->crosshair_colour,

@@ -42,6 +42,9 @@ void app_toast_for(const char *message, float seconds); /* the same, for a chose
 #if defined(STATION_MD)
 #include "../library.h"
 #endif
+#if defined(STATION_VB)
+#include "stereo.h"
+#endif
 #if defined(STATION_EMU_THREAD)
 #include <pthread.h>
 #endif
@@ -435,6 +438,33 @@ void sn_retro_cheat_reset(void);
 void sn_retro_cheat_set(unsigned, bool, const char *);
 static const CoreApi BSNES = CORE_API("bsnes", sn_);
 #define APP_CORE (&BSNES)
+#elif defined(STATION_VB)
+/* RedStation: Beetle VB, Mednafen's Virtual Boy emulator (tools/build-beetle-vb.sh), its libretro core renamed
+ * vb_retro_*. It draws in software, both eyes side by side in white (apply_vb_options): src/core/stereo.c makes what's
+ * shown from them (video_cb). */
+void vb_retro_set_environment(retro_environment_t);
+void vb_retro_set_video_refresh(retro_video_refresh_t);
+void vb_retro_set_audio_sample(retro_audio_sample_t);
+void vb_retro_set_audio_sample_batch(retro_audio_sample_batch_t);
+void vb_retro_set_input_poll(retro_input_poll_t);
+void vb_retro_set_input_state(retro_input_state_t);
+void vb_retro_init(void);
+void vb_retro_deinit(void);
+bool vb_retro_load_game(const struct retro_game_info *);
+void vb_retro_unload_game(void);
+void vb_retro_get_system_av_info(struct retro_system_av_info *);
+void vb_retro_set_controller_port_device(unsigned, unsigned);
+void vb_retro_run(void);
+void vb_retro_reset(void);
+size_t vb_retro_serialize_size(void);
+bool vb_retro_serialize(void *, size_t);
+bool vb_retro_unserialize(const void *, size_t);
+void *vb_retro_get_memory_data(unsigned);
+size_t vb_retro_get_memory_size(unsigned);
+void vb_retro_cheat_reset(void);
+void vb_retro_cheat_set(unsigned, bool, const char *);
+static const CoreApi BEETLE_VB = CORE_API("Beetle VB", vb_);
+#define APP_CORE (&BEETLE_VB)
 #elif defined(STATION_TEST_CORE)
 /* StubStation, and a new system until its emulator is in: the built-in test core (src/core/stub_core.c),
  * stub_retro_*. The emulator takes its place:
@@ -1596,6 +1626,23 @@ static void apply_snes_options(const Settings *s)
     set_option("bsnes_video_filter", "None");
     set_option("bsnes_aspect_ratio", aspects[(unsigned)s->snes_aspect % 4]);
 }
+#elif defined(STATION_VB)
+/* RedStation: Beetle VB's options (libretro.cpp, check_variables). The accurate CPU (its pipeline timed instruction by
+ * instruction), and always both eyes, side by side with no gap, in white: each pixel is just how bright that LED is.
+ * The colour, the 3D view and the headset are src/core/stereo.c's, never the core's, so none of them needs a restart
+ * or changes how the game runs. Its own OpenGL VR view off (vb_vr): the app shows the eyes itself. */
+static void apply_vb_options(const Settings *s)
+{
+    (void)s;
+    set_option("vb_cpu_emulation", "accurate");
+    set_option("vb_3dmode", "side-by-side");
+    set_option("vb_sidebyside_separation", "0");
+    set_option("vb_color_mode", "black & white");
+    set_option("vb_anaglyph_preset", "disabled");
+    set_option("vb_vr", "disabled");
+    set_option("vb_right_analog_to_digital", "disabled"); /* the right stick is the right D-pad: input_state_cb */
+    set_option("vb_opposite_directions", "disabled");
+}
 #endif
 
 
@@ -1816,6 +1863,12 @@ static void apply_settings_to_options(const Settings *s)
     if (core == &BSNES)
     {
         apply_snes_options(s);
+        return;
+    }
+#elif defined(STATION_VB)
+    if (core == &BEETLE_VB)
+    {
+        apply_vb_options(s);
         return;
     }
 #endif
@@ -2454,12 +2507,40 @@ static void RETRO_CALLCONV video_cb(const void *data, unsigned width, unsigned h
         return;
     }
 #endif
+#if defined(STATION_VB)
+    /* RedStation: the frame is both eyes; what the TV shows is made from them (src/core/stereo.c, host_vb_view) */
+    if (pixel_format == RETRO_PIXEL_FORMAT_XRGB8888 && stereo_take(data, width, height, pitch))
+    {
+        unsigned w, h;
+        size_t p;
+        data = stereo_picture(&w, &h, &p);
+        width = w, height = h, pitch = p;
+    }
+#endif
     frame_data = data;
     frame_w = width;
     frame_h = height;
     frame_pitch = pitch;
     frame_fresh = true;
 }
+
+#if defined(STATION_VB)
+void host_vb_view(int view, int colour)
+{
+    if (!stereo_set_view(view, colour) || !loaded || !frame_data)
+        return;
+    unsigned w, h;
+    size_t p;
+    const uint32_t *picture = stereo_picture(&w, &h, &p); /* made again from the eyes, paused or not */
+    if (!picture)
+        return;
+    frame_data = picture;
+    frame_w = w;
+    frame_h = h;
+    frame_pitch = p;
+    frame_fresh = true;
+}
+#endif
 
 static uint64_t run_worst_us; /* host_run_worst_us */
 
@@ -2578,6 +2659,27 @@ static int16_t RETRO_CALLCONV input_state_cb(unsigned port, unsigned device, uns
     switch (device & RETRO_DEVICE_MASK)
     {
     case RETRO_DEVICE_JOYPAD:
+#if defined(STATION_VB)
+    {
+        /* RedStation: Beetle VB reads the Virtual Boy's right D-pad from L2 (up), R3 (right), R2 (left) and L3 (down).
+         * Those are the right stick, so the PS5's own L2, R2, L3 and R3 do nothing; the rest are the pad's as they
+         * are ({Cross} B, {Circle} A, L1 L, R1 R, the D-pad the left D-pad). */
+        const int dead = 0x4000; /* half the stick's travel */
+        uint32_t b = p->buttons & ~((1u << RETRO_DEVICE_ID_JOYPAD_L2) | (1u << RETRO_DEVICE_ID_JOYPAD_R2) |
+                                    (1u << RETRO_DEVICE_ID_JOYPAD_L3) | (1u << RETRO_DEVICE_ID_JOYPAD_R3));
+        if (p->ry < -dead)
+            b |= 1u << RETRO_DEVICE_ID_JOYPAD_L2;
+        if (p->ry > dead)
+            b |= 1u << RETRO_DEVICE_ID_JOYPAD_L3;
+        if (p->rx < -dead)
+            b |= 1u << RETRO_DEVICE_ID_JOYPAD_R2;
+        if (p->rx > dead)
+            b |= 1u << RETRO_DEVICE_ID_JOYPAD_R3;
+        if (id == RETRO_DEVICE_ID_JOYPAD_MASK)
+            return (int16_t)(b & 0xffff);
+        return id < 16 ? (int16_t)((b >> id) & 1) : 0;
+    }
+#endif
         if (id == RETRO_DEVICE_ID_JOYPAD_MASK)
             return (int16_t)(p->buttons & 0xffff);
         return id < 16 ? (int16_t)((p->buttons >> id) & 1) : 0;
@@ -3237,6 +3339,9 @@ void host_unload(void)
     loaded = false;
     state_size = 0;
     frame_data = NULL;
+#if defined(STATION_VB)
+    stereo_reset();
+#endif
     for (int i = 0; i < SwanStationPS5_MAX_PADS; ++i)
         plat_rumble(i, 0, 0);
 }
@@ -3524,6 +3629,14 @@ static void apply_devices_for(bool analog)
                                gun_device == 2 ? "Justifier" : "Menacer");
         return;
     }
+#elif defined(STATION_VB)
+    if (core == &BEETLE_VB)
+    {
+        /* the Virtual Boy's one controller (its two D-pads: input_state_cb) */
+        (void)analog;
+        core->set_controller_port_device(0, RETRO_DEVICE_JOYPAD);
+        return;
+    }
 #endif
     /* DualShock starts in digital mode, so it is also safe for digital-only games. */
     unsigned device = analog ? RETRO_DEVICE_SUBCLASS(RETRO_DEVICE_ANALOG, (core == &SWANSTATION ? 0 : 1))
@@ -3592,6 +3705,9 @@ int host_sample_rate(void)
 
 float host_aspect(void)
 {
+#if defined(STATION_VB)
+    return stereo_aspect(); /* the view's shape, not the core's frame's (both eyes) */
+#endif
     return av_info.geometry.aspect_ratio > 0.0f ? av_info.geometry.aspect_ratio : 4.0f / 3.0f;
 }
 

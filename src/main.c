@@ -1687,6 +1687,9 @@ void app_draw_game(uint8_t dim)
     int w, h, fmt;
     size_t pitch;
     bool fresh;
+#if defined(STATION_VB)
+    host_vb_view(app.settings.vb_view, app.settings.vb_colour);
+#endif
     const void *pixels = host_frame(&w, &h, &pitch, &fmt, &fresh);
     if (pixels && fresh)
         plat_upload_game(pixels, w, h, pitch, fmt, app.settings.upscale, app.settings.upscale_filter);

@@ -30,6 +30,8 @@
 #include "profiles/md.h"
 #elif defined(STATION_SYSTEM_SNES)
 #include "profiles/snes.h"
+#elif defined(STATION_SYSTEM_VB)
+#include "profiles/vb.h"
 /* NEW-STATION: tools/new-station.py adds a new system's profile here */
 #else
 #include "profiles/saturn.h"
@@ -244,6 +246,9 @@ typedef struct
                              * 3 the Justifier */
     int md_gun;             /* MegaStation: a light gun in port 2, aimed the same way: 0 Automatic, 1 the Menacer, 2 none,
                              * 3 the Justifier */
+    int vb_view;            /* RedStation: the TV's 3D view (src/core/stereo.h, StereoView): 0 one eye, 1 red/cyan, 2 red/blue,
+                             * 3 a 3D TV's side by side, 4 cross-eyed */
+    int vb_colour;          /* RedStation: the LEDs' colour on the TV (STEREO_COLOURS): 0 red, 1 white, 2 green, 3 amber, 4 blue */
     bool negcon;          /* racing games that take a NeGcon: analog gas and brake on R2 / L2 */
     bool touch_mouse;     /* mouse games: the touchpad moves the pointer */
     int run_ahead;        /* 0 off, 1 to 10 frames less input lag */

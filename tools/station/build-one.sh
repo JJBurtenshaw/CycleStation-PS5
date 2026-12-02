@@ -5,7 +5,8 @@
 #   SYSTEM=pce tools/station/build-one.sh
 #
 # Settings (environment variables, all optional):
-#   SYSTEM       stub (StubStation, the default), saturn (YmirStation), pce (TurboStation), md (MegaStation), snes (CycleStation)
+#   SYSTEM       stub (StubStation, the default), saturn (YmirStation), pce (TurboStation), md (MegaStation), snes (CycleStation),
+#                vb (RedStation)
 #   YMIR_SOURCE  YmirStation: a checkout of Ymir, cloned there if missing                 (default: ~/Ymir)
 #   YMIR_COMMIT  the Ymir commit to build (default: the one the app is tested on); "current": as checked out
 #   SATURN_BIOS  a folder holding your Saturn BIOS, with SATURN_GAME a disc image: also build and run the PC test of the
@@ -19,6 +20,9 @@
 #   BSNES_SOURCE      CycleStation: a checkout of bsnes, cloned there if missing             (default: ~/bsnes)
 #   BSNES_COMMIT      the bsnes commit to build (default: the one the app is tested on); "current": as checked out
 #   SNES_GAME         CycleStation: a game to run in the PC test of the core first (it says how fast it runs)
+#   BEETLE_VB_SOURCE  RedStation: a checkout of Beetle VB, cloned there if missing           (default: ~/beetle-vb)
+#   BEETLE_VB_COMMIT  the Beetle VB commit to build (default: the one the app is tested on); "current": as checked out
+#   VB_GAME           RedStation: a game to run in the PC test of the core first (it checks both eyes come out)
 #
 # Needs (Ubuntu 24.04): sudo apt install clang-18 lld-18 llvm-18 make ninja-build ccache pkg-config python3 python3-venv
 #                       tar unzip wget curl cmake
@@ -36,9 +40,12 @@ BLASTEM_SOURCE=${BLASTEM_SOURCE:-$HOME/BlastEm}
 BLASTEM_COMMIT=${BLASTEM_COMMIT:-1935a966} # libretro/blastem: BlastEm 1.0.1-pre with the Sega CD's backup RAM
 BSNES_SOURCE=${BSNES_SOURCE:-$HOME/bsnes}
 BSNES_COMMIT=${BSNES_COMMIT:-d217a2c6a} # bsnes-emu/bsnes as the app is tested on (v115 and later fixes)
+BEETLE_VB_SOURCE=${BEETLE_VB_SOURCE:-$HOME/beetle-vb}
+BEETLE_VB_COMMIT=${BEETLE_VB_COMMIT:-d5ae54c} # libretro/beetle-vb-libretro, v1.31.0 with its VR view (left out)
 # the PC tests' games, from where this was started (the build runs in YS_DIR)
 [[ -z ${SNES_GAME:-} ]] || SNES_GAME=$(realpath -- "$SNES_GAME")
 [[ -z ${MD_GAME:-} ]] || MD_GAME=$(realpath -- "$MD_GAME")
+[[ -z ${VB_GAME:-} ]] || VB_GAME=$(realpath -- "$VB_GAME")
 case $SYSTEM in
 saturn) APP_NAME=YmirStation TITLE_ID=PPSA98642 ;;
 pce) APP_NAME=TurboStation TITLE_ID=PPSA98643 ;;
@@ -111,6 +118,20 @@ if [[ $BSNES_COMMIT != current ]]; then
     fi
 fi
 echo "using $(git -C "$BSNES_SOURCE" log -1 --format='%h %s')"
+elif [[ $SYSTEM == vb ]]; then
+step "Beetle VB source ($BEETLE_VB_SOURCE)"
+[[ -d $BEETLE_VB_SOURCE/.git ]] || git clone https://github.com/libretro/beetle-vb-libretro.git "$BEETLE_VB_SOURCE" ||
+    { own_copy cores && [[ -d $BEETLE_VB_SOURCE/.git ]]; } || die "couldn't get Beetle VB's source"
+if [[ $BEETLE_VB_COMMIT != current ]]; then
+    git -C "$BEETLE_VB_SOURCE" cat-file -e "$BEETLE_VB_COMMIT^{commit}" 2>/dev/null ||
+        git -C "$BEETLE_VB_SOURCE" fetch --quiet origin || die "couldn't fetch Beetle VB to find $BEETLE_VB_COMMIT"
+    if [[ $(git -C "$BEETLE_VB_SOURCE" rev-parse HEAD) != $(git -C "$BEETLE_VB_SOURCE" rev-parse "$BEETLE_VB_COMMIT^{commit}") ]]; then
+        git -C "$BEETLE_VB_SOURCE" diff --quiet || die "$BEETLE_VB_SOURCE has changes of its own: commit or stash them, or build with BEETLE_VB_COMMIT=current"
+        echo "checking out Beetle VB $BEETLE_VB_COMMIT, the commit the app is tested on (BEETLE_VB_COMMIT=current to keep yours)"
+        git -C "$BEETLE_VB_SOURCE" -c advice.detachedHead=false checkout --quiet --detach "$BEETLE_VB_COMMIT"
+    fi
+fi
+echo "using $(git -C "$BEETLE_VB_SOURCE" log -1 --format='%h %s')"
 elif [[ $SYSTEM == saturn ]]; then
 step "Ymir source ($YMIR_SOURCE)"
 [[ -d $YMIR_SOURCE/.git ]] || git clone https://github.com/ymir-emu/Ymir.git "$YMIR_SOURCE" ||
@@ -228,8 +249,14 @@ if [[ $SYSTEM == snes ]]; then
         die "the PC test failed (its output says why)"
 fi
 
+if [[ $SYSTEM == vb && -n ${VB_GAME:-} ]]; then
+    step "PC test of the Beetle VB core: $VB_GAME"
+    BEETLE_VB_SOURCE="$BEETLE_VB_SOURCE" bash tools/test-beetle-vb.sh "$VB_GAME" ||
+        die "the PC test failed (its output says why)"
+fi
+
 step "Building $APP_NAME"
-export YMIR_SOURCE GEARGRAFX_SOURCE BLASTEM_SOURCE BSNES_SOURCE SYSTEM
+export YMIR_SOURCE GEARGRAFX_SOURCE BLASTEM_SOURCE BSNES_SOURCE BEETLE_VB_SOURCE SYSTEM
 make
 
 zip=dist/$TITLE_ID.zip
