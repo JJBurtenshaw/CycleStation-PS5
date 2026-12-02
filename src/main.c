@@ -3362,18 +3362,7 @@ static void game_screen(PadState *pads)
     static uint32_t combo_all_prev;
     uint32_t newly = touch ? all & ~combo_all_prev : 0;
     combo_all_prev = all;
-#if defined(STATION_VR)
-    const uint32_t combo_keys = BIT(BTN_SQUARE) | BIT(BTN_TRIANGLE) | BIT(BTN_CIRCLE) | BIT(BTN_CROSS);
-    /* RedStation: touchpad + Cross: the headset's screen in front of you again */
-    if ((newly & BIT(BTN_CROSS)) && vr_state() == VR_ON && !app.global.vr_follow)
-    {
-        vr_recentre();
-        app_toast("PS VR2: the screen is in front of you");
-        sfx_play(SFX_CLICK);
-    }
-#else
     const uint32_t combo_keys = BIT(BTN_SQUARE) | BIT(BTN_TRIANGLE) | BIT(BTN_CIRCLE);
-#endif
     if (touch && !chord && (all & combo_keys))
         touch_used[0] = true;
     if (newly & BIT(BTN_SQUARE))
@@ -3977,6 +3966,54 @@ static int stop_services(void *done)
 }
 #endif
 
+#if defined(STATION_VR)
+/* RedStation, with the PS VR2's screen fixed in the room: Options held for a second puts it in front of you again, as
+ * in the headset's own games. Held back while it's down, so the hold reaches nothing else; a shorter press reaches the
+ * game (Start) or the screen when it's let go, as a press of a few frames. Touchpad + Options (the game menu) is let
+ * through as it is. */
+static void vr_options_hold(PadState *pads)
+{
+    static uint64_t since[SwanStationPS5_MAX_PADS];
+    static bool done[SwanStationPS5_MAX_PADS];
+    static int pulse[SwanStationPS5_MAX_PADS];
+    const bool active = vr_state() == VR_ON && !app.global.vr_follow;
+    const uint64_t now = plat_ticks_us();
+    for (int i = 0; i < SwanStationPS5_MAX_PADS; ++i)
+    {
+        uint32_t *b = &pads[i].buttons;
+        const bool down = (*b & BIT(BTN_START)) != 0;
+        if (down && active && !(*b & BIT(BTN_MENU)) && (since[i] || !pulse[i]))
+        {
+            if (!since[i])
+                since[i] = now, done[i] = false;
+            if (!done[i] && now - since[i] >= 1000000)
+            {
+                done[i] = true;
+                vr_recentre();
+                app_toast("PS VR2: the screen is in front of you");
+                sfx_play(SFX_CLICK);
+            }
+            *b &= ~BIT(BTN_START);
+            continue;
+        }
+        if (since[i] && !down && !done[i])
+            pulse[i] = 6; /* a short press: let go, so it goes on now */
+        if (since[i] && down)
+        {
+            done[i] = true; /* the touchpad came down too (the game menu), or the headset went: Options as it is, and
+                             * nothing more when it's let go */
+            continue;
+        }
+        since[i] = 0;
+        if (pulse[i] > 0)
+        {
+            *b |= BIT(BTN_START);
+            --pulse[i];
+        }
+    }
+}
+#endif
+
 int main(int argc, char **argv)
 {
     for (int i = 1; i < argc; ++i)
@@ -4286,6 +4323,9 @@ int main(int argc, char **argv)
         part_end(0, &part_t);
         const uint64_t p1_cpu = thread_cpu_us();
         plat_poll(pads, &quit);
+#if defined(STATION_VR)
+        vr_options_hold(pads);
+#endif
         {
             static uint64_t poll_worst_local;
             const uint64_t polled = plat_ticks_us() - part_t;

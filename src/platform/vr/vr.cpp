@@ -16,8 +16,9 @@
  *     on a screen in front of each eye, coloured as the LEDs; the headset switched off ends the session (the TV goes
  *     on as ever) and the probe starts again.
  *
- * The screen: head-locked (it stays in front of the eyes wherever the head turns, as in the Virtual Boy), because
- * each frame is submitted with the pose it was predicted for, so reprojection holds it there. Its width is an angle
+ * The screen: fixed in the room (Settings > PS VR2 > Screen, the default; drawn from where the eyes are each frame:
+ * "the screen fixed in the room", below), or following the head (it stays in front of the eyes wherever the head
+ * turns, as in the Virtual Boy), the frame submitted with the pose it was predicted for, so reprojection holds it there. Its width is an angle
  * (Settings > PS VR2 > Screen size), its distance (Distance) where the two eyes' screens converge: each eye's
  * picture sits half the eyes' distance apart (63 mm) at that distance, so the Virtual Boy's own parallax is depth
  * around it. Placed by the headset's own field of view (hmd2::field_of_view: the tangents out, in, up and down).
@@ -154,7 +155,8 @@ uint8_t *mirror; /* the interface's picture, RGBA */
 int mirror_w, mirror_h;
 uint32_t eye_serial, mirror_serial; /* 0: none (the game's eyes, the interface's picture) */
 uint32_t content_serial = 1;           /* what scratch holds: changes with either, the colour or the mode */
-bool render_due = true;                /* scratch to be drawn whatever came (a new geometry) */
+bool render_due = true;                /* scratch to be drawn again (new content, or a new geometry) */
+int texture_mode = -1;                 /* the mode the content was last fetched for */
 uint32_t lut[256];
 int lut_colour = -1;
 
@@ -326,46 +328,479 @@ void draw(const hmd2::EyeBuffer &buffer, int mode)
     d.serial = content_serial;
 }
 
-/* The screen's place in the room: where the head was, facing as it faced, level (its heading kept, its tilt and roll
- * left out, so the screen stands upright). Each frame is submitted as drawn from it (hmd2::set_frame_pose), and
- * reprojection turns the picture by however far the head has moved since: the screen stays put, and each eye keeps
- * its own picture, so the depth is the game's as before. */
-hmd2::Pose anchor;
-bool have_anchor, recentre_due = true;
+/* ---------------------------------------------------------------- the screen fixed in the room
+ * The screen is a flat rectangle in the room, upright, facing where the head faced when it was placed, at the chosen
+ * distance in front of where the head was. Each frame both eyes are drawn as they see it from where they are now (the
+ * pose hmd2 predicted for the frame, the one the frame is submitted with), so reprojection only has the last few
+ * milliseconds to correct and never has to show anything from outside the picture. Each eye still gets its own
+ * picture of the game on the screen, so the depth is the game's, as in Follows your head.
+ *
+ * Hmd2's poses: metres, +y up, forward along -z, the head's rotation in tracker space (x, y, z, w). The tracker starts
+ * in a frame of its own and re-anchors a second or two later (Photo Splat VR's logs: 90-98 degrees in a single sample,
+ * the head not having moved), so the screen is placed only once the pose has held still for half a second, and placed
+ * again in front of the head when a sample jumps faster than a head can turn. Until then the screen follows the head. */
+constexpr uint64_t kPlaceStableUs = 500000;
+constexpr float kPlaceJumpDegrees = 10.0f, kPlaceJumpMetres = 0.04f;
+constexpr float kReanchorDegrees = 25.0f, kReanchorDegreesPerSecond = 1200.0f;
+
+struct Placement
+{
+    bool placed = false, have_prev = false, steady = false, now_asked = false;
+    float pos[3] = {0, 0, 0}, yaw = 0.0f; /* the head's position and heading when placed */
+    hmd2::Pose prev;
+    uint64_t prev_us = 0, steady_since = 0;
+};
+Placement placement;
 unsigned recentre_seen;
 
-hmd2::Pose level(const hmd2::Pose &head)
+void rotation(const float q[4], float m[9]) /* row-major: tracker = m * head */
 {
-    const float x = head.quat[0], y = head.quat[1], z = head.quat[2], w = head.quat[3];
-    /* forward = R * (0, 0, -1); a turn of t about the vertical axis sends it to (-sin t, 0, -cos t) */
-    const float fx = -2.0f * (x * z + y * w), fz = -(1.0f - 2.0f * (x * x + y * y));
-    const float t = atan2f(-fx, -fz);
-    hmd2::Pose out = head;
-    out.quat[0] = 0.0f, out.quat[1] = sinf(t * 0.5f), out.quat[2] = 0.0f, out.quat[3] = cosf(t * 0.5f);
-    return out;
+    float x = q[0], y = q[1], z = q[2], w = q[3];
+    const float n = sqrtf(x * x + y * y + z * z + w * w);
+    if (n > 1e-6f)
+        x /= n, y /= n, z /= n, w /= n;
+    m[0] = 1 - 2 * (y * y + z * z), m[1] = 2 * (x * y - z * w), m[2] = 2 * (x * z + y * w);
+    m[3] = 2 * (x * y + z * w), m[4] = 1 - 2 * (x * x + z * z), m[5] = 2 * (y * z - x * w);
+    m[6] = 2 * (x * z - y * w), m[7] = 2 * (y * z + x * w), m[8] = 1 - 2 * (x * x + y * y);
 }
 
-void place_screen()
+float pose_degrees(const hmd2::Pose &a, const hmd2::Pose &b)
 {
+    float d = fabsf(a.quat[0] * b.quat[0] + a.quat[1] * b.quat[1] + a.quat[2] * b.quat[2] + a.quat[3] * b.quat[3]);
+    d = d > 1.0f ? 1.0f : d;
+    return 2.0f * acosf(d) * 57.29578f;
+}
+
+void place(const hmd2::Pose &head, const char *why)
+{
+    float m[9];
+    rotation(head.quat, m);
+    /* the heading: the forward direction (-z) flattened; a turn of t about +y sends -z to (-sin t, 0, -cos t) */
+    placement.yaw = atan2f(m[2], m[8]);
+    memcpy(placement.pos, head.pos, sizeof placement.pos);
+    placement.placed = true;
+    SwanStationPS5_log("vr: the screen placed in the room (%s): in front of (%.2f, %.2f, %.2f), facing %.0f degrees", why,
+                       head.pos[0], head.pos[1], head.pos[2], placement.yaw * 57.29578f);
+}
+
+/* every frame, the predicted pose: places the screen when it's due; true when it's placed */
+bool track(const hmd2::Pose &head, uint64_t now)
+{
+    Placement &p = placement;
     const unsigned asked = recentre_asked;
     if (asked != recentre_seen)
-        recentre_seen = asked, recentre_due = true;
+        recentre_seen = asked, p.now_asked = true;
     if (want_follow)
     {
-        recentre_due = true; /* fixed again later: in front of wherever the head is then */
-        return;
+        p.placed = false, p.now_asked = false; /* placed again, once the pose is steady, when fixed is chosen */
     }
-    const hmd2::Pose head = hmd2::predicted_pose();
-    if (recentre_due && head.tracked)
+    if (!head.tracked)
     {
-        anchor = level(head);
-        have_anchor = true;
-        recentre_due = false;
-        SwanStationPS5_log("vr: screen placed at (%.2f, %.2f, %.2f), facing %.0f degrees", anchor.pos[0], anchor.pos[1],
-                           anchor.pos[2], 2.0f * atan2f(anchor.quat[1], anchor.quat[3]) * 57.29578f);
+        p.have_prev = false, p.steady = false;
+        return p.placed && !want_follow;
     }
-    if (have_anchor)
-        hmd2::set_frame_pose(anchor);
+    if (p.have_prev)
+    {
+        const float degrees = pose_degrees(p.prev, head);
+        const float dx = head.pos[0] - p.prev.pos[0], dy = head.pos[1] - p.prev.pos[1], dz = head.pos[2] - p.prev.pos[2];
+        const float metres = sqrtf(dx * dx + dy * dy + dz * dz);
+        const float seconds = (float)(now - p.prev_us) * 1e-6f;
+        if (p.placed && degrees >= kReanchorDegrees && seconds > 0.0f && degrees / seconds >= kReanchorDegreesPerSecond)
+        {
+            SwanStationPS5_log("vr: the tracker re-anchored (%.0f degrees in %.0f ms): the screen goes in front again",
+                               degrees, seconds * 1000.0f);
+            p.placed = false, p.steady = false;
+        }
+        if (degrees > kPlaceJumpDegrees || metres > kPlaceJumpMetres)
+            p.steady = false;
+    }
+    if (!p.steady)
+        p.steady = true, p.steady_since = now;
+    p.prev = head, p.have_prev = true, p.prev_us = now;
+    if (want_follow)
+        return false;
+    if (p.now_asked)
+    {
+        p.now_asked = false;
+        place(head, "Options held");
+    }
+    else if (!p.placed && now - p.steady_since >= kPlaceStableUs)
+        place(head, "the pose steady");
+    return p.placed;
+}
+
+/* the tiled buffer's byte offsets, split so a pixel's is rows[y] + cols[x] + (row_bits[y] ^ col_bits[x]) */
+uint32_t *col_tile, *col_bits, *row_tile, *row_bits;
+uint32_t tiles_width;
+
+bool build_offsets(uint32_t width, uint32_t height)
+{
+    if (col_tile && tiles_width == width)
+        return true;
+    free(col_tile), free(col_bits), free(row_tile), free(row_bits);
+    col_tile = (uint32_t *)malloc(4u * width), col_bits = (uint32_t *)malloc(4u * width);
+    row_tile = (uint32_t *)malloc(4u * height), row_bits = (uint32_t *)malloc(4u * height);
+    if (!col_tile || !col_bits || !row_tile || !row_bits)
+    {
+        free(col_tile), free(col_bits), free(row_tile), free(row_bits);
+        col_tile = col_bits = row_tile = row_bits = nullptr;
+        return false;
+    }
+    /* hmd2::pixel_offset: (tile << 16) + the XOR of x's and y's bits inside the tile; tile = (y >> 7) * per_row + (x >> 7) */
+    const uint32_t per_row = (width + 127u) >> 7;
+    for (uint32_t x = 0; x < width; ++x)
+    {
+        col_tile[x] = (x >> 7) << 16;
+        col_bits[x] = (uint32_t)hmd2::pixel_offset(x & 127u, 0, width);
+    }
+    for (uint32_t y = 0; y < height; ++y)
+    {
+        row_tile[y] = ((y >> 7) * per_row) << 16;
+        row_bits[y] = (uint32_t)hmd2::pixel_offset(0, y & 127u, width);
+    }
+    tiles_width = width;
+    return true;
+}
+
+/* the pictures to draw from, in the buffer's pixel format, with a black border a texel wide (so the screen's edges are
+ * smoothed like the lines between its pixels): the game's two eyes, or the interface (both eyes the first) */
+uint32_t *texture[2];
+int texture_w, texture_h; /* without the border */
+bool texture_due = true;
+
+bool build_textures(int mode)
+{
+    const int w = mode == MODE_UI ? mirror_w : STEREO_EYE_W, h = mode == MODE_UI ? mirror_h : STEREO_EYE_H;
+    const bool have = mode == MODE_UI ? (mirror_serial && mirror_w > 0 && mirror_h > 0) : eye_serial != 0;
+    const int tw = (have ? w : 16) + 2, th = (have ? h : 9) + 2;
+    for (int e = 0; e < 2; ++e)
+    {
+        free(texture[e]);
+        texture[e] = (uint32_t *)malloc(sizeof(uint32_t) * (size_t)tw * th);
+        if (!texture[e])
+            return false;
+        const uint32_t black = hmd2::pixel(0, 0, 0), idle = hmd2::pixel(28, 0, 0);
+        uint32_t *t = texture[e];
+        for (int i = 0; i < tw * th; ++i)
+            t[i] = black;
+        for (int y = 0; y < th - 2; ++y)
+        {
+            uint32_t *o = &t[(size_t)(y + 1) * tw + 1];
+            if (!have)
+                for (int x = 0; x < tw - 2; ++x)
+                    o[x] = idle;
+            else if (mode == MODE_UI)
+            {
+                const uint8_t *r = &mirror[(size_t)y * w * 4];
+                for (int x = 0; x < w; ++x)
+                    o[x] = hmd2::pixel(r[x * 4], r[x * 4 + 1], r[x * 4 + 2]);
+            }
+            else
+            {
+                const uint8_t *r = &(e == 0 ? eye_left : eye_right)[(size_t)y * STEREO_EYE_W];
+                for (int x = 0; x < w; ++x)
+                    o[x] = lut[r[x]];
+            }
+        }
+    }
+    /* a missing picture is the screen's shape, dim: 16:9 or the Virtual Boy's 12:7 */
+    texture_w = have ? w : (mode == MODE_UI ? 16 : 12);
+    texture_h = have ? h : (mode == MODE_UI ? 9 : 7);
+    if (!have)
+        texture_w = tw - 2, texture_h = th - 2; /* (the texels are only ever the one colour) */
+    return true;
+}
+
+inline uint32_t mix(uint32_t p, uint32_t q, uint32_t w) /* w 0..256 towards q, channel by channel */
+{
+    const uint32_t rb = (((p & 0xff00ffu) * (256u - w) + (q & 0xff00ffu) * w) >> 8) & 0xff00ffu;
+    const uint32_t g = (((p >> 8) & 0xff00ffu) * (256u - w) + ((q >> 8) & 0xff00ffu) * w) & 0xff00ff00u;
+    return rb | g;
+}
+
+/* per eye buffer, per eye: the box last drawn (to blacken where the screen was); clean: everything else is black */
+struct Box
+{
+    int x0 = 0, y0 = 0, x1 = 0, y1 = 0;
+};
+Box fixed_box[4][2];
+bool fixed_clean[4];
+uint64_t fixed_us, fixed_worst_us;
+int fixed_frames;
+
+/* A second thread for the right eye, so both are drawn at once */
+struct Helper
+{
+    pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
+    pthread_cond_t wake = PTHREAD_COND_INITIALIZER, finished = PTHREAD_COND_INITIALIZER;
+    void (*fn)(void *) = nullptr;
+    void *arg = nullptr;
+    unsigned asked = 0, done = 0;
+    bool started = false, failed = false, busy = false;
+    pthread_t thread;
+} helper;
+
+void *helper_main(void *)
+{
+    pthread_mutex_lock(&helper.lock);
+    for (;;)
+    {
+        while (helper.done == helper.asked)
+            pthread_cond_wait(&helper.wake, &helper.lock);
+        void (*fn)(void *) = helper.fn;
+        void *arg = helper.arg;
+        pthread_mutex_unlock(&helper.lock);
+        fn(arg);
+        pthread_mutex_lock(&helper.lock);
+        helper.done = helper.asked;
+        pthread_cond_signal(&helper.finished);
+    }
+    return nullptr;
+}
+
+bool helper_run(void (*fn)(void *), void *arg)
+{
+    if (!helper.started && !helper.failed)
+    {
+        pthread_attr_t attr;
+        pthread_attr_init(&attr);
+        pthread_attr_setstacksize(&attr, 256 * 1024);
+        helper.started = pthread_create(&helper.thread, &attr, helper_main, nullptr) == 0;
+        helper.failed = !helper.started;
+        pthread_attr_destroy(&attr);
+        SwanStationPS5_log("vr: %s", helper.started ? "the second drawing thread started" : "no second drawing thread: one eye after the other");
+    }
+    if (!helper.started)
+        return false;
+    pthread_mutex_lock(&helper.lock);
+    helper.fn = fn, helper.arg = arg;
+    ++helper.asked;
+    helper.busy = true;
+    pthread_cond_signal(&helper.wake);
+    pthread_mutex_unlock(&helper.lock);
+    return true;
+}
+
+void helper_wait()
+{
+    if (!helper.busy)
+        return;
+    pthread_mutex_lock(&helper.lock);
+    while (helper.done != helper.asked)
+        pthread_cond_wait(&helper.finished, &helper.lock);
+    helper.busy = false;
+    pthread_mutex_unlock(&helper.lock);
+}
+
+void draw_fixed(const hmd2::EyeBuffer &buffer, int mode, const hmd2::Pose &head, int size, int distance)
+{
+    const int at = buffer.index >= 0 && buffer.index < 4 ? buffer.index : 0;
+    const int eye_w = hmd2::eye_size(), eye_h = hmd2::eye_height();
+    const uint64_t began = now_us();
+    if (!fixed_clean[at])
+    {
+        const uint32_t black = hmd2::pixel(0, 0, 0);
+        uint32_t *words = (uint32_t *)buffer.pixels;
+        const size_t n = hmd2::image_bytes() / 4;
+        for (size_t i = 0; i < n; ++i)
+            words[i] = black;
+        fixed_box[at][0] = fixed_box[at][1] = Box();
+        fixed_clean[at] = true;
+    }
+    drawn[at].version = ~0u; /* Follows your head clears this buffer again before it draws in it */
+    hmd2::Fov fov = hmd2::field_of_view();
+    if (!(fov.out > 0.1f && fov.in > 0.1f && fov.top > 0.1f && fov.bottom > 0.1f))
+        fov = {1.2f, 1.2f, 1.2f, 1.2f};
+
+    /* the screen: centre, half sizes (metres) and axes; its heading's rotation is about +y */
+    const float d = kDistanceMetres[distance % 3];
+    const float hw = d * tanf(kSizeDegrees[size & 3] * 3.14159265f / 360.0f);
+    const float hh = hw * (float)texture_h / (float)texture_w;
+    const float cy = cosf(placement.yaw), sy = sinf(placement.yaw);
+    const float a[9] = {cy, 0, sy, 0, 1, 0, -sy, 0, cy}; /* the screen's rotation, row-major */
+    const float centre[3] = {placement.pos[0] - sy * d, placement.pos[1], placement.pos[2] - cy * d};
+    float r[9];
+    rotation(head.quat, r);
+    /* m = a^T r: the head's axes in the screen's frame */
+    float m[9];
+    for (int i = 0; i < 3; ++i)
+        for (int j = 0; j < 3; ++j)
+            m[i * 3 + j] = a[0 * 3 + i] * r[0 * 3 + j] + a[1 * 3 + i] * r[1 * 3 + j] + a[2 * 3 + i] * r[2 * 3 + j];
+    const uint32_t black = hmd2::pixel(0, 0, 0);
+    const int tw = texture_w + 2;
+
+    auto eye_pass = [&](int e) {
+        /* the eye: half the eyes' distance to the head's left or right, in the screen's frame (the screen's middle at 0,
+         * its face towards +z) */
+        const float side = e == 0 ? -kHalfIpd : kHalfIpd;
+        float world[3], eye[3];
+        for (int i = 0; i < 3; ++i)
+            world[i] = head.pos[i] + r[i * 3 + 0] * side - centre[i];
+        for (int i = 0; i < 3; ++i)
+            eye[i] = a[0 * 3 + i] * world[0] + a[1 * 3 + i] * world[1] + a[2 * 3 + i] * world[2];
+        const float left = e == 0 ? fov.out : fov.in, right = e == 0 ? fov.in : fov.out;
+        const float kx = (left + right) / (float)eye_w, ky = (fov.top + fov.bottom) / (float)eye_h;
+
+        /* where the screen's corners fall in this eye (a texel's border more), the box drawn this frame */
+        Box box;
+        bool whole = false, any = eye[2] > 0.01f; /* (from behind the screen, nothing) */
+        float bx0 = 1e9f, by0 = 1e9f, bx1 = -1e9f, by1 = -1e9f;
+        for (int c = 0; c < 4 && any; ++c)
+        {
+            const float u = (c & 1 ? 1.0f : -1.0f) * hw * (1.0f + 2.0f / texture_w);
+            const float v = (c & 2 ? 1.0f : -1.0f) * hh * (1.0f + 2.0f / texture_h);
+            const float rel[3] = {u - eye[0], v - eye[1], -eye[2]}; /* screen frame */
+            float h[3];                                            /* head frame: m^T rel */
+            for (int i = 0; i < 3; ++i)
+                h[i] = m[0 * 3 + i] * rel[0] + m[1 * 3 + i] * rel[1] + m[2 * 3 + i] * rel[2];
+            if (h[2] > -0.02f)
+            {
+                whole = true; /* a corner beside or behind the eye: the whole eye looked at */
+                break;
+            }
+            const float px = (h[0] / -h[2] + left) / kx, py = (fov.top - h[1] / -h[2]) / ky;
+            bx0 = fminf(bx0, px), bx1 = fmaxf(bx1, px), by0 = fminf(by0, py), by1 = fmaxf(by1, py);
+        }
+        if (any)
+        {
+            if (whole)
+                box = {0, 0, eye_w, eye_h};
+            else
+            {
+                box.x0 = (int)floorf(bx0) - 2, box.x1 = (int)ceilf(bx1) + 2;
+                box.y0 = (int)floorf(by0) - 2, box.y1 = (int)ceilf(by1) + 2;
+                box.x0 = box.x0 < 0 ? 0 : box.x0 > eye_w ? eye_w : box.x0;
+                box.x1 = box.x1 < 0 ? 0 : box.x1 > eye_w ? eye_w : box.x1;
+                box.y0 = box.y0 < 0 ? 0 : box.y0 > eye_h ? eye_h : box.y0;
+                box.y1 = box.y1 < 0 ? 0 : box.y1 > eye_h ? eye_h : box.y1;
+            }
+        }
+        const Box old = fixed_box[at][e];
+        const bool has_new = box.x1 > box.x0 && box.y1 > box.y0, has_old = old.x1 > old.x0 && old.y1 > old.y0;
+        Box all = has_new ? box : old;
+        if (has_new && has_old)
+            all = {box.x0 < old.x0 ? box.x0 : old.x0, box.y0 < old.y0 ? box.y0 : old.y0,
+                   box.x1 > old.x1 ? box.x1 : old.x1, box.y1 > old.y1 ? box.y1 : old.y1};
+        fixed_box[at][e] = has_new ? box : Box();
+        if (!has_new && !has_old)
+            return;
+
+        /* each pixel's ray, in the screen's frame: dir = c0 + tx * c1 + ty * c2 (the head's -z, x and y) */
+        const float c1[3] = {m[0], m[3], m[6]}, c2[3] = {m[1], m[4], m[7]}, c0[3] = {-m[2], -m[5], -m[8]};
+        const uint32_t *tex = texture[mode == MODE_UI ? 0 : e];
+        /* screen pixels to a texel, for the sharpness (seen head-on from here) */
+        const float dist = sqrtf(eye[0] * eye[0] + eye[1] * eye[1] + eye[2] * eye[2]);
+        const float sharp = (2.0f * hw / dist) / kx / (float)texture_w;
+        const float to_u = 0.5f * texture_w / hw, to_v = 0.5f * texture_h / hh;
+        /* the sharp-bilinear weight for each 1/256 of a texel (the same for the whole frame) */
+        uint16_t weight[256];
+        for (int i = 0; i < 256; ++i)
+        {
+            float f = ((float)i + 0.5f) / 256.0f;
+            if (sharp > 1.0f)
+                f = fminf(fmaxf((f - 0.5f) * sharp + 0.5f, 0.0f), 1.0f);
+            weight[i] = (uint16_t)(f * 256.0f + 0.5f);
+        }
+        const float sx = kx * c1[0], sy2 = kx * c1[1], sz = kx * c1[2];
+        const uint32_t max_a = (uint32_t)texture_w, max_b = (uint32_t)texture_h;
+        for (int y = all.y0; y < all.y1; ++y)
+        {
+            const uint32_t rt = row_tile[y], rb = row_bits[y];
+            uint32_t *const out = (uint32_t *)buffer.pixels;
+#define PUT(x, v)                                                                                                     \
+    do                                                                                                                \
+    {                                                                                                                 \
+        const uint32_t gx_ = (uint32_t)(e * eye_w + (x));                                                             \
+        out[(rt + col_tile[gx_] + (rb ^ col_bits[gx_])) >> 2] = (v);                                                  \
+    } while (0)
+            const bool row_in = has_new && y >= box.y0 && y < box.y1;
+            const int in0 = row_in ? box.x0 : all.x1, in1 = row_in ? box.x1 : all.x1;
+            for (int x = all.x0; x < in0; ++x)
+                PUT(x, black);
+            /* the ray at a column of this row, met with the screen: the texel position (16.16, the border's +1) */
+            const float ty = fov.top - ((float)y + 0.5f) * ky;
+            const float rx = c0[0] + ty * c2[0] - left * c1[0], ry = c0[1] + ty * c2[1] - left * c1[1],
+                        rz = c0[2] + ty * c2[2] - left * c1[2];
+            auto at = [&](int x, int32_t &u, int32_t &v) {
+                const float k = (float)x + 0.5f;
+                const float dz = rz + k * sz;
+                if (!(dz < -1e-6f))
+                    return false;
+                const float t = -eye[2] / dz;
+                const float fu = (eye[0] + t * (rx + k * sx)) * to_u + 0.5f * texture_w + 0.5f;
+                const float fv = (hh - (eye[1] + t * (ry + k * sy2))) * to_v + 0.5f;
+                if (!(fabsf(fu) < 30000.0f && fabsf(fv) < 30000.0f))
+                    return false;
+                u = (int32_t)lrintf(fu * 65536.0f), v = (int32_t)lrintf(fv * 65536.0f);
+                return true;
+            };
+            /* exact every 16 pixels, straight steps between (the perspective's curve over 16 pixels is far below a
+             * texel's 1/256) */
+            for (int x = in0; x < in1;)
+            {
+                const int end = x + 16 < in1 ? x + 16 : in1, n = end - x;
+                int32_t u0, v0, u1, v1;
+                const bool ok0 = at(x, u0, v0), ok1 = at(end, u1, v1);
+                if (!ok0 || !ok1)
+                {
+                    for (int i = x; i < end; ++i) /* (the screen's plane edge-on or behind here: pixel by pixel) */
+                    {
+                        int32_t u, v;
+                        uint32_t value = black;
+                        if (at(i, u, v))
+                        {
+                            const uint32_t ia = (uint32_t)(u >> 16), ib = (uint32_t)(v >> 16);
+                            if (u >= 0 && v >= 0 && ia <= max_a && ib <= max_b)
+                            {
+                                const uint32_t *p = &tex[(size_t)ib * tw + ia];
+                                const uint32_t wa = weight[(u >> 8) & 255], wb = weight[(v >> 8) & 255];
+                                value = mix(mix(p[0], p[1], wa), mix(p[tw], p[tw + 1], wa), wb) | 0xff000000u;
+                            }
+                        }
+                        PUT(i, value);
+                    }
+                    x = end;
+                    continue;
+                }
+                const int32_t du = (u1 - u0) / (end - x), dv = (v1 - v0) / (end - x);
+                int32_t u = u0, v = v0;
+                for (int i = 0; i < n; ++i, u += du, v += dv)
+                {
+                    uint32_t value = black;
+                    const uint32_t ia = (uint32_t)(u >> 16), ib = (uint32_t)(v >> 16);
+                    if (u >= 0 && v >= 0 && ia <= max_a && ib <= max_b)
+                    {
+                        const uint32_t *p = &tex[(size_t)ib * tw + ia];
+                        const uint32_t wa = weight[(u >> 8) & 255], wb = weight[(v >> 8) & 255];
+                        value = mix(mix(p[0], p[1], wa), mix(p[tw], p[tw + 1], wa), wb) | 0xff000000u;
+                    }
+                    PUT(x + i, value);
+                }
+                x = end;
+            }
+            for (int x = in1; x < all.x1; ++x)
+                PUT(x, black);
+#undef PUT
+        }
+    };
+    /* the right eye on the helper thread while this one draws the left */
+    struct Call
+    {
+        static void run(void *f) { (*(decltype(eye_pass) *)f)(1); }
+    };
+    if (!helper_run(Call::run, &eye_pass))
+        eye_pass(1);
+    eye_pass(0);
+    helper_wait();
+    const uint64_t took = now_us() - began;
+    fixed_us += took;
+    fixed_worst_us = took > fixed_worst_us ? took : fixed_worst_us;
+    if (++fixed_frames == 600)
+    {
+        SwanStationPS5_log("vr: the screen in the room drawn in %.1f ms a frame (the slowest %.1f ms)",
+                           fixed_us / 600.0 / 1000.0, fixed_worst_us / 1000.0);
+        fixed_frames = 0, fixed_us = fixed_worst_us = 0;
+    }
 }
 
 void end_session(VrState next)
@@ -375,8 +810,10 @@ void end_session(VrState next)
     for (Drawn &d : drawn)
         d = Drawn();
     geometry_size = geometry_distance = geometry_mode = -1;
-    have_anchor = false;
-    recentre_due = true; /* the next session's screen in front of the head as it starts */
+    placement = Placement(); /* the next session's screen placed once its pose is steady */
+    for (int i = 0; i < 4; ++i)
+        fixed_clean[i] = false, fixed_box[i][0] = fixed_box[i][1] = Box();
+    texture_due = true;
     state = next;
     SwanStationPS5_log("vr: session ended (%s)", next == VR_OFF ? "turned off" : "headset gone");
 }
@@ -445,23 +882,14 @@ void *run(void *)
             continue;
         }
         failures = 0;
-        place_screen();
         hmd2::EyeBuffer buffer = hmd2::acquire();
+        const hmd2::Pose head = hmd2::predicted_pose();
+        const bool fixed = track(head, now_us());
         const int mode = want_ui ? MODE_UI : MODE_GAME;
         const int size = want_size, distance = want_distance, colour = want_colour;
-        if (buffer.pixels && (mode != geometry_mode || size != geometry_size || distance != geometry_distance))
-        {
-            if (build_geometry(mode, size, distance, buffer.width))
-                render_due = true; /* drawn again from the start */
-            else
-            {
-                free_geometry();
-                geometry_mode = -1;
-                buffer.pixels = nullptr; /* (out of memory: the frame goes as it was) */
-            }
-        }
         if (buffer.pixels)
         {
+            /* what's to be shown: the game's eyes or the interface's picture, when new */
             bool changed = false;
             if (mode == MODE_GAME)
             {
@@ -469,9 +897,7 @@ void *run(void *)
                     build_lut(colour), changed = true;
                 const uint32_t was = eye_serial;
                 eye_serial = stereo_copy_eyes(eye_left, eye_right, eye_serial);
-                changed |= eye_serial != was || render_due;
-                if (changed)
-                    render_game();
+                changed |= eye_serial != was;
             }
             else
             {
@@ -482,14 +908,50 @@ void *run(void *)
                     mirror_serial = vkp_mirror_copy(mirror, &mirror_w, &mirror_h, mirror_serial);
                 if (mirror_w * mirror_h > kMirrorMax)
                     mirror_serial = 0;
-                changed = mirror_serial != was || render_due;
-                if (changed)
-                    render_ui();
+                changed = mirror_serial != was;
             }
-            render_due = false;
-            if (changed && ++content_serial == ~0u)
-                content_serial = 2;
-            draw(buffer, mode);
+            if (mode != texture_mode)
+                changed = true, texture_mode = mode;
+            if (changed)
+                render_due = true, texture_due = true;
+
+            if (fixed && build_offsets(buffer.width, (uint32_t)hmd2::eye_height()))
+            {
+                if (texture_due && build_textures(mode))
+                    texture_due = false;
+                if (!texture_due)
+                    draw_fixed(buffer, mode, head, size, distance);
+            }
+            else
+            {
+                /* following the head: the screen at one place in the buffer, drawn again only when it changed */
+                fixed_clean[buffer.index >= 0 && buffer.index < 4 ? buffer.index : 0] = false;
+                if (mode != geometry_mode || size != geometry_size || distance != geometry_distance)
+                {
+                    if (build_geometry(mode, size, distance, buffer.width))
+                        render_due = true;
+                    else
+                    {
+                        free_geometry();
+                        geometry_mode = -1;
+                        buffer.pixels = nullptr; /* (out of memory: the frame goes as it was) */
+                    }
+                }
+                if (buffer.pixels)
+                {
+                    if (render_due)
+                    {
+                        if (mode == MODE_GAME)
+                            render_game();
+                        else
+                            render_ui();
+                        if (++content_serial == ~0u)
+                            content_serial = 2;
+                    }
+                    render_due = false;
+                    draw(buffer, mode);
+                }
+            }
         }
         hmd2::submit();
 

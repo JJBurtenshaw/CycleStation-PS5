@@ -27,7 +27,7 @@ typedef enum
  * menus) instead of the game in 3D, and whether the screen moves with the head (follow) or stays fixed in the room
  * where the head faced when the headset came on (the default). The headset's thread starts the first time it's on. */
 void vr_configure(bool enabled, int size, int distance, int colour, bool interface, bool follow);
-/* The screen fixed again in front of the head, as it is now (touchpad + Cross); with follow on (the screen moving with
+/* The screen fixed again in front of the head, as it is now (Options held for a second); with follow on (the screen moving with
  * the head) there's nothing to do */
 void vr_recentre(void);
 VrState vr_state(void);

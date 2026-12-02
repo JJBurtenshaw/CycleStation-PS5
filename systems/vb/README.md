@@ -38,7 +38,7 @@ The Virtual Boy shows depth through parallax: each eye's picture is drawn a litt
 **PS VR2**: turn on Settings > PS VR2 > Use PS VR2 (or on the first start's PS VR2 page). Whenever a headset is plugged
 in and switched on, the game is in it, each eye on its own screen in the dark; the TV keeps showing the game. The screen
 stays put in the room, in front of where you faced when the headset came on, so you can turn your head and look around
-it; touchpad + Cross brings it in front of you again. Screen size (36 to 72 degrees wide), Distance (1, 2 or 4 m: the
+it; hold Options for a second to bring it in front of you again, as in the headset's own games. Screen size (36 to 72 degrees wide), Distance (1, 2 or 4 m: the
 game's own 3D sits in front of and behind it) and Screen (Fixed in the room, or Follows your head, staying in front of
 your eyes wherever you look) are beside it. Switch the headset off and the game carries on on the TV. The shelf and the
 menus are in the headset too, flat. It needs a firmware whose VR libraries the headset code knows
@@ -135,7 +135,7 @@ on L2 (L and R on L1 and R1), A on R1 and B on L1 (L and R on L2 and R2), or A o
 The right stick is the right D-pad either way.
 
 **During a game**, hold the touchpad and press: R2 fast forward, Square screenshot, Triangle start/pause the timer, Circle
-reset it, Cross (in a PS VR2 headset) the screen in front of you again. The game menu (save states, settings) opens with the buttons chosen in Settings > Controls > Game menu:
+reset it. The game menu (save states, settings) opens with the buttons chosen in Settings > Controls > Game menu:
 touchpad + R3, L3 + R3 or Options + touchpad.
 
 ## Also in the app

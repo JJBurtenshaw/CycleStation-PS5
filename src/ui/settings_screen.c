@@ -477,7 +477,7 @@ static const Row VR_ROWS[] = {
      K_CHOICE, APPLY_NOW, SP_NONE, true, INT_FIELD(vr_size), VR_SIZES, 4, 0, NULL},
     {NULL, "Distance", "How far away the screen is. The game's own 3D is in front of it and behind it: Near brings all of it closer.",
      K_CHOICE, APPLY_NOW, SP_NONE, true, INT_FIELD(vr_distance), VR_DISTANCES, 3, 0, NULL},
-    {NULL, "Screen", "Fixed in the room: the screen stays where it is when you turn your head, in front of where you faced when the headset came on; {Touchpad} + {Cross} brings it in front of you again. Follows your head: it stays in front of your eyes wherever you look.",
+    {NULL, "Screen", "Fixed in the room: the screen stays where it is when you turn your head, in front of where you faced when the headset came on; hold {Options} for a second to bring it in front of you again. Follows your head: it stays in front of your eyes wherever you look.",
      K_CHOICE, APPLY_NOW, SP_NONE, true, BOOL_FIELD(vr_follow), VR_PLACES, 2, 0, NULL},
 };
 #endif

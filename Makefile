@@ -285,7 +285,7 @@ doctor:
 	@printf '%s\n' '==> [doctor] Checking the Linux/WSL host without changing it'
 	@bash tools/doctor.sh
 
-test: test-saturn-db test-unit test-integration test-elevation test-update-check test-self-update test-black-frames test-radv-sync test-stats test-state-save test-stereo
+test: test-saturn-db test-unit test-integration test-elevation test-update-check test-self-update test-black-frames test-radv-sync test-stats test-state-save test-stereo test-vr
 
 .PHONY: test-black-frames
 # CycleStation: test cartridges checked on real consoles, run through CycleStation's bsnes on this PC
@@ -295,6 +295,13 @@ test-snes-accuracy:
 	@python3 tools/test-snes-accuracy.py --roms "$(SNES_TEST_ROMS)"
 
 # RedStation: the Virtual Boy's two eyes and the TV's views made from them (src/core/stereo.c).
+.PHONY: test-vr
+# RedStation's headset screen fixed in the room, with a fake headset (tests/test_vr_fixed.cpp)
+test-vr:
+	@mkdir -p build/tests
+	@$(HOST_CXX) -std=c++17 -O1 -pthread -Isrc tests/test_vr_fixed.cpp -o build/tests/test_vr_fixed
+	@build/tests/test_vr_fixed | tail -1
+
 .PHONY: test-stereo
 test-stereo:
 	@mkdir -p build/tests

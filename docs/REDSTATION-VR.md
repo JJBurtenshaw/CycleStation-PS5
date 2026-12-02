@@ -28,7 +28,7 @@ headset:
   screen placed by the headset's field of view, each eye's 31.5 mm to the nose's side at the chosen
   distance, nearest-neighbour (the pixels sharp), in the LEDs' colour. A buffer is drawn again only when the game drew a
   new frame. The headset switched off ends the session; the TV goes on.
-- `third_party/hmd2` is Photo Splat VR's library, with one addition (`set_frame_pose`), built only into RedStation (`hmd2_build.cpp`). The
+- `third_party/hmd2` is Photo Splat VR's library, unchanged, built only into RedStation (`hmd2_build.cpp`). The
   headset's modules are loaded at run time; the title's only new import is libSceSysmodule.
 
 Two things the PS5 needs before a title gets a headset session at all (photo-splat-vr's and HLA-PSVR2's findings; the
@@ -47,11 +47,18 @@ Since the first working test:
 - The interface in the headset: whenever the game isn't on screen (the shelf, Settings, the game menu), the TV's picture
   is scaled down on the GPU every other frame (960x540, `src/platform/vk/vk_mirror.inc`) and shown flat on a 16:9
   screen of the same size, the same in both eyes; the game in 3D as soon as it's back.
-- The screen fixed in the room (Settings > PS VR2 > Screen, the default): each frame is submitted as drawn from one pose
-  (`hmd2::set_frame_pose`, our one addition to hmd2), the head's position and heading when the session opened, level
-  (no tilt or roll). The PS5's reprojection then turns the picture by however far the head has moved since, so the
-  screen stays where it was; each eye's picture is unchanged, so the depth is the game's. Touchpad + Cross takes the
-  head's pose again (`vr_recentre`). Follows your head submits the predicted pose, as before.
+- The screen fixed in the room (Settings > PS VR2 > Screen, the default): a flat, upright rectangle in the room, at the
+  chosen distance in front of where the head was, facing where it faced (its heading only). Each frame both eyes are
+  drawn as they see it from where they are (the pose hmd2 predicted, the one the frame is submitted with): per pixel, the
+  eye's ray met with the screen's plane, sharp bilinear as before, a black texel round the picture to smooth its edges.
+  So reprojection only corrects the last few milliseconds and never shows anything from beyond the picture. (A first
+  try submitted every frame as drawn from one fixed pose and let reprojection turn it: looking away showed the other
+  eye's half of the buffer, its edges stretched, and the picture upside down behind.) The tracker starts in a frame of
+  its own and re-anchors a second or two later with a jump of about 90 degrees (Photo Splat VR's logs, and the first
+  test: the screen 90 degrees to the right), so the screen is placed once the pose has held still for half a second,
+  and again whenever a sample turns faster than a head can (25 degrees at 1200 degrees a second). Until then it
+  follows the head. Options held for a second places it in front again (`vr_recentre`), as in the headset's own games;
+  a shorter press goes on as Options when it's let go. Follows your head submits the predicted pose, as before.
 
 **To test on the console** (the log, `/data/RedStation/logs/`, has a `vr:` line for each step):
 
@@ -60,8 +67,9 @@ Since the first working test:
    in it once one starts. `vr: session open` and `vr: screen ...` give the sizes.
 3. The depth: a near thing must look near. If the depth feels inside out, the eyes are swapped (tell me).
 4. Screen size and Distance while playing: they change at once.
-5. Turn your head: the screen stays put (`vr: screen placed at ...`); touchpad + Cross brings it in front again;
-   Screen > Follows your head keeps it in front of your eyes.
+5. Turn your head: the screen stays put (`vr: the screen placed in the room ...`), nothing beside or behind it; Options
+   held for a second brings it in front again; Screen > Follows your head keeps it in front of your eyes. The log's
+   `vr: the screen in the room drawn in ... ms` every 10 s: under about 8 ms.
 6. Headset switched off and on, Use PS VR2 off and on, during a game: the game never stops.
 
 ## How the headset part fits

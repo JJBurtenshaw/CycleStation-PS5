@@ -245,12 +245,6 @@ EyeBuffer acquire();
 // advance to the next buffer.
 bool submit();
 
-// RedStation's one addition: the pose the frame begin_frame() opened is submitted as rendered from, in place of the
-// predicted one (call between begin_frame() and submit()). Reprojection then turns the image by the difference between
-// it and where the head really is, so a picture drawn as if from a fixed pose stays fixed in the room. An untracked pose
-// is ignored.
-void set_frame_pose(const Pose &pose);
-
 // The pose Hmd2 predicted for the frame begin_frame() opened (the same value
 // begin_frame() queried). Convenience for "next frame"; use the overload below
 // when you need a pose at a specific time. This is also the pose submit() hands
