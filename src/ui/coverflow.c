@@ -958,8 +958,8 @@ static void draw_case(PlatTexture *tex, const Game *g, float cx, float cy, float
         case3d_disc_art(art_get(g, ART_DISC));
         case3d_case_art(app.global.art_backs ? art_get(g, ART_BACK) : NULL,
                         app.global.art_spines ? art_get(g, ART_SPINE) : NULL);
-#if defined(STATION_BOXES)
-        /* CycleStation: the box's top end too, with the spines */
+#if defined(STATION_BOXES) && !defined(STATION_VB)
+        /* CycleStation: the box's top end too, with the spines (RedStation's: the left side alone, the rest plain) */
         case3d_top_art(app.global.art_spines ? art_get(g, ART_TOP) : NULL);
 #endif
         if (S.round > 0.001f)
