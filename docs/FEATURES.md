@@ -48,7 +48,7 @@ game's file name:
 | Covers | `media/box2dfront`, `media/covers` | `covers` | `Named_Boxarts` |
 | Gameplay screenshots | `media/screenshot`, `media/screenshots` | `screenshots` | `Named_Snaps` |
 | Title screens | `media/sstitle`, `media/titlescreens` | `titlescreens` | `Named_Titles` |
-| Disc and cartridge scans, shown as the disc or cartridge that comes out of the case (else the drawn one) | `media/support` | `physicalmedia` | |
+| Disc and cartridge scans, shown as the disc or cartridge that comes out of the case (else the drawn one) | `media/support` (Skraper's name for them) | `physicalmedia` | |
 
 **Box backs and spines** (Settings > Library > Box backs, Spines, on by default): when the selected game has its own
 box back (Skraper's `media/box2dback` or `media/boxes`, ES-DE's `backcovers`), L3, on the shelf or in its details,
@@ -68,6 +68,21 @@ Skraper's own folder names are read too: title screens in `media/screenshottitle
 `media/mix` folder sits beside it (Skraper's Recalbox layout, the mix kept apart). Without one, `media/images` is left
 alone: Skraper's RetroPie default makes it a mix of cover, screenshot and logo. The older single folder
 (`images/<game>-thumb.png`) works for covers too.
+
+Skraper's folder names don't always say what they hold. Each one, as it is in a scraped library, and where the apps
+use it:
+
+| Folder in `media` | What's in it | Where it shows |
+|---|---|---|
+| `box2dfront` (or `covers`) | box fronts | the front of each case or box on the shelf |
+| `images` | box fronts, in the Recalbox layout (beside a `mix` folder, or named with a checksum) | the same |
+| `boxes` (or `box2dback`, `box2dside`, `box2dtop`) | box backs, sides and tops | L3 turns a case round to its back; the side down its spine, the top on a box's top end |
+| `support` | **cartridge and disc scans** | the cartridge or disc that comes out of the case when a game starts |
+| `screenshot` | gameplay screenshots | a game's details |
+| `screenshottitle` (or `sstitle`) | title screens | a game's details |
+| `wheels` (or `wheel`) | logos | beside the selected game's name |
+
+The apps look their best with real box art, so the READMEs recommend scraping with Skraper (ScreenScraper's art).
 
 They come before anything downloaded, and work with downloads off; a cover picked on the shelf, or an image named like
 the game next to it, still comes first. A copy sized for the screen (covers up to 1080 pixels high, the interface's own

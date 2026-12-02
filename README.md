@@ -80,7 +80,7 @@ it round to its back, Triangle opens it.
   console's memory as you play, so a game that jumps across its disc doesn't stutter (Settings > System).
 - **Your scraped art**: covers, box backs, spines, screenshots, title screens and disc and cartridge scans already
   scraped with Skraper, Skyscraper, ES-DE or RetroArch, beside your games, are used before anything downloaded
-  (Settings > Library > Use scraped art beside games).
+  (Settings > Library > Use scraped art beside games) (see *Covers: scrape your games with Skraper*).
 - **Zipped games and BIOS packs**: in the apps, a zipped game plays as it is, and a zip in the BIOS folder counts as
   the files in it.
 - **Settings from your phone**: every setting is also on a page in your phone's or computer's browser, on the same
@@ -131,6 +131,28 @@ More detail: [`docs/FEATURES.md`](docs/FEATURES.md).
 
 Also read: on USB drives and extended storage (`/mnt/usb0` to `/mnt/usb7`, `/mnt/ext0`, `/mnt/ext1`) a `stub/` or
 `StubStation/` folder (Settings > System > Games folder on drives), and the NFS shares of Settings > System > NFS shares.
+
+## Covers: scrape your games with Skraper
+
+Your games look their best with real box art, so if you can, scrape them with
+[Skraper](https://www.skraper.net/) (art from [ScreenScraper](https://www.screenscraper.fr/)) and keep its `media`
+folder beside your games: in the games' folder, or the one above it. StubStation uses it before anything it downloads,
+with downloads off too, from the console, a drive or an NFS share (Settings > Library > Use scraped art beside games, on
+by default). Skraper's folder names don't always say what they hold, so here is each one and where StubStation uses it:
+
+| Folder in `media` | What's in it | Where it shows |
+|---|---|---|
+| `box2dfront` (or `covers`) | box fronts | the front of each case on the shelf |
+| `images` | box fronts, in Skraper's Recalbox layout (beside a `mix` folder, or named with a checksum) | the front of each case on the shelf |
+| `boxes` (or `box2dback`, `box2dside`, `box2dtop`) | box backs, sides and tops | L3 turns a case round to its back; the side goes down its spine (Settings > Library > Box backs, Spines) |
+| `support` | **cartridge and disc scans** | the cartridge or disc that comes out of the case when a game starts |
+| `screenshot` | gameplay screenshots | a game's details |
+| `screenshottitle` (or `sstitle`) | title screens | a game's details |
+| `wheels` (or `wheel`) | logos | beside the selected game's name (Settings > Library > Game logos) |
+
+ES-DE's folders (`covers`, `backcovers`, `physicalmedia`, `screenshots`, `titlescreens`, `marquees`) and RetroArch's
+(`Named_Boxarts`, `Named_Snaps`, `Named_Titles`) work too. Anything missing is downloaded from libretro-thumbnails when
+Settings > Library > Download missing covers is on.
 
 ## Controls
 

@@ -54,7 +54,7 @@ YmirStation is built to play Saturn games as the console does:
   console's memory as you play, so a game that jumps across its disc doesn't stutter (Settings > System).
 - **Your scraped art**: covers, box backs, spines, screenshots, title screens and disc scans already scraped with
   Skraper, Skyscraper, ES-DE or RetroArch, beside your games, are used before anything downloaded (Settings > Library >
-  Use scraped art beside games).
+  Use scraped art beside games) (see *Covers: scrape your games with Skraper*).
 - **Settings from your phone**: every setting is also on a page in your phone's or computer's browser, on the same
   network (turn it on in Settings > System > Settings from your phone, and scan its QR code); the first start's setup
   can be done from there too.
@@ -115,6 +115,7 @@ dump".
    /data/YmirStation/games/Sega Rally Championship (USA).cue                          and its .bin tracks
    ```
 7. **Restart YmirStation.** Covers download, then the shelf opens with your games.
+   Better still: scrape your games with Skraper for their real box art (*Covers: scrape your games with Skraper*, below).
 
 ### Folders
 
@@ -135,6 +136,28 @@ dump".
 
 Also read: `/data/YmirPS5/games/` and `/data/YmirPS5/bios/` (YmirPS5's), and on USB drives and extended storage
 (`/mnt/usb0` to `/mnt/usb7`, `/mnt/ext0`, `/mnt/ext1`) a `YmirStation/games/` or `YmirPS5/games/` folder.
+
+## Covers: scrape your games with Skraper
+
+Your games look their best with real box art, so if you can, scrape them with
+[Skraper](https://www.skraper.net/) (art from [ScreenScraper](https://www.screenscraper.fr/)) and keep its `media`
+folder beside your games: in the games' folder, or the one above it. YmirStation uses it before anything it downloads,
+with downloads off too, from the console, a drive or an NFS share (Settings > Library > Use scraped art beside games, on
+by default). Skraper's folder names don't always say what they hold, so here is each one and where YmirStation uses it:
+
+| Folder in `media` | What's in it | Where it shows |
+|---|---|---|
+| `box2dfront` (or `covers`) | box fronts | the front of each case on the shelf |
+| `images` | box fronts, in Skraper's Recalbox layout (beside a `mix` folder, or named with a checksum) | the front of each case on the shelf |
+| `boxes` (or `box2dback`, `box2dside`, `box2dtop`) | box backs and sides | L3 turns a case round to its back; the side goes down its spine (Settings > Library > Box backs, Spines) |
+| `support` | **disc scans** | the disc that comes out of the case when a game starts |
+| `screenshot` | gameplay screenshots | a game's details |
+| `screenshottitle` (or `sstitle`) | title screens | a game's details |
+| `wheels` (or `wheel`) | logos | beside the selected game's name (Settings > Library > Game logos) |
+
+ES-DE's folders (`covers`, `backcovers`, `physicalmedia`, `screenshots`, `titlescreens`, `marquees`) and RetroArch's
+(`Named_Boxarts`, `Named_Snaps`, `Named_Titles`) work too. Anything missing is downloaded from libretro-thumbnails when
+Settings > Library > Download missing covers is on.
 
 ## Controls
 

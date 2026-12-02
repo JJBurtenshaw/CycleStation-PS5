@@ -346,7 +346,7 @@ static const Row LIBRARY[] = {
 #endif
     {NULL, "Download missing covers", "Fetches covers for new games over the internet.", K_TOGGLE,
      APPLY_NOW, SP_NONE, true, BOOL_FIELD(cover_download), OFF_ON, 2, 0},
-    {"Scraped art", "Use scraped art beside games", "Covers, screenshots, title screens and disc scans already scraped for RetroPie, ES-DE or RetroArch (Skraper's and Skyscraper's media folders, Named_Boxarts...), in the game's folder or the one above it, are used before any download, and a copy sized for the screen is kept on the console. Off: those folders aren't looked in, which saves a few trips to a network share.", K_TOGGLE,
+    {"Scraped art", "Use scraped art beside games", "Covers, screenshots, title screens and cartridge and disc scans (Skraper's support folder) already scraped for RetroPie, ES-DE or RetroArch (Skraper's and Skyscraper's media folders, Named_Boxarts...), in the game's folder or the one above it, are used before any download, and a copy sized for the screen is kept on the console. Off: those folders aren't looked in, which saves a few trips to a network share.", K_TOGGLE,
      APPLY_NOW, SP_NONE, true, BOOL_FIELD(local_art), OFF_ON, 2, 0},
     {NULL, "Game logos", "On: the selected game's logo beside its name, at the right, when a library scraped for another frontend has one beside the game (Skraper's wheel pictures: media/wheel or media/wheels; marquees); just the name otherwise. Off: just the name, and no looking for logos.", K_TOGGLE,
      APPLY_NOW, SP_NONE, true, BOOL_FIELD(art_logos), OFF_ON, 2, 0},

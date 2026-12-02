@@ -75,6 +75,7 @@ colours).
    /data/RedStation/games/Red Alarm (USA).vb
    ```
 6. **Restart RedStation.** Covers download, then the shelf opens with your games.
+   Better still: scrape your games with Skraper for their real box art (*Covers: scrape your games with Skraper*, below).
 
 ### Folders
 
@@ -93,6 +94,28 @@ colours).
 
 Also read: on USB drives and extended storage (`/mnt/usb0` to `/mnt/usb7`, `/mnt/ext0`, `/mnt/ext1`) a `vb/` or
 `RedStation/` folder (Settings > System > Games folder on drives), and the NFS shares of Settings > System > NFS shares.
+
+## Covers: scrape your games with Skraper
+
+Your games look their best with real box art, so if you can, scrape them with
+[Skraper](https://www.skraper.net/) (art from [ScreenScraper](https://www.screenscraper.fr/)) and keep its `media`
+folder beside your games: in the games' folder, or the one above it. RedStation uses it before anything it downloads,
+with downloads off too, from the console, a drive or an NFS share (Settings > Library > Use scraped art beside games, on
+by default). Skraper's folder names don't always say what they hold, so here is each one and where RedStation uses it:
+
+| Folder in `media` | What's in it | Where it shows |
+|---|---|---|
+| `box2dfront` (or `covers`) | box fronts | the front of each box on the shelf |
+| `images` | box fronts, in Skraper's Recalbox layout (beside a `mix` folder, or named with a checksum) | the front of each box on the shelf |
+| `boxes` (or `box2dback`, `box2dside`, `box2dtop`) | box backs and sides | L3 turns a box round to its back; its left side shows when Spines is on (Settings > Library > Box backs, Spines) |
+| `support` | **cartridge scans** | the cartridge that comes up out of the box when a game starts |
+| `screenshot` | gameplay screenshots | a game's details |
+| `screenshottitle` (or `sstitle`) | title screens | a game's details |
+| `wheels` (or `wheel`) | logos | beside the selected game's name (Settings > Library > Game logos) |
+
+ES-DE's folders (`covers`, `backcovers`, `physicalmedia`, `screenshots`, `titlescreens`, `marquees`) and RetroArch's
+(`Named_Boxarts`, `Named_Snaps`, `Named_Titles`) work too. Anything missing is downloaded from libretro-thumbnails when
+Settings > Library > Download missing covers is on.
 
 ## Controls
 
@@ -121,8 +144,9 @@ touchpad + R3, L3 + R3 or Options + touchpad.
   and imports them, and deletes them.
 - **Save states**, fast forward, screenshots, a speedrun timer, per-game settings, profiles and play time.
 - **Games on NFS servers**, on USB drives and extended storage, as well as on the console.
-- **Your scraped art**: covers and screenshots already scraped with Skraper, Skyscraper, ES-DE or RetroArch, beside your
-  games, are used before anything downloaded.
+- **Your scraped art**: covers, box backs and sides, cartridge scans, screenshots, title screens and logos already
+  scraped with Skraper, Skyscraper, ES-DE or RetroArch, beside your games, are used before anything downloaded (see
+  *Covers: scrape your games with Skraper*).
 - **Four themes of its own**: Virtual Boy (the console's black and its LEDs' red), Booklet (an instruction booklet's
   paper, light), Mirror Scan (the scanning mirrors' red glow, the boxes' spines under a lamp) and Tripod (the stand's
   matte black and grey, on stone), and the shared Arcade, Bubblegum, Midnight and Terminal.
