@@ -199,6 +199,8 @@ tools/station/release.sh               # each app's GitHub repository and releas
 Each app's own repository is this one with its README in place. `tools/station/backup-deps.sh` keeps a copy of
 everything the build downloads, which it falls back on if a source is ever gone. A new system starts with
 `tools/new-station.py`: [`docs/STATION.md`](docs/STATION.md) takes it from there.
+Every command for setting up, building, uploading, publishing, checking and backing up is in
+[`docs/COMMANDS.md`](docs/COMMANDS.md).
 
 ## Credits
 
