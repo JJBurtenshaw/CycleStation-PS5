@@ -27,6 +27,7 @@ label) and the tray it lies in (case_inner_hucard.jpg). The disc has no printing
 
 Another system (StubStation, or one tools/new-station.py made): --system <system> takes its name, credits and logo
 from systems/<system>/station.txt and art/, and writes systems/<system>/assets (no HuCard, no tall case).
+RedStation (--system vb) gets the dark Virtual Boy cartridge that rises out of its boxes (case_cart_vb.png).
 CycleStation (--system snes) gets the Super Nintendo and Super Famicom cartridges that rise out of its boxes
 (case_cart_snes.png, case_cart_sfc.png: generic grey cartridges, unbranded). StubStation (--system stub) gets all four
 cartridges, for its snap case and cardboard box test games.
@@ -302,6 +303,35 @@ def snes_cartridge(name, ratio, label, japanese):
     small.save(ASSETS / name, optimize=True)
 
 
+def vb_cartridge(name, ratio, label):
+    """RedStation's cartridge (src/ui/case3d.c, BOX_CARTS): a generic dark Virtual Boy cartridge seen from its front,
+    `ratio` times as high as wide (about 90 x 68 mm), unbranded: its top corners rounded, ridges across its top, the
+    label's recess (`label`: left, right, top, bottom, 0..1: the game's cover is drawn there) taking most of its front.
+    Transparent outside."""
+    k = 4
+    w, h = 512 * k, round(512 * ratio) * k
+    img = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
+    body, edge, groove, light = (44, 44, 49, 255), (22, 22, 25, 255), (32, 32, 36, 255), (78, 78, 86, 255)
+    top_r = round(w * 0.12)
+    d.rounded_rectangle((0, 0, w - 1, h - 1), top_r, fill=edge)
+    d.rectangle((0, h * 0.5, w - 1, h - 1), fill=edge)  # square bottom corners
+    d.rounded_rectangle((w * 0.012, h * 0.015, w * 0.988, h * 0.985), top_r * 0.9, fill=body)
+    d.rectangle((w * 0.012, h * 0.5, w * 0.988, h * 0.985), fill=body)
+    x0, x1, y0, y1 = (w * label[0], w * label[1], h * label[2], h * label[3])
+    n = 5  # the grip's ridges across the top, above the label
+    for i in range(n):
+        y = h * (0.06 + i * (label[2] - 0.10) / n)
+        d.rounded_rectangle((w * 0.18, y, w * 0.82, y + h * 0.02), h * 0.009, fill=groove)
+        d.line((w * 0.19, y + h * 0.02, w * 0.81, y + h * 0.02), fill=light, width=k)
+    d.rounded_rectangle((x0 - w * 0.012, y0 - h * 0.012, x1 + w * 0.012, y1 + h * 0.010), round(w * 0.015), fill=edge)
+    d.line((x0 - w * 0.012, y1 + h * 0.010, x1 + w * 0.012, y1 + h * 0.010), fill=light, width=2 * k)
+    d.rectangle((x0, y0, x1, y1), fill=(30, 30, 34, 255))
+    img = cut_to_outline(img, 3, ratio)
+    small = img.resize((512, round(512 * ratio)), Image.LANCZOS)
+    small.save(ASSETS / name, optimize=True)
+
+
 def hucard_tray():
     """A HuCard game's tray (case_inner_hucard.jpg, case_inner.jpg's place when the case holds a HuCard): the CD's round
     bed, its hub and its Compact Disc marks become plain black plastic with a recess the card's shape (where the card
@@ -535,6 +565,9 @@ def main():
             snes_cartridge("case_cart_snes.png", 41.6 / 53.3, (0.090, 0.910, 0.360, 0.930), False)
             snes_cartridge("case_cart_sfc.png", 39.1 / 57.8, (0.100, 0.900, 0.300, 0.920), True)
             names += ["case_cart_snes.png", "case_cart_sfc.png"]
+        if SYSTEM in ("vb",):  # RedStation's cartridge out of its boxes: size and label as in case3d.c (BOX_CARTS)
+            vb_cartridge("case_cart_vb.png", 30.2 / 40.0, (0.080, 0.920, 0.300, 0.930))
+            names += ["case_cart_vb.png"]
         if not JEWEL_ONLY:  # tall cases too: their lid's back and sides, with this app's name
             spine()
             names += ["case_lidback_tall.png", "case_spine.png"]

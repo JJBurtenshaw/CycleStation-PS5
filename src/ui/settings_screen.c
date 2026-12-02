@@ -892,6 +892,8 @@ static const Row __attribute__((unused)) STATION_CREDITS_FIRST[] = {
 #define CREDITS_EMULATOR_HELP "The Mega Drive / Genesis, Sega CD and 32X emulator, with its libretro core. GNU GPL v3 or later. With zlib (zlib License), libchdr (BSD-3-Clause) and the LZMA SDK (public domain)."
 #elif defined(STATION_SNES)
 #define CREDITS_EMULATOR_HELP "The Super Nintendo emulator (bsnes 115), with its libretro core and libco. GNU GPL v3 or later."
+#elif defined(STATION_VB)
+#define CREDITS_EMULATOR_HELP "The Virtual Boy emulator (Mednafen's, as Beetle VB), with its libretro core. GNU GPL v2 or later, used under v3. With SoftFloat (its own permissive licence) and Blip_Buffer (LGPL 2.1 or later)."
 #else
 #define CREDITS_EMULATOR_HELP "A core that comes with the app, to try it."
 #endif

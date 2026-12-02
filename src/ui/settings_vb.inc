@@ -34,6 +34,20 @@ static const Row VB_SAVES[] = {
      K_ACTION, APPLY_NOW, SP_MEMCARDS, true, NO_FIELD, NULL, 0, 0, NULL},
 };
 
+/* the shelf's rows, for boxes and cartridges (settings_screen.c's speak of jewel cases and discs) */
+static const Row VB_BOXES[] = {
+    {NULL, "Boxes", "The shelf shows each game in its 3D cardboard box. Off: the flat covers with a reflection on the floor.",
+     K_TOGGLE, APPLY_NOW, SP_NONE, true, BOOL_FIELD(jewel_cases), OFF_ON, 2, 0, NULL},
+};
+static const Row VB_LIGHTING[] = {
+    {NULL, "Cover lighting", "The light on the box's printed cover: its shading as the box turns. Off: the picture as it is.",
+     K_TOGGLE, APPLY_NOW, SP_NONE, true, BOOL_FIELD(case_lighting), OFF_ON, 2, 0, NULL},
+};
+static const Row VB_CART_ANIMATION[] = {
+    {NULL, "Cartridge animation", "When a game starts, its cartridge comes up out of the box and towards you.",
+     K_TOGGLE, APPLY_NOW, SP_NONE, true, BOOL_FIELD(cart_animation), OFF_ON, 2, 0, NULL},
+};
+
 static const Row VB_VERSION[] = {
     {SwanStationPS5_TITLE, "Version", SwanStationPS5_TITLE "-PS5 by JJBurtenshaw: accurate Virtual Boy emulation for jailbroken PS5, in 3D, with Beetle VB (Mednafen's emulator by Mednafen Team).",
      K_INFO, APPLY_NOW, SP_VERSION, true, NO_FIELD, NULL, 0, 0, NULL},
@@ -79,7 +93,9 @@ static const StationSwap STATION_SWAPS[] = {
     DROP(CONTROLS, "Stick response"),
     SWAP(CONTROLS, "Touchpad shortcuts", STATION_HOTKEYS),
     SWAP(LIBRARY, "Memory cards", VB_SAVES),
-    DROP(LIBRARY, "Disc animation"), /* no Virtual Boy cartridge to animate yet (src/ui/coverflow.c, launch_animated) */
+    SWAP(LIBRARY, "Jewel cases", VB_BOXES),
+    SWAP(LIBRARY, "Cover lighting", VB_LIGHTING),
+    SWAP(LIBRARY, "Disc animation", VB_CART_ANIMATION),
 #if defined(STATION_JEWEL_ONLY) || defined(STATION_DVD_ONLY)
     DROP(LIBRARY, "Case size"), /* every game in one kind of case: no tall ones */
 #endif

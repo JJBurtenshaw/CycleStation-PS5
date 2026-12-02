@@ -23,7 +23,8 @@
 #define STATION_ROM_EXTENSIONS "vb;vboy" /* Virtual Boy cartridges (No-Intro names them .vb) */
 #define STATION_NAME_REGIONS 1         /* no serials: a game's region comes from its file name, "(USA)" or "(JP)" */
 #define STATION_SAV_SAVES 1            /* the Saves screen lists <saves>/<game>.sav (src/ui/sav_saves.inc) */
-#define STATION_JEWEL_ONLY 1           /* no tall cases (their pictures left out): a Virtual Boy box of its own can follow */
+#define STATION_JEWEL_ONLY 1           /* no tall cases (their pictures left out) */
+#define STATION_BOXES 1                /* every game in its cardboard box, a Virtual Boy one (src/ui/case3d.c, case3d_box) */
 /* #define STATION_DVD_ONLY 1 */       /* every game in a DVD case (an Amaray keep case: PS2, GameCube, Wii...) */
 #define STATION_NO_CHD 1               /* the core shares no libchdr (src/ra/chd_reader.c: no .chd hashes) */
 #define STATION_NO_BIOS 1              /* no BIOS to describe (src/main.c, app_describe_bios) */

@@ -443,10 +443,22 @@ void case3d_size_mode(int mode)
 #define SNAP_CASE_H 84.4f
 #define SNAP_CASE_D 11.0f
 #define SNAP_CASE_CORNER 1.3f
+#if defined(STATION_VB)
+/* RedStation: a Virtual Boy game's cardboard box (case3d_box), close to square: about 150 x 150 x 38 mm, its height
+ * following its cover's shape (the covers run from square to a little wider than high) */
+#define BOX_W 66.6f
+#define BOX_H 66.6f          /* the shelf's sizes (case3d_box_base) */
+#define BOX_DEPTH 0.253f     /* its depth over its height */
+#define BOX_RATIO_MIN 0.9f   /* the cover's width over its height, kept within these */
+#define BOX_RATIO_MAX 1.45f
+#else
 /* CycleStation: a Super Nintendo game's cardboard box (case3d_box), 184 x 133 x 38 mm for a North American one */
 #define BOX_W 81.8f
 #define BOX_H 59.1f          /* the North American box's, the shelf's sizes (case3d_box_base) */
 #define BOX_DEPTH 0.286f     /* its depth over its height */
+#define BOX_RATIO_MIN 1.15f
+#define BOX_RATIO_MAX 1.95f
+#endif
 /* the case drawn: a DVD case's sizes, or a snap case's */
 static float box_w = DVD_CASE_W, box_h = DVD_CASE_H, box_d = DVD_CASE_D, box_corner = DVD_CASE_CORNER;
 #define DVD_W box_w
@@ -2089,8 +2101,17 @@ static const struct
     float w, h;
     float label[4]; /* the label's frame on the picture: left, right, top, bottom (0..1, from the picture's top) */
     const char *file;
+#if defined(STATION_VB)
+} BOX_CARTS[2] = {{40.0f, 30.2f, {0.080f, 0.920f, 0.300f, 0.930f}, "case_cart_vb.png"},  /* about 90 x 68 mm */
+                  {40.0f, 30.2f, {0.080f, 0.920f, 0.300f, 0.930f}, "case_cart_vb.png"}};
+#define BOX_CART_GREY(k) ((void)(k), 0x2c2c31u) /* RedStation: a dark cartridge */
+#define BOX_CART_OUTLINE(k) ((void)(k), 3)      /* its top corners rounded */
+#else
 } BOX_CARTS[2] = {{53.3f, 41.6f, {0.090f, 0.910f, 0.360f, 0.930f}, "case_cart_snes.png"},
                   {57.8f, 39.1f, {0.100f, 0.900f, 0.300f, 0.920f}, "case_cart_sfc.png"}};
+#define BOX_CART_GREY(k) ((k) ? 0x9c9ca2u : 0x86868cu)
+#define BOX_CART_OUTLINE(k) ((k) ? 3 : 2) /* the North American one's stepped shoulders, the Super Famicom's round top */
+#endif
 static PlatTexture *box_cart_tex[2];
 static int box_cart_state[2];
 
@@ -2196,9 +2217,9 @@ static void box_cartridge(PlatTexture *cover, uint32_t tint, float mx, float my,
                     NULL, cx, cy, scale);
         return;
     }
-    const uint32_t grey = k ? 0x9c9ca2u : 0x86868cu;
-    /* its sides round its outline: the North American one's stepped shoulders, the Super Famicom's round top */
-    cart_sides(k ? 3 : 2, h / w, x0, y1, w, h, zb, zt, grey, true, tint, cx, cy, scale);
+    const uint32_t grey = BOX_CART_GREY(k);
+    /* its sides round its outline */
+    cart_sides(BOX_CART_OUTLINE(k), h / w, x0, y1, w, h, zb, zt, grey, true, tint, cx, cy, scale);
     const float up[3] = {0, 0, 1};
     const uint32_t argb = tinted(tint, dvd_light(up, false), 0xffffffu);
     {
@@ -2381,7 +2402,7 @@ void case3d_draw(PlatTexture *cover, float cx, float cy, float h, float yaw, flo
             plat_texture_size(cover, &tw, &th);
         /* a game without a cover (its picture matte): a North American box's, not the square picture's */
         const float ratio = tw > 0 && th > 0 && !matte_next ? (float)tw / (float)th : BOX_W / BOX_H;
-        bx_h = BOX_W / fminf(fmaxf(ratio, 1.15f), 1.95f);
+        bx_h = BOX_W / fminf(fmaxf(ratio, BOX_RATIO_MIN), BOX_RATIO_MAX);
         view_distance = VIEW_DISTANCE_BASE * 1.25f;
         matte = matte_next;
         matte_next = false;

@@ -127,7 +127,7 @@ static bool shows_serial(const Game *g)
 /* Station: whether the game starting comes on a cartridge (or a HuCard) rather than a disc: its own animation settings */
 static bool launch_is_cart(int game)
 {
-#if defined(STATION_SNES)
+#if defined(STATION_SNES) || defined(STATION_VB)
     (void)game;
     return true;
 #elif defined(STATION_PCE)
@@ -145,10 +145,6 @@ static bool launch_is_cart(int game)
 
 static bool launch_animated(int game)
 {
-#if defined(STATION_VB)
-    (void)game; /* RedStation: no Virtual Boy box or cartridge to animate yet (the disc's would be wrong) */
-    return false;
-#endif
     return launch_is_cart(game) ? app.global.cart_animation : app.global.disc_animation;
 }
 
@@ -913,7 +909,11 @@ static void draw_case(PlatTexture *tex, const Game *g, float cx, float cy, float
     case3d_matte(tex == no_cover_icon()); /* the picture of a game without a cover is lit like paper */
 #if defined(STATION_BOXES)
     /* CycleStation: its cardboard box, a Super Famicom cartridge coming out of a Japanese game's */
+#if defined(STATION_VB)
+    case3d_box(1); /* RedStation: a Virtual Boy box, its cartridge */
+#else
     case3d_box(g && region_of(g) == 3 ? 2 : 1);
+#endif
 #endif
 #if defined(STATION_MD)
     /* MegaStation: a cartridge in its black snap case, a cartridge coming out of it; a disc in its jewel (or tall) case */

@@ -3129,6 +3129,35 @@ bool host_load(const char *game_path, const char *serial, const Paths *paths, co
     STEP("retro_load_game");
     disc_restore(game_path);
     struct retro_game_info info = {game_path, NULL, 0, NULL};
+#if defined(STATION_VB)
+    /* Beetle VB takes the cartridge from memory, not from its path (need_fullpath false): read it whole (a Virtual Boy
+     * cartridge is 2 MB at most in practice; up to 16 MB is accepted). Kept until the next game: the core reads it
+     * as it loads. */
+    {
+        static uint8_t *vb_rom;
+        free(vb_rom);
+        vb_rom = NULL;
+        FILE *f = fopen(game_path, "rb");
+        long size = -1;
+        if (f && fseek(f, 0, SEEK_END) == 0)
+            size = ftell(f);
+        if (f && size > 0 && size <= (16l << 20) && fseek(f, 0, SEEK_SET) == 0 && (vb_rom = malloc((size_t)size)) &&
+            fread(vb_rom, 1, (size_t)size, f) == (size_t)size)
+        {
+            info.data = vb_rom;
+            info.size = (size_t)size;
+        }
+        if (f)
+            fclose(f);
+        if (!info.data)
+        {
+            SwanStationPS5_log("host: couldn't read %s (%ld bytes)", game_path, size);
+            snprintf(error, error_size, "The game file couldn't be read.");
+            core->deinit();
+            return false;
+        }
+    }
+#endif
     sbi_missing = false;
     core_stopped = false;
     if (!core->load_game(&info))
