@@ -202,6 +202,7 @@ Each runs from the checkout and starts with `cd ~/StubStation`. All of them are 
 | Build RedStation (in development: not in the all-apps lists until its PS VR2 view works) | `cd ~/StubStation && SYSTEM=vb tools/station/build-one.sh && tools/station/upload.sh vb` |
 | Try RedStation's emulator on the PC first: both eyes, and a picture of each 3D view | `cd ~/StubStation && tools/test-beetle-vb.sh game.vb` |
 | After adding interface text: list strings missing a translation (39 is the normal count) | `cd ~/StubStation && python3 tools/i18n_missing.py` |
+| The same, for each app as it's built (its own settings, its name in the text): what lacks a translation in any app | `cd ~/StubStation && python3 tools/i18n_check_apps.py` |
 | New logo or background for an app (then build it) | `cd ~/StubStation && python3 tools/make-station-art.py snes` |
 | New case art for an app | `cd ~/StubStation && python3 tools/make-ymirstation-case-textures.py --system snes` |
 | Remake one app's home screen icon from its logo | `cd ~/StubStation && python3 tools/station_icon.py snes` |
