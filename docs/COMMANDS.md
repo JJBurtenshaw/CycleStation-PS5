@@ -160,6 +160,33 @@ Leave out `BACKUP_DIR=…` to save it in your home folder. To restore it, on thi
 tar -xzf STATION-backup-<date>_<time>.tar.gz -C ~ && cd ~/StubStation && git worktree prune && tools/station/build.sh
 ```
 
+## Start fresh: what you need
+
+The newest backup file and your GitHub account are enough to start over on a new computer. Everything else comes back
+from them.
+
+| What | Where it lives | Notes |
+| --- | --- | --- |
+| `STATION-backup-<date>_<time>.tar.gz` | your own copy | Every branch and its history, all five apps' source, the BlastEm patches, logos, backgrounds, art sources, uncommitted work, upload records. Make a new one after each change you care about. |
+| Your GitHub account | GitHub | Holds the five app repositories and the private `Station-deps` repository: the copy of everything the build downloads, plus the pre-flatten history archive. Keep its login, and any two-factor recovery codes, somewhere safe. |
+| Your BIOS files and games | your NAS | Not part of the project, so not in the backup. |
+| `station-scripts.zip` | your own copy | Optional: a readable copy of the scripts, which are also in the backup. |
+| This document | `docs/COMMANDS.md`, or exported | How to restore, and every step after. |
+
+Left out of the backup on purpose: `build/`, `dist/` and `.deps/`, the emulators' sources (`~/Ymir`, `~/Geargrafx`,
+`~/BlastEm`, `~/bsnes`) and the apps' folders (`~/YmirStation-repo` and the others). The build and the release scripts
+make them again.
+
+To start over from the backup on a new Ubuntu 24.04 or WSL install, run the `apt` and `gh auth` lines from section 1,
+then:
+
+```bash
+tar -xzf /mnt/c/Users/jon/Documents/STATION-backup-<date>_<time>.tar.gz -C ~ && cd ~/StubStation && git worktree prune && tools/station/build.sh
+```
+
+Without the backup, GitHub alone still gets you back: section 1 clones `StubStation-PS5`, which has everything except
+uncommitted work.
+
 ## Other scripts
 
 Each runs from the checkout and starts with `cd ~/StubStation`. All of them are in `tools/` and `tools/station/`.
