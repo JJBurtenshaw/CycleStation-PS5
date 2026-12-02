@@ -515,6 +515,10 @@ static char loading_path[SwanStationPS5_PATH_MAX];
 static bool sbi_missing; /* the core refused the disc: a libcrypt game with no SBI file */
 extern const Paths *app_paths(void);
 static PadState pad_state[SwanStationPS5_MAX_PADS];
+#if defined(STATION_VB)
+static int vb_right_dpad; /* Settings > Controls > Right D-pad: 0 the right stick, 1 the face buttons */
+static int vb_ab;         /* with the face buttons as the right D-pad, where A, B, L and R go (input_state_cb) */
+#endif
 #if defined(STATION_PCE)
 static bool pce_six_button; /* Settings > Controls > Six-button pad */
 static bool pce_turbo;      /* Turbo buttons (the two-button pad's) */
@@ -1633,7 +1637,8 @@ static void apply_snes_options(const Settings *s)
  * or changes how the game runs. Its own OpenGL VR view off (vb_vr): the app shows the eyes itself. */
 static void apply_vb_options(const Settings *s)
 {
-    (void)s;
+    vb_right_dpad = s->vb_right_dpad;
+    vb_ab = s->vb_ab;
     set_option("vb_cpu_emulation", "accurate");
     set_option("vb_3dmode", "side-by-side");
     set_option("vb_sidebyside_separation", "0");
@@ -2661,12 +2666,44 @@ static int16_t RETRO_CALLCONV input_state_cb(unsigned port, unsigned device, uns
     case RETRO_DEVICE_JOYPAD:
 #if defined(STATION_VB)
     {
-        /* RedStation: Beetle VB reads the Virtual Boy's right D-pad from L2 (up), R3 (right), R2 (left) and L3 (down).
-         * Those are the right stick, so the PS5's own L2, R2, L3 and R3 do nothing; the rest are the pad's as they
-         * are ({Cross} B, {Circle} A, L1 L, R1 R, the D-pad the left D-pad). */
+        /* RedStation: Beetle VB reads the Virtual Boy's buttons as these ids: A (JOYPAD_A), B (JOYPAD_B), L, R, Start,
+         * Select, the left D-pad (the D-pad's), and the right D-pad from L2 (up), R3 (right), R2 (left) and L3 (down).
+         * The PS5 pad's buttons are mapped onto them as Settings > Controls says:
+         *   Right D-pad: right stick   {Cross} B, {Circle} A, L1 L, R1 R
+         *   Right D-pad: face buttons  {Triangle} up, {Cross} down, {Square} left, {Circle} right; A, B, L and R on the
+         *                              shoulder buttons as vb_ab says (0: R2 A, L2 B, L1 L, R1 R; 1: R1 A, L1 B, L2 L, R2 R;
+         *                              2: R1 A, R2 B, L1 L, L2 R)
+         * The right stick is the right D-pad either way. */
         const int dead = 0x4000; /* half the stick's travel */
-        uint32_t b = p->buttons & ~((1u << RETRO_DEVICE_ID_JOYPAD_L2) | (1u << RETRO_DEVICE_ID_JOYPAD_R2) |
-                                    (1u << RETRO_DEVICE_ID_JOYPAD_L3) | (1u << RETRO_DEVICE_ID_JOYPAD_R3));
+        const uint32_t in = p->buttons;
+#define VB_HAS(btn) ((in >> (btn)) & 1u)
+#define VB_ID(id) (1u << RETRO_DEVICE_ID_JOYPAD_##id)
+        uint32_t b = in & (VB_ID(UP) | VB_ID(DOWN) | VB_ID(LEFT) | VB_ID(RIGHT) | VB_ID(START) | VB_ID(SELECT));
+        if (vb_right_dpad == 1)
+        {
+            if (VB_HAS(BTN_TRIANGLE)) b |= VB_ID(L2);
+            if (VB_HAS(BTN_CROSS)) b |= VB_ID(L3);
+            if (VB_HAS(BTN_SQUARE)) b |= VB_ID(R2);
+            if (VB_HAS(BTN_CIRCLE)) b |= VB_ID(R3);
+            static const unsigned char shoulder[3][4] = { /* the PS5 button for A, B, L, R */
+                {BTN_R2, BTN_L2, BTN_L1, BTN_R1},
+                {BTN_R1, BTN_L1, BTN_L2, BTN_R2},
+                {BTN_R1, BTN_R2, BTN_L1, BTN_L2}};
+            const unsigned char *m = shoulder[(unsigned)vb_ab % 3];
+            if (VB_HAS(m[0])) b |= VB_ID(A);
+            if (VB_HAS(m[1])) b |= VB_ID(B);
+            if (VB_HAS(m[2])) b |= VB_ID(L);
+            if (VB_HAS(m[3])) b |= VB_ID(R);
+        }
+        else
+        {
+            if (VB_HAS(BTN_CIRCLE)) b |= VB_ID(A);
+            if (VB_HAS(BTN_CROSS)) b |= VB_ID(B);
+            if (VB_HAS(BTN_L1)) b |= VB_ID(L);
+            if (VB_HAS(BTN_R1)) b |= VB_ID(R);
+        }
+#undef VB_HAS
+#undef VB_ID
         if (p->ry < -dead)
             b |= 1u << RETRO_DEVICE_ID_JOYPAD_L2;
         if (p->ry > dead)

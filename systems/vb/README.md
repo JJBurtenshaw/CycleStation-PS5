@@ -97,6 +97,11 @@ The Virtual Boy's controller has two D-pads, one for each hand.
 | L1, R1 | L, R (the triggers on the back) |
 | Create, Options | Select, Start |
 
+Or, in Settings > Controls > Right D-pad, **Face buttons**: Triangle, Cross, Square and Circle are the right D-pad (up,
+down, left, right), and A, B, L and R go on the shoulder buttons, as Settings > Controls > A and B chooses: A on R2 and B
+on L2 (L and R on L1 and R1), A on R1 and B on L1 (L and R on L2 and R2), or A on R1 and B on R2 (L and R on L1 and L2).
+The right stick is the right D-pad either way.
+
 **During a game**, hold the touchpad and press: R2 fast forward, Square screenshot, Triangle start/pause the timer, Circle
 reset it. The game menu (save states, settings) opens with the buttons chosen in Settings > Controls > Game menu:
 touchpad + R3, L3 + R3 or Options + touchpad.

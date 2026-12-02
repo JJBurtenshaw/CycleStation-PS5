@@ -12,11 +12,16 @@
  *    src/config.c), the choices' names and their count, a slider's base, and an order for the choices (or NULL)}
  */
 
+static const char *const VB_RIGHT_DPADS[] = {"Right stick", "Face buttons"};
+static const char *const VB_SHOULDERS[] = {"A R2, B L2 (L L1, R R1)", "A R1, B L1 (L L2, R R2)", "A R1, B R2 (L L1, R L2)"};
+
 static const Row VB_PADS[] = {
     {NULL, "Left stick as D-pad", "The left stick moves the left D-pad too.",
      K_TOGGLE, APPLY_NOW, SP_NONE, false, INT_FIELD(stick_dpad), STATION_STICK, 2, 0, STATION_STICK_ORDER},
-    {NULL, "Right D-pad", "The Virtual Boy's controller has a second D-pad, on the right: it's the right stick. {Cross} is B, {Circle} A, {L1} and {R1} the triggers on the controller's back.",
-     K_INFO, APPLY_NOW, SP_NONE, true, NO_FIELD, NULL, 0, 0, NULL},
+    {NULL, "Right D-pad", "The Virtual Boy's controller has a second D-pad, on the right. Right stick: {Cross} is B, {Circle} A, {L1} and {R1} the triggers on the controller's back. Face buttons: {Triangle} up, {Cross} down, {Square} left, {Circle} right, and A, B and the triggers on the shoulder buttons (A and B, below). The right stick works as the right D-pad either way.",
+     K_CHOICE, APPLY_NOW, SP_NONE, false, INT_FIELD(vb_right_dpad), VB_RIGHT_DPADS, 2, 0, NULL},
+    {NULL, "A and B", "With the face buttons as the right D-pad: where A and B go, and the Virtual Boy's L and R triggers with them.",
+     K_CHOICE, APPLY_NOW, SP_NONE, false, INT_FIELD(vb_ab), VB_SHOULDERS, 3, 0, NULL},
 };
 
 static const char *const VB_VIEWS[] = {"One eye (2D)", "Red/cyan glasses", "Red/blue glasses", "3D TV", "Cross-eyed"};

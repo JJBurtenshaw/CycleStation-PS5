@@ -437,6 +437,10 @@ static bool config_apply(Settings *s, const char *path)
             s->vb_view = clamp_int(atoi(value), 0, 4);
         else if (strcmp(key, "vb_colour") == 0)
             s->vb_colour = clamp_int(atoi(value), 0, 4);
+        else if (strcmp(key, "vb_right_dpad") == 0)
+            s->vb_right_dpad = clamp_int(atoi(value), 0, 1);
+        else if (strcmp(key, "vb_ab") == 0)
+            s->vb_ab = clamp_int(atoi(value), 0, 2);
         else if (strcmp(key, "case_lighting") == 0)
             s->case_lighting = as_bool(value);
         else if (strcmp(key, "negcon") == 0)
@@ -720,7 +724,8 @@ bool config_save(const Settings *s, const char *path)
 #endif
 #if defined(STATION_MD)
     fprintf(f, "md_gun=%d\n", s->md_gun);
-    fprintf(f, "vb_view=%d\nvb_colour=%d\n", s->vb_view, s->vb_colour);
+    fprintf(f, "vb_view=%d\nvb_colour=%d\nvb_right_dpad=%d\nvb_ab=%d\n", s->vb_view, s->vb_colour, s->vb_right_dpad,
+            s->vb_ab);
 #endif
     fprintf(f, "cart_animation=%d\ncart_in_case=%d\n", s->cart_animation, s->cart_in_case);
     fprintf(f, "crosshair=%d\ncrosshair_colour=%d\ncrosshair_size=%d\n", s->crosshair, s->crosshair_colour,
