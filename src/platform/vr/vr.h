@@ -1,0 +1,36 @@
+/*
+ * The PS VR2 headset view (src/platform/vr/vr.cpp): RedStation's two eyes, each on its own screen in the headset.
+ * Only built where the profile defines STATION_VR; the settings behind it (Settings > PS VR2, the first start's PS VR2
+ * page) are STATION_VR_UI's, which StubStation has without the code.
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+#ifndef STATION_VR_H
+#define STATION_VR_H
+
+#include <stdbool.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+/* Where the headset is */
+typedef enum
+{
+    VR_OFF = 0,         /* Settings > PS VR2 is off */
+    VR_LOOKING = 1,     /* on, no headset found (none plugged in, or switched off): looked for again every few seconds */
+    VR_ON = 2,          /* the game is in the headset */
+    VR_UNSUPPORTED = 3  /* the headset is there but this firmware's VR libraries aren't known (third_party/hmd2) */
+} VrState;
+
+/* The settings, every frame (cheap): on or off, the screen's size (0 small .. 3 huge), its distance (0 near .. 2 far),
+ * and the LEDs' colour (STEREO_COLOURS). The headset's thread starts the first time it's on. */
+void vr_configure(bool enabled, int size, int distance, int colour);
+VrState vr_state(void);
+/* The headset's session closed and its thread stopped, before the app quits */
+void vr_shutdown(void);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif

@@ -44,6 +44,9 @@
 #include "ui/sfx.h"
 #include "ui/text.h"
 #include "ui/theme.h"
+#if defined(STATION_VR)
+#include "platform/vr/vr.h"
+#endif
 
 #include <dirent.h>
 #include <stdio.h>
@@ -4337,6 +4340,25 @@ int main(int argc, char **argv)
             plat_want_fps_limit(0.0);
 #endif
         const bool part_game = app.screen == SCREEN_GAME;
+#if defined(STATION_VR)
+        /* RedStation: the headset's settings to its thread (src/platform/vr/vr.cpp), and a word when the game goes into
+         * the headset or comes out of it */
+        {
+            vr_configure(app.global.vr_enabled, app.global.vr_size, app.global.vr_distance, app.settings.vb_colour);
+            static VrState told = VR_OFF;
+            const VrState now = vr_state();
+            if (now != told)
+            {
+                if (now == VR_ON)
+                    app_toast("PS VR2: the game is in the headset");
+                else if (told == VR_ON && now == VR_LOOKING)
+                    app_toast("PS VR2: headset switched off, the game is on the TV");
+                else if (now == VR_UNSUPPORTED)
+                    app_toast_for("PS VR2: this console's firmware isn't supported yet, so the game stays on the TV", 6.0f);
+                told = now;
+            }
+        }
+#endif
 #if defined(STATION_TEST_CORE)
         /* StubStation: what it is, the first time the shelf shows (Settings > About > Startup notice) */
         static bool test_told;
@@ -4601,6 +4623,9 @@ int main(int argc, char **argv)
         app_stop_game();
     state_save_shutdown();
     config_save(&app.global, app.paths.config);
+#if defined(STATION_VR)
+    vr_shutdown(); /* the headset's session closed (VR mode off) before the title goes */
+#endif
     stats_shutdown();
     SwanStationPS5_log("shutdown: settings and stats saved");
 #if !defined(__PROSPERO__)

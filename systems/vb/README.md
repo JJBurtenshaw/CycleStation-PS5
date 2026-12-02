@@ -9,7 +9,7 @@ the interface of [SwanStationPS5](https://github.com/darkxex/SwanStationPS5) by 
 The Virtual Boy showed each eye its own picture: RedStation keeps them apart from the emulator to the screen, for a
 PS VR2 headset, a 3D TV, anaglyph glasses, or one eye in 2D.
 
-> **In development.** The PS VR2 view is being built (it's what RedStation is for): this version plays on the TV.
+> **In development.** The PS VR2 view is in, and being tested: Settings > PS VR2 > Use PS VR2.
 
 ## Accuracy first
 
@@ -29,11 +29,18 @@ The Virtual Boy shows depth through parallax: each eye's picture is drawn a litt
 
 | View | For | What you see |
 |---|---|---|
-| **PS VR2** (in development) | a PS VR2 headset | each eye its own picture, on a screen floating in the dark, as in the Virtual Boy's visor |
+| **PS VR2** (Settings > PS VR2) | a PS VR2 headset | each eye its own picture, on a screen floating in the dark, as in the Virtual Boy's visor |
 | **One eye (2D)** | any TV | the left eye's picture, red on black |
 | **Red/cyan glasses**, **Red/blue glasses** | anaglyph glasses | both eyes at once, in 3D |
 | **3D TV** | a 3D TV or monitor in its side-by-side mode | both eyes side by side, each in its half of the screen |
 | **Cross-eyed** | your own eyes | both side by side, the right eye's on the left: cross your eyes until they meet |
+
+**PS VR2**: turn on Settings > PS VR2 > Use PS VR2 (or on the first start's PS VR2 page). Whenever a headset is plugged
+in and switched on, the game is in it, each eye on its own screen in the dark, the screen staying in front of you
+wherever you look, as in the Virtual Boy's visor; the TV keeps showing the game. Screen size (36 to 72 degrees wide)
+and Distance (1, 2 or 4 m: the game's own 3D sits in front of and behind it) are beside it. Switch the headset off and
+the game carries on on the TV. The menus are on the TV. It needs a firmware whose VR libraries the headset code knows
+(5.50 to 13.60).
 
 **Colour**: the LEDs' red as on the Virtual Boy, or white, green, amber or blue (the anaglyph views use the glasses'
 colours).
@@ -143,6 +150,8 @@ view of the last frame as a picture (`build/beetle-vb-test/view-*.ppm`).
 - **RedStation-PS5**: JJBurtenshaw.
 - **[Beetle VB](https://github.com/libretro/beetle-vb-libretro)**, the Virtual Boy emulator: Mednafen Team
   ([Mednafen](https://mednafen.github.io)), as a libretro core by the libretro team.
+- **PS VR2**: [hmd2](https://github.com/Papyszoo/photo-splat-vr) from Photo Splat VR by Papyszoo, porting
+  [PS5VR](https://github.com/theghostonline/PS5VR) (Husam Osman) and HLA-PSVR2 (theghostonline).
 - **[SwanStationPS5](https://github.com/darkxex/SwanStationPS5)**, the interface: AngelXex.
 - Covers, title screens and gameplay pictures from [libretro-thumbnails](https://github.com/libretro-thumbnails);
   bezels from [The Bezel Project](https://github.com/thebezelproject).

@@ -32,6 +32,8 @@
 #define STATION_CASE_CHOICE 1          /* Settings > Library > Case style: jewel, DVD or by cover, to try them all */
 #define STATION_NO_CHD 1               /* the core shares no libchdr (src/ra/chd_reader.c: no .chd hashes) */
 #define STATION_NO_BIOS 1              /* no BIOS to describe (src/main.c, app_describe_bios) */
+#define STATION_VR_UI 1                /* the PS VR2 settings (Settings > PS VR2, the first start's PS VR2 page), without
+                                        * the headset code (STATION_VR: RedStation's): kept for when a system has it */
 #define STATION_TEST_CORE 1            /* the built-in test core (src/core/stub_core.c) is the emulator: remove it when
                                         * the real one is in src/core/host.c */
 

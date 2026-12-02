@@ -29,6 +29,7 @@ enum
     PG_THEME,
     PG_GAMES,
     PG_BIOS,
+    PG_VR, /* PS VR2 (STATION_VR_UI): in the BIOS page's place, for a system that has none */
     PG_SCREEN,
     PG_CONTROLS,
     PG_ONLINE,
@@ -89,6 +90,7 @@ static int rows_of(int page)
     case PG_CONTROLS: return 5; /* the game menu's buttons, how long they're held, its reminder, how long notices stay */
     case PG_ONLINE: return 4;   /* covers, update checks, the phone page */
     case PG_BIOS: return BIOS_CHOOSABLE + 1; /* each BIOS (where there is a choice) */
+    case PG_VR: return 4;      /* use PS VR2, the screen's size and distance */
     default: return 1;
     }
 }
@@ -123,15 +125,20 @@ void setup_open(enum Screen back_to)
     SwanStationPS5_log("setup: opened");
 }
 
-/* a system without a BIOS (STATION_NO_BIOS: RedStation, StubStation) has no BIOS page: it's stepped over and not counted */
+/* a system without a BIOS (STATION_NO_BIOS: RedStation, StubStation) has no BIOS page, and only an app with the PS VR2
+ * settings (STATION_VR_UI) its PS VR2 page: a page not shown is stepped over and not counted */
 static bool page_shown(int page)
 {
 #if defined(STATION_NO_BIOS)
-    return page != PG_BIOS;
-#else
+    if (page == PG_BIOS)
+        return false;
+#endif
+#if !defined(STATION_VR_UI)
+    if (page == PG_VR)
+        return false;
+#endif
     (void)page;
     return true;
-#endif
 }
 
 /* the next page shown after (step 1) or before (-1) `page`; -1 or PG_COUNT past the ends */
@@ -207,6 +214,21 @@ static void change(int delta)
         if (bios_step(U.row, delta))
             sfx_play(SFX_CLICK);
         return;
+#if defined(STATION_VR_UI)
+    case PG_VR:
+        if (U.row == 0)
+            app.global.vr_enabled = app.settings.vr_enabled = !app.global.vr_enabled;
+        else if (!app.global.vr_enabled)
+        {
+            sfx_play(SFX_BACK); /* the size and the distance wait for PS VR2 to be on */
+            return;
+        }
+        else if (U.row == 1)
+            set_both_int(&app.global.vr_size, &app.settings.vr_size, (app.global.vr_size + 4 + delta) % 4);
+        else
+            set_both_int(&app.global.vr_distance, &app.settings.vr_distance, (app.global.vr_distance + 3 + delta) % 3);
+        break;
+#endif
     case PG_SCREEN:
         if (U.row == 0)
         {
@@ -357,7 +379,7 @@ static void input(uint32_t pressed)
         return;
     }
     /* ✕ on a setting changes it (a switch turns); on a language or a theme, or on Continue, it goes on */
-    if ((U.page == PG_BIOS || U.page == PG_SCREEN || U.page == PG_CONTROLS || U.page == PG_ONLINE) && !on_continue() &&
+    if ((U.page == PG_BIOS || U.page == PG_VR || U.page == PG_SCREEN || U.page == PG_CONTROLS || U.page == PG_ONLINE) && !on_continue() &&
         (pressed & BIT(BTN_CROSS)))
     {
         change(1);
@@ -515,9 +537,9 @@ void setup_screen(uint32_t pressed)
         const float dx = CENTER_X + (page_number(i) - (shown - 1) * 0.5f) * 30.0f;
         draw_rrect(dx - (i == U.page ? 10 : 5), card_y + 34, i == U.page ? 20 : 10, 10, 5, i <= U.page ? TH_FOCUS : TH_PILL);
     }
-    static const char *const TITLES[PG_COUNT] = {"Language", "Settings from your phone", "Theme", "Your games", "BIOS", "Screen and sound",
+    static const char *const TITLES[PG_COUNT] = {"Language", "Settings from your phone", "Theme", "Your games", "BIOS", "PS VR2", "Screen and sound",
                                                   "Game menu", "Online"};
-    static const int ICONS[PG_COUNT] = {ICON_LANGUAGE, ICON_WIFI, ICON_PALETTE, ICON_FOLDER, ICON_CPU, ICON_DEVICE_TV,
+    static const int ICONS[PG_COUNT] = {ICON_LANGUAGE, ICON_WIFI, ICON_PALETTE, ICON_FOLDER, ICON_CPU, ICON_CARDBOARDS, ICON_DEVICE_TV,
                                         ICON_DEVICE_GAMEPAD_2, ICON_WORLD};
     icon_draw(ICONS[U.page], card_x + 56, card_y + 78, 48, TH_FOCUS);
     text_draw(card_x + 124, card_y + 76, 40, FONT_BOLD, TH_TEXT, ALIGN_LEFT, tr(TITLES[U.page]));
@@ -619,6 +641,34 @@ void setup_screen(uint32_t pressed)
         line_y += 8;
         bios_rows();
         break;
+#if defined(STATION_VR_UI)
+    case PG_VR:
+    {
+#if defined(STATION_VR)
+        line(tr("Play in a PS VR2 headset: each eye on its own screen in the dark, the TV showing the game too."), TH_TEXT_DIM, 24);
+#else
+        line(tr(SwanStationPS5_TITLE " has no headset code yet: these are kept for when it does."), TH_TEXT_DIM, 24);
+#endif
+        line_y += 8;
+        static const char *const SIZES[4] = {"Small", "Medium", "Large", "Huge"};
+        static const char *const DISTANCES[3] = {"Near (1 m)", "Middle (2 m)", "Far (4 m)"};
+        row_switch(0, tr("Use PS VR2"), app.global.vr_enabled);
+        if (!app.global.vr_enabled)
+            row_value_tint = TH_TEXT_DIM;
+        row(1, tr("Screen size"), tr(SIZES[app.global.vr_size & 3]));
+        if (!app.global.vr_enabled)
+            row_value_tint = TH_TEXT_DIM;
+        row(2, tr("Distance"), tr(DISTANCES[app.global.vr_distance % 3]));
+        line_y += 10;
+        line(tr(U.row == 0   ? "On: whenever a headset is plugged in and switched on, the game goes into it. Off: the TV alone."
+                : !app.global.vr_enabled && U.row < 3 ? "Turn on Use PS VR2 first."
+                : U.row == 1 ? "How wide the screen is in the headset."
+                : U.row == 2 ? "How far away the screen is: the game's own 3D is in front of it and behind it."
+                             : "All of these are also in Settings > PS VR2."),
+             TH_TEXT_DIM, 22);
+        break;
+    }
+#endif
     case PG_SCREEN:
     {
         const double hz = plat_display_hz();
@@ -682,7 +732,7 @@ void setup_screen(uint32_t pressed)
     continue_row();
 
     /* the hints: what ✕ does on this row, Left / Right where they change something, R1 always on, ○ back */
-    const bool last = page_step(U.page, 1) >= PG_COUNT, setting = !on_continue() && (U.page >= PG_SCREEN || U.page == PG_BIOS);
+    const bool last = page_step(U.page, 1) >= PG_COUNT, setting = !on_continue() && (U.page >= PG_SCREEN || U.page == PG_BIOS || U.page == PG_VR);
     int glyphs[5], n = 0;
     const char *labels[5];
     glyphs[n] = GLYPH_CROSS;

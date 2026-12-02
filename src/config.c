@@ -81,6 +81,8 @@ void config_defaults(Settings *s)
     s->game_fixes = true;
     s->disc_animation = true;
     s->cart_animation = true;
+    s->vr_size = 1;     /* PS VR2: a medium screen */
+    s->vr_distance = 1; /* at a middle distance */
     s->jewel_cases = true;
     s->case_lighting = true;
     s->disc_ask = true;
@@ -441,6 +443,12 @@ static bool config_apply(Settings *s, const char *path)
             s->vb_right_dpad = clamp_int(atoi(value), 0, 1);
         else if (strcmp(key, "vb_ab") == 0)
             s->vb_ab = clamp_int(atoi(value), 0, 2);
+        else if (strcmp(key, "vr_enabled") == 0)
+            s->vr_enabled = as_bool(value);
+        else if (strcmp(key, "vr_size") == 0)
+            s->vr_size = clamp_int(atoi(value), 0, 3);
+        else if (strcmp(key, "vr_distance") == 0)
+            s->vr_distance = clamp_int(atoi(value), 0, 2);
         else if (strcmp(key, "case_lighting") == 0)
             s->case_lighting = as_bool(value);
         else if (strcmp(key, "negcon") == 0)
@@ -724,8 +732,13 @@ bool config_save(const Settings *s, const char *path)
 #endif
 #if defined(STATION_MD)
     fprintf(f, "md_gun=%d\n", s->md_gun);
+#endif
+#if defined(STATION_VB)
     fprintf(f, "vb_view=%d\nvb_colour=%d\nvb_right_dpad=%d\nvb_ab=%d\n", s->vb_view, s->vb_colour, s->vb_right_dpad,
             s->vb_ab);
+#endif
+#if defined(STATION_VR_UI)
+    fprintf(f, "vr_enabled=%d\nvr_size=%d\nvr_distance=%d\n", s->vr_enabled, s->vr_size, s->vr_distance);
 #endif
     fprintf(f, "cart_animation=%d\ncart_in_case=%d\n", s->cart_animation, s->cart_in_case);
     fprintf(f, "crosshair=%d\ncrosshair_colour=%d\ncrosshair_size=%d\n", s->crosshair, s->crosshair_colour,

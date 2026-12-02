@@ -82,7 +82,14 @@ int main(void)
     p = stereo_picture(&w, &h, &pitch);
     assert(w == W && p[0] == 77u << 16);
 
+    /* the headset's copy: whole, and only when new */
+    static uint8_t cl[W * H], cr[W * H];
+    assert(stereo_copy_eyes(cl, cr, 0) == 2 && cl[0] == 77 && cr[0] == 77);
+    cl[0] = 1;
+    assert(stereo_copy_eyes(cl, cr, 2) == 2 && cl[0] == 1);
+
     stereo_reset();
+    assert(stereo_copy_eyes(cl, cr, 0) == 0);
     assert(stereo_eye(STEREO_LEFT, NULL) == NULL && stereo_picture(&w, &h, &pitch) == NULL);
     return 0;
 }

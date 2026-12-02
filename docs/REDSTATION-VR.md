@@ -17,7 +17,28 @@ it's built towards that, and what's done.
 - Tested on a PC: `tools/test-beetle-vb.sh game.vb` runs the core as the app does and writes every view of the last
   frame (`build/beetle-vb-test/view-*.ppm`); `make test-stereo` checks the views pixel by pixel.
 
-**Stage 2, the headset (next).** Each eye's picture goes to its own screen in the headset.
+**Stage 2, the headset (in 0.1.0, to be tested on the console).** Each eye's picture goes to its own screen in the
+headset:
+
+- Settings > PS VR2 (its own tab: Use PS VR2, Screen size, Distance; the last two locked while it's off), and the same
+  on the first start's PS VR2 page, in the BIOS page's place. StubStation has the tab and the page without the code
+  (STATION_VR_UI without STATION_VR), so a new system started from it has them ready.
+- `src/platform/vr/vr.cpp`: a thread of its own. Off: nothing loaded. On: `hmd2::init`, then a cheap probe every 4 s
+  while there's no headset; in a session, each frame the eyes (`stereo_copy_eyes`, whole frames only) are drawn on a
+  head-locked screen placed by the headset's field of view, each eye's 31.5 mm to the nose's side at the chosen
+  distance, nearest-neighbour (the pixels sharp), in the LEDs' colour. A buffer is drawn again only when the game drew a
+  new frame. The headset switched off ends the session; the TV goes on.
+- `third_party/hmd2` is Photo Splat VR's library, unchanged, built only into RedStation (`hmd2_build.cpp`). The
+  headset's modules are loaded at run time; the title's only new import is libSceSysmodule.
+
+**To test on the console** (the log, `/data/RedStation/logs/`, has a `vr:` line for each step):
+
+1. Settings > PS VR2 > Use PS VR2 on, headset off: nothing changes, `vr: no headset session (PSVR2 is off ...)`.
+2. Headset on: within about 4 s the notice "PS VR2: the game is in the headset"; a dim red screen with no game, the game
+   in it once one starts. `vr: session open` and `vr: screen ...` give the sizes.
+3. The depth: a near thing must look near. If the depth feels inside out, the eyes are swapped (tell me).
+4. Screen size and Distance while playing: they change at once.
+5. Headset switched off and on, Use PS VR2 off and on, during a game: the game never stops.
 
 ## How the headset part fits
 
@@ -66,7 +87,7 @@ Before release, each of these is checked on the console:
 
 ## What isn't decided yet
 
-- The screen's default size and distance, best judged in the headset.
+- The screen's default size and distance, best judged in the headset (Medium, 48 degrees, at 2 m for now).
 - Head-locked (the screen moves with your head, as the Virtual Boy did) or fixed in the room (you can look around it,
   with a button to bring it back in front of you). Head-locked comes first; the other is worth trying in the headset.
 - Whether to offer a "big screen in VR" for the other Station apps once RedStation's works (the same library, a flat

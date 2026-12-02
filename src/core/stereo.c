@@ -5,7 +5,11 @@
  */
 #include "stereo.h"
 
+#include <pthread.h>
 #include <string.h>
+
+/* the eyes are written by the emulation (stereo_take) and read by the headset's thread (stereo_copy_eyes) */
+static pthread_mutex_t eyes_lock = PTHREAD_MUTEX_INITIALIZER;
 
 const uint32_t STEREO_COLOURS[STEREO_COLOUR_COUNT] = {0xff0000, 0xffffff, 0x30ff50, 0xffa000, 0x3070ff};
 
@@ -39,6 +43,7 @@ bool stereo_take(const void *pixels, unsigned width, unsigned height, size_t pit
     if (!pixels || !width || !height)
         return false;
     const uint8_t *base = (const uint8_t *)pixels;
+    pthread_mutex_lock(&eyes_lock);
     if (width == STEREO_EYE_W * 2 && height == STEREO_EYE_H)
     {
         for (unsigned y = 0; y < STEREO_EYE_H; ++y)
@@ -66,6 +71,7 @@ bool stereo_take(const void *pixels, unsigned width, unsigned height, size_t pit
     }
     have_eyes = true;
     ++eye_serial;
+    pthread_mutex_unlock(&eyes_lock);
     picture_stale = true;
     return true;
 }
@@ -173,8 +179,23 @@ const uint8_t *stereo_eye(int eye, uint32_t *serial)
     return have_eyes ? eyes[eye == STEREO_RIGHT ? STEREO_RIGHT : STEREO_LEFT] : NULL;
 }
 
+uint32_t stereo_copy_eyes(uint8_t *left, uint8_t *right, uint32_t known)
+{
+    pthread_mutex_lock(&eyes_lock);
+    const uint32_t serial = have_eyes ? eye_serial : 0;
+    if (serial && serial != known)
+    {
+        memcpy(left, eyes[STEREO_LEFT], sizeof(eyes[0]));
+        memcpy(right, eyes[STEREO_RIGHT], sizeof(eyes[0]));
+    }
+    pthread_mutex_unlock(&eyes_lock);
+    return serial;
+}
+
 void stereo_reset(void)
 {
+    pthread_mutex_lock(&eyes_lock);
     have_eyes = false;
+    pthread_mutex_unlock(&eyes_lock);
     picture_stale = true;
 }

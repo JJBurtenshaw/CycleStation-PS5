@@ -251,6 +251,9 @@ typedef struct
     int vb_colour;          /* RedStation: the LEDs' colour on the TV (STEREO_COLOURS): 0 red, 1 white, 2 green, 3 amber, 4 blue */
     int vb_right_dpad;      /* RedStation: the Virtual Boy's right D-pad: 0 the right stick, 1 the face buttons */
     int vb_ab;              /* with the face buttons: A/B/L/R on 0 R2/L2/L1/R1, 1 R1/L1/L2/R2, 2 R1/R2/L1/L2 */
+    bool vr_enabled;        /* Settings > PS VR2 (STATION_VR_UI): the game in a PS VR2 headset when one is on */
+    int vr_size;            /* its screen's width: 0 small, 1 medium, 2 large, 3 huge (src/platform/vr/vr.cpp) */
+    int vr_distance;        /* its screen's distance: 0 near (1 m), 1 middle (2 m), 2 far (4 m) */
     bool negcon;          /* racing games that take a NeGcon: analog gas and brake on R2 / L2 */
     bool touch_mouse;     /* mouse games: the touchpad moves the pointer */
     int run_ahead;        /* 0 off, 1 to 10 frames less input lag */

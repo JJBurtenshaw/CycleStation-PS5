@@ -459,6 +459,26 @@ static const Row ABOUT[] = {
      SP_NONE, true, BOOL_FIELD(update_check), OFF_ON, 2, 0},
 };
 
+#if defined(STATION_VR_UI)
+/* Settings > PS VR2: the game in a PS VR2 headset (src/platform/vr/vr.cpp), its screen's size and distance only
+ * changeable while it's on (vr_waiting). StubStation has the tab without the headset code (STATION_VR). */
+#if defined(STATION_VR)
+#define VR_HELP_EXTRA ""
+#else
+#define VR_HELP_EXTRA " " SwanStationPS5_TITLE " has no headset code yet: the settings are kept for when it does."
+#endif
+static const char *const VR_SIZES[] = {"Small", "Medium", "Large", "Huge"};
+static const char *const VR_DISTANCES[] = {"Near (1 m)", "Middle (2 m)", "Far (4 m)"};
+static const Row VR_ROWS[] = {
+    {"PS VR2", "Use PS VR2", "On: whenever a PS VR2 headset is plugged in and switched on, the game is in it, each eye on its own screen in the dark; the TV goes on showing it too. Switching the headset off (or this) goes back to the TV alone; the game never stops. The menus stay on the TV." VR_HELP_EXTRA,
+     K_TOGGLE, APPLY_NOW, SP_NONE, true, BOOL_FIELD(vr_enabled), OFF_ON, 2, 0, NULL},
+    {NULL, "Screen size", "How wide the screen is in the headset: Small (36 degrees) to Huge (72 degrees).",
+     K_CHOICE, APPLY_NOW, SP_NONE, true, INT_FIELD(vr_size), VR_SIZES, 4, 0, NULL},
+    {NULL, "Distance", "How far away the screen is. The game's own 3D is in front of it and behind it: Near brings all of it closer.",
+     K_CHOICE, APPLY_NOW, SP_NONE, true, INT_FIELD(vr_distance), VR_DISTANCES, 3, 0, NULL},
+};
+#endif
+
 typedef struct
 {
     const char *name;
@@ -471,6 +491,9 @@ typedef struct
 #define TAB(n, i, r) {n, i, r, (int)(sizeof(r) / sizeof(r[0])), r}
 static Tab TABS[] = {
     TAB("Display", ICON_DEVICE_TV, DISPLAY),
+#if defined(STATION_VR_UI)
+    TAB("PS VR2", ICON_CARDBOARDS, VR_ROWS),
+#endif
     TAB("Graphics", ICON_SPARKLES, GRAPHICS),
     TAB("Controls", ICON_DEVICE_GAMEPAD_2, CONTROLS),
     TAB("Sound", ICON_VOLUME, SOUND),
@@ -904,6 +927,9 @@ static const Row CREDITS_PAGE[] = {
 #if defined(SwanStationPS5_CORE_YMIR)
     CREDIT(NULL, "PS5 port of Ymir", "YmirPS5, by Wamphyre", "Ymir runs on the PS5 the way YmirPS5 runs it."),
 #endif
+#if defined(STATION_VR)
+    CREDIT(NULL, "PS VR2", "hmd2, from Photo Splat VR by Papyszoo", "The headset view: PS VR2 output for PS5 homebrew, porting PS5VR (Husam Osman) and HLA-PSVR2 (theghostonline). GNU GPL v3 or later."),
+#endif
     CREDIT(NULL, "Interface", "SwanStationPS5, by AngelXex", "The interface every Station app shares: github.com/darkxex/SwanStationPS5. GNU GPL v3 or later."),
     CREDIT(NULL, "3D case", "sodaraptor", "\"Hypnagogia Boundless Dreams Jewel Case\", on Sketchfab. CC BY 4.0; its printing replaced with the app's own art."),
     CREDIT(NULL, "Covers and pictures", "libretro-thumbnails", "Covers, title screens and gameplay pictures, downloaded as the shelf needs them."),
@@ -1333,12 +1359,29 @@ static bool needs_120_missing(const Row *r)
     return hz > 1.0 && hz < 100.0;
 }
 
+/* Settings > PS VR2's Screen size and Distance: locked while PS VR2 is off ("behind its switch") */
+static bool vr_waiting(const Row *r)
+{
+#if defined(STATION_VR_UI)
+    return !app.global.vr_enabled &&
+           (r->offset == (int)offsetof(Settings, vr_size) || r->offset == (int)offsetof(Settings, vr_distance));
+#else
+    (void)r;
+    return false;
+#endif
+}
+
 static bool bulk_reset; /* every row is being put back to default: the running game is told once, at the end */
 
 static void write_value(const Row *r, int v)
 {
     if (row_locked(r) || value_conflicts(r, v))
         return;
+    if (vr_waiting(r) && !bulk_reset)
+    {
+        app_toast("Turn on Use PS VR2 first");
+        return;
+    }
     if (needs_120_missing(r) && !bulk_reset && (v || r->offset == (int)offsetof(Settings, black_frame_intensity)))
     {
         app_toast(app_vrr_package() ? "Black frame insertion needs a fixed 120 Hz: install the release's -120hz package"
@@ -2553,15 +2596,15 @@ static void draw_rows(void)
         bool sel = i == S.cursor;
         bool dimmed = r->global_only && S.game_scope && scope_game();
         const bool locked = row_locked(r);
-        const bool no_120 = needs_120_missing(r);
-        text_draw(x + 30, ry + 21, 28, FONT_REGULAR, ((dimmed && (locked || !sel)) || no_120) ? TH_TEXT_DIM : TH_TEXT,
+        const bool no_120 = needs_120_missing(r), no_vr = vr_waiting(r);
+        text_draw(x + 30, ry + 21, 28, FONT_REGULAR, ((dimmed && (locked || !sel)) || no_120 || no_vr) ? TH_TEXT_DIM : TH_TEXT,
                   ALIGN_LEFT, tr(row_name(r)));
         if (dimmed)
             icon_draw(ICON_WORLD, x + 40 + text_width(28, FONT_REGULAR, tr(row_name(r))), ry + 24, 24,
                       TH_TEXT_DIM);
         float right = x + w - 28;
         char buf[SwanStationPS5_PATH_MAX + 64];
-        if (locked || no_120)
+        if (locked || no_120 || no_vr)
         {
             /* greyed out, with a lock: not editable here */
             /* 120 Hz chosen since the start (Video output applies the next time the app starts): say so */
@@ -2570,7 +2613,8 @@ static void draw_rows(void)
                 str_copy(needs, sizeof(needs), tr("Needs the -120hz package"));
             else if (no_120)
                 snprintf(needs, sizeof(needs), "%s (%.0f Hz)", tr("Needs 120 Hz"), plat_display_hz());
-            const char *label = !no_120 ? tr("Global setting.")
+            const char *label = no_vr     ? tr("Turn on Use PS VR2 first")
+                                : !no_120 ? tr("Global setting.")
                                 : app.global.video_out != 0 && video_out_at_start == 0 ? tr("Needs a restart for 120 Hz")
                                                                                         : needs;
             float pw = text_width(22, FONT_REGULAR, label) + 84;

@@ -61,6 +61,11 @@ float stereo_aspect(void);
  * before the first frame. *serial counts the frames taken, so a new one can be told from the last. */
 const uint8_t *stereo_eye(int eye, uint32_t *serial);
 
+/* Both eyes' pictures copied into left and right (STEREO_EYE_W x STEREO_EYE_H each), from another thread (the
+ * headset's), whole: never half of one frame and half of the next. Returns the frame's serial (0: no game's frame), and
+ * copies only when it isn't `known` (the serial of the copy the caller already has). */
+uint32_t stereo_copy_eyes(uint8_t *left, uint8_t *right, uint32_t known);
+
 /* Forget the frames (a game unloaded). */
 void stereo_reset(void);
 
