@@ -254,6 +254,8 @@ typedef struct
     bool vr_enabled;        /* Settings > PS VR2 (STATION_VR_UI): the game in a PS VR2 headset when one is on */
     int vr_size;            /* its screen's width: 0 small, 1 medium, 2 large, 3 huge (src/platform/vr/vr.cpp) */
     int vr_distance;        /* its screen's distance: 0 near (1 m), 1 middle (2 m), 2 far (4 m) */
+    bool vr_follow;         /* the screen moves with the head; off (the default): fixed in the room (touchpad + Cross
+                             * puts it in front again) */
     bool negcon;          /* racing games that take a NeGcon: analog gas and brake on R2 / L2 */
     bool touch_mouse;     /* mouse games: the touchpad moves the pointer */
     int run_ahead;        /* 0 off, 1 to 10 frames less input lag */

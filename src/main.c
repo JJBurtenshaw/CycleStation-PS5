@@ -3362,7 +3362,18 @@ static void game_screen(PadState *pads)
     static uint32_t combo_all_prev;
     uint32_t newly = touch ? all & ~combo_all_prev : 0;
     combo_all_prev = all;
+#if defined(STATION_VR)
+    const uint32_t combo_keys = BIT(BTN_SQUARE) | BIT(BTN_TRIANGLE) | BIT(BTN_CIRCLE) | BIT(BTN_CROSS);
+    /* RedStation: touchpad + Cross: the headset's screen in front of you again */
+    if ((newly & BIT(BTN_CROSS)) && vr_state() == VR_ON && !app.global.vr_follow)
+    {
+        vr_recentre();
+        app_toast("PS VR2: the screen is in front of you");
+        sfx_play(SFX_CLICK);
+    }
+#else
     const uint32_t combo_keys = BIT(BTN_SQUARE) | BIT(BTN_TRIANGLE) | BIT(BTN_CIRCLE);
+#endif
     if (touch && !chord && (all & combo_keys))
         touch_used[0] = true;
     if (newly & BIT(BTN_SQUARE))
@@ -4354,7 +4365,7 @@ int main(int argc, char **argv)
              * TV's picture, mirrored into the headset flat (vk_mirror.inc) */
             const bool interface = app.screen != SCREEN_GAME;
             vr_configure(app.global.vr_enabled, app.global.vr_size, app.global.vr_distance, app.settings.vb_colour,
-                         interface);
+                         interface, app.global.vr_follow);
             vkp_mirror_want(interface && vr_state() == VR_ON);
             static VrState told = VR_OFF;
             const VrState now = vr_state();

@@ -1407,6 +1407,11 @@ Pose predicted_pose() {
     return s.pose;
 }
 
+void set_frame_pose(const Pose &pose) {  // RedStation's addition (hmd2.h)
+    if (s.frame_open && pose.tracked)
+        s.pose = pose;
+}
+
 Poses predicted_poses() {
     Poses poses = {s.pose, s.eye[0], s.eye[1]};
     return poses;

@@ -1,8 +1,9 @@
 # hmd2: PS VR2 output (RedStation's headset view)
 
-Copied unchanged from Photo Splat VR's `platform/ps5/hmd2/` (hmd2.cpp, hmd2.h, hmd2_exports.h, hmd2_funcs.h) at
+Copied from Photo Splat VR's `platform/ps5/hmd2/` (hmd2.cpp, hmd2.h, hmd2_exports.h, hmd2_funcs.h) at
 v0.7.0 (commit f2c3ee9, https://github.com/Papyszoo/photo-splat-vr), GNU General Public License v3.0 or later
-(LICENSE here). RedStation compiles it through `src/platform/vr/hmd2_build.cpp` (only when its profile defines
+(LICENSE here), with one addition of RedStation's, marked where it is: `hmd2::set_frame_pose`, the pose a frame is
+submitted as rendered from (so the screen can stay fixed in the room). RedStation compiles it through `src/platform/vr/hmd2_build.cpp` (only when its profile defines
 STATION_VR) and drives it from `src/platform/vr/vr.cpp`.
 
 Photo Splat VR's notices for this code, as it gives them in its THIRD_PARTY_NOTICES.md:

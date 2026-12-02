@@ -62,7 +62,8 @@ constexpr uint32_t kEyeSize = 2048; /* each eye's buffer, square (the panel is a
                                      * columns take about 700 at Medium, so none is lost and the scaling stays even */
 constexpr int kMirrorMax = 960 * 540;  /* the interface's picture (vk_mirror.inc) */
 
-std::atomic<bool> want_on{false}, want_ui{false}, stop_thread{false};
+std::atomic<bool> want_on{false}, want_ui{false}, want_follow{false}, stop_thread{false};
+std::atomic<unsigned> recentre_asked{0}; /* vr_recentre's count */
 std::atomic<int> want_size{1}, want_distance{1}, want_colour{0}, state{VR_OFF};
 pthread_t thread;
 bool thread_started;
@@ -325,6 +326,48 @@ void draw(const hmd2::EyeBuffer &buffer, int mode)
     d.serial = content_serial;
 }
 
+/* The screen's place in the room: where the head was, facing as it faced, level (its heading kept, its tilt and roll
+ * left out, so the screen stands upright). Each frame is submitted as drawn from it (hmd2::set_frame_pose), and
+ * reprojection turns the picture by however far the head has moved since: the screen stays put, and each eye keeps
+ * its own picture, so the depth is the game's as before. */
+hmd2::Pose anchor;
+bool have_anchor, recentre_due = true;
+unsigned recentre_seen;
+
+hmd2::Pose level(const hmd2::Pose &head)
+{
+    const float x = head.quat[0], y = head.quat[1], z = head.quat[2], w = head.quat[3];
+    /* forward = R * (0, 0, -1); a turn of t about the vertical axis sends it to (-sin t, 0, -cos t) */
+    const float fx = -2.0f * (x * z + y * w), fz = -(1.0f - 2.0f * (x * x + y * y));
+    const float t = atan2f(-fx, -fz);
+    hmd2::Pose out = head;
+    out.quat[0] = 0.0f, out.quat[1] = sinf(t * 0.5f), out.quat[2] = 0.0f, out.quat[3] = cosf(t * 0.5f);
+    return out;
+}
+
+void place_screen()
+{
+    const unsigned asked = recentre_asked;
+    if (asked != recentre_seen)
+        recentre_seen = asked, recentre_due = true;
+    if (want_follow)
+    {
+        recentre_due = true; /* fixed again later: in front of wherever the head is then */
+        return;
+    }
+    const hmd2::Pose head = hmd2::predicted_pose();
+    if (recentre_due && head.tracked)
+    {
+        anchor = level(head);
+        have_anchor = true;
+        recentre_due = false;
+        SwanStationPS5_log("vr: screen placed at (%.2f, %.2f, %.2f), facing %.0f degrees", anchor.pos[0], anchor.pos[1],
+                           anchor.pos[2], 2.0f * atan2f(anchor.quat[1], anchor.quat[3]) * 57.29578f);
+    }
+    if (have_anchor)
+        hmd2::set_frame_pose(anchor);
+}
+
 void end_session(VrState next)
 {
     hmd2::shutdown();
@@ -332,6 +375,8 @@ void end_session(VrState next)
     for (Drawn &d : drawn)
         d = Drawn();
     geometry_size = geometry_distance = geometry_mode = -1;
+    have_anchor = false;
+    recentre_due = true; /* the next session's screen in front of the head as it starts */
     state = next;
     SwanStationPS5_log("vr: session ended (%s)", next == VR_OFF ? "turned off" : "headset gone");
 }
@@ -400,6 +445,7 @@ void *run(void *)
             continue;
         }
         failures = 0;
+        place_screen();
         hmd2::EyeBuffer buffer = hmd2::acquire();
         const int mode = want_ui ? MODE_UI : MODE_GAME;
         const int size = want_size, distance = want_distance, colour = want_colour;
@@ -467,9 +513,15 @@ void *run(void *)
 
 } // namespace
 
-extern "C" void vr_configure(bool enabled, int size, int distance, int colour, bool interface)
+extern "C" void vr_recentre(void)
+{
+    ++recentre_asked;
+}
+
+extern "C" void vr_configure(bool enabled, int size, int distance, int colour, bool interface, bool follow)
 {
     want_ui = interface;
+    want_follow = follow;
     want_size = size < 0 ? 0 : size > 3 ? 3 : size;
     want_distance = distance < 0 ? 0 : distance > 2 ? 2 : distance;
     want_colour = colour;

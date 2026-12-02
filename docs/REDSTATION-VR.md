@@ -25,10 +25,10 @@ headset:
   (STATION_VR_UI without STATION_VR), so a new system started from it has them ready.
 - `src/platform/vr/vr.cpp`: a thread of its own. Off: nothing loaded. On: `hmd2::init`, then a cheap probe every 4 s
   while there's no headset; in a session, each frame the eyes (`stereo_copy_eyes`, whole frames only) are drawn on a
-  head-locked screen placed by the headset's field of view, each eye's 31.5 mm to the nose's side at the chosen
+  screen placed by the headset's field of view, each eye's 31.5 mm to the nose's side at the chosen
   distance, nearest-neighbour (the pixels sharp), in the LEDs' colour. A buffer is drawn again only when the game drew a
   new frame. The headset switched off ends the session; the TV goes on.
-- `third_party/hmd2` is Photo Splat VR's library, unchanged, built only into RedStation (`hmd2_build.cpp`). The
+- `third_party/hmd2` is Photo Splat VR's library, with one addition (`set_frame_pose`), built only into RedStation (`hmd2_build.cpp`). The
   headset's modules are loaded at run time; the title's only new import is libSceSysmodule.
 
 Two things the PS5 needs before a title gets a headset session at all (photo-splat-vr's and HLA-PSVR2's findings; the
@@ -47,6 +47,11 @@ Since the first working test:
 - The interface in the headset: whenever the game isn't on screen (the shelf, Settings, the game menu), the TV's picture
   is scaled down on the GPU every other frame (960x540, `src/platform/vk/vk_mirror.inc`) and shown flat on a 16:9
   screen of the same size, the same in both eyes; the game in 3D as soon as it's back.
+- The screen fixed in the room (Settings > PS VR2 > Screen, the default): each frame is submitted as drawn from one pose
+  (`hmd2::set_frame_pose`, our one addition to hmd2), the head's position and heading when the session opened, level
+  (no tilt or roll). The PS5's reprojection then turns the picture by however far the head has moved since, so the
+  screen stays where it was; each eye's picture is unchanged, so the depth is the game's. Touchpad + Cross takes the
+  head's pose again (`vr_recentre`). Follows your head submits the predicted pose, as before.
 
 **To test on the console** (the log, `/data/RedStation/logs/`, has a `vr:` line for each step):
 
@@ -55,7 +60,9 @@ Since the first working test:
    in it once one starts. `vr: session open` and `vr: screen ...` give the sizes.
 3. The depth: a near thing must look near. If the depth feels inside out, the eyes are swapped (tell me).
 4. Screen size and Distance while playing: they change at once.
-5. Headset switched off and on, Use PS VR2 off and on, during a game: the game never stops.
+5. Turn your head: the screen stays put (`vr: screen placed at ...`); touchpad + Cross brings it in front again;
+   Screen > Follows your head keeps it in front of your eyes.
+6. Headset switched off and on, Use PS VR2 off and on, during a game: the game never stops.
 
 ## How the headset part fits
 
@@ -82,7 +89,8 @@ The plan, step by step, each one tried on the console before the next:
    the one thing photo-splat-vr doesn't do the same way, as it writes the TV's picture itself).
 3. **The game in the headset**: each frame, each eye's picture is drawn, red on black, onto a screen in the dark, its
    size and distance as in the Virtual Boy's visor (a comfortable default, then Settings to make it larger, nearer or
-   further). The screen stays in front of your eyes wherever you look (head-locked), as the Virtual Boy's visor did.
+   further). The screen stays fixed in the room (or, a setting, in front of your eyes wherever you look, as the Virtual Boy's
+   visor did).
 4. **Its own pace in both**: the game runs at 50.27 Hz, the headset at 120 Hz. Reprojection shows the newest frame at
    every refresh, so no frame is skipped; the TV keeps its VRR.
 5. **Put on, taken off**: headset on during a game, the game moves to the headset; off, back to the TV, the game never
