@@ -71,10 +71,23 @@
 #define SIDE_SCALE 0.74f
 #if defined(STATION_MD) || defined(SwanStationPS5_CORE_YMIR)
 #define CASE_SIDE_GAP 440.0f  /* MegaStation's snap cases and YmirStation's Saturn cases: the first neighbours closer in */
+#elif defined(STATION_VB)
+#define CASE_SIDE_GAP 480.0f  /* RedStation's boxes, narrower than CycleStation's: closer in, as near the selected one */
 #else
 #define CASE_SIDE_GAP 520.0f  /* the same, with 3D cases: apart enough to see the side of the first neighbour */
 #endif
+#if defined(STATION_VB)
+#define CASE_STACK_GAP 110.0f
+#else
 #define CASE_STACK_GAP 125.0f
+#endif
+/* STATION_BOXES: a box's height on the shelf over COVER_H (its middle in the row's): a North American Super Nintendo
+ * box's for CycleStation; RedStation's near-square Virtual Boy boxes, narrower, larger */
+#if defined(STATION_VB)
+#define BOX_SHELF_H 1.06f
+#else
+#define BOX_SHELF_H 0.86f
+#endif
 #define BUZZ_TIME 0.09f /* a press at the end of the shelf (or with a single game) buzzes the controller this long */
 #define NUDGE_SPEED 4.2f /* the knock a left or right press gives the case, radians per second (a spring brings it back) */
 #define SIDE_YAW 0.45f   /* the jewel cases beside the selected one turn towards it (radians) */
@@ -846,7 +859,7 @@ static float case_base(void)
 #if defined(STATION_BOXES)
     /* CycleStation: cardboard boxes, a North American one BOX_SHELF_H * COVER_H high */
     case3d_boxes(true);
-    return 0.86f * case3d_box_base();
+    return BOX_SHELF_H * case3d_box_base();
 #endif
     case3d_style(station_case_style()); /* the sizes below are the kind's */
     if (station_case_style() != 0)
@@ -895,7 +908,7 @@ static void draw_case(PlatTexture *tex, const Game *g, float cx, float cy, float
     case3d_style(station_case_style());
     case3d_size_mode(app.global.case_size);
 #if defined(STATION_BOXES)
-    const float table = cy + h * 0.43f; /* CycleStation: a North American box (0.86 high) in the row's middle */
+    const float table = cy + h * (BOX_SHELF_H * 0.5f); /* a box (BOX_SHELF_H high) in the row's middle */
 #else
     const float table = cy + h * 0.5f + CASE_DROP * h / COVER_H; /* where every case stands */
 #endif
