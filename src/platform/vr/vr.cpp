@@ -46,8 +46,11 @@ extern "C"
 #include <time.h>
 #include <unistd.h>
 
+extern "C" int sceSysmoduleLoadModule(uint32_t id);
+
 namespace
 {
+int preload_rc[2] = {1, 1}; /* vr_preload's sceSysmoduleLoadModule results (1: not tried) */
 
 constexpr float kHalfIpd = 0.0315f;                                /* half of 63 mm, the eyes' usual distance */
 constexpr float kSizeDegrees[4] = {36.0f, 48.0f, 60.0f, 72.0f};     /* Screen size: small, medium, large, huge */
@@ -223,6 +226,8 @@ void end_session(VrState next)
 void *run(void *)
 {
     hmd2::set_logger(hmd2_log);
+    SwanStationPS5_log("vr: system modules loaded at start: libSceHmd2 0x%08x, libSceVrTracker2 0x%08x", (unsigned)preload_rc[0],
+                       (unsigned)preload_rc[1]);
     bool session = false, probed = false, unsupported = false;
     uint64_t next_probe = 0, next_status = 0;
     int failures = 0;
@@ -329,6 +334,12 @@ extern "C" void vr_configure(bool enabled, int size, int distance, int colour)
         pthread_attr_destroy(&attr);
         SwanStationPS5_log("vr: %s", thread_started ? "headset thread started" : "the headset thread couldn't start");
     }
+}
+
+extern "C" void vr_preload(void)
+{
+    preload_rc[0] = sceSysmoduleLoadModule(0x12a); /* libSceHmd2 (hmd2.cpp, kSysmoduleHmd2) */
+    preload_rc[1] = sceSysmoduleLoadModule(0x12b); /* libSceVrTracker2 */
 }
 
 extern "C" VrState vr_state(void)

@@ -31,6 +31,13 @@ headset:
 - `third_party/hmd2` is Photo Splat VR's library, unchanged, built only into RedStation (`hmd2_build.cpp`). The
   headset's modules are loaded at run time; the title's only new import is libSceSysmodule.
 
+Two things the PS5 needs before a title gets a headset session at all (photo-splat-vr's and HLA-PSVR2's findings; the
+first test, without them, failed loading libSceHmd2 and the PS5 showed the app flat in its cinematic mode):
+
+- the PS VR2 identity in `systems/vb/sce_sys/param.json`: `attribute` 0x62000000, `attribute3` 0x4080c40 (PS VR2 app,
+  VR-only, 120 Hz and VRR, hand tracking), exactly as Photo Splat VR 0.7 ships it, which still plays on the TV alone;
+- the VR system modules loaded first thing in `main`, before the storage is unlocked (`vr_preload`).
+
 **To test on the console** (the log, `/data/RedStation/logs/`, has a `vr:` line for each step):
 
 1. Settings > PS VR2 > Use PS VR2 on, headset off: nothing changes, `vr: no headset session (PSVR2 is off ...)`.

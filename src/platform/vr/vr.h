@@ -26,6 +26,10 @@ typedef enum
  * and the LEDs' colour (STEREO_COLOURS). The headset's thread starts the first time it's on. */
 void vr_configure(bool enabled, int size, int distance, int colour);
 VrState vr_state(void);
+/* The PS VR2 system modules (libSceHmd2, libSceVrTracker2) loaded: first thing in main, before the storage is unlocked,
+ * after which they can't be (the result is logged when the headset's thread starts). Whatever the settings say: they
+ * aren't known yet then. */
+void vr_preload(void);
 /* The headset's session closed and its thread stopped, before the app quits */
 void vr_shutdown(void);
 

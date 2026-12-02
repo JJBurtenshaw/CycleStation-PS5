@@ -3981,6 +3981,11 @@ int main(int argc, char **argv)
     plat_default_root(root, sizeof(root));
     config_paths(&app.paths, root);
 
+#if defined(STATION_VR)
+    /* RedStation: the PS VR2 system modules loaded before the storage is unlocked: after it, loading them fails
+     * (HLA-PSVR2's finding; the headset view then can't start) */
+    vr_preload();
+#endif
     /* Unlock before SDL starts any thread: the HEN changes this process's
      * credentials, which Porpoise did not survive with threads running. */
     app.sandboxed = !plat_prepare_storage(app.sandbox_reason, sizeof(app.sandbox_reason));
