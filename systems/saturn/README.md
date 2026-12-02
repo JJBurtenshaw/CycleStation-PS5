@@ -46,7 +46,7 @@ YmirStation is built to play Saturn games as the console does:
   lists them, exports and imports `.bup` files, and copies, moves or deletes saves, several at a time.
 - **Save states**, fast forward, screenshots, a speedrun timer, per-game settings, profiles and play time.
 - **Games on an NFS server**, on USB drives and extended storage, as well as on the console.
-- In English, French, Portuguese, Spanish and Japanese.
+- In English, French, Brazilian Portuguese, Spanish and Japanese.
 
 ## Also in the app
 

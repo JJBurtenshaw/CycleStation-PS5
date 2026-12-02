@@ -42,7 +42,7 @@ TurboStation is built to play games as the consoles do:
 - **Save states**, fast forward, screenshots, a speedrun timer, per-game settings, profiles and play time.
 - **Games on NFS servers** (several shares: your HuCards in one, your CDs in another), on USB drives and extended
   storage, as well as on the console.
-- In English, French, Portuguese, Spanish and Japanese.
+- In English, French, Brazilian Portuguese, Spanish and Japanese.
 
 ## Also in the app
 

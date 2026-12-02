@@ -154,7 +154,7 @@ touchpad + R3, L3 + R3 or Options + touchpad.
   up out of the box. Box backs, spines, tops and cartridge scans already scraped beside your games go on them.
 - **Settings from your phone**: every setting is also on a page in your phone's or computer's browser, on the same
   network (Settings > System > Settings from your phone).
-- In English, French, Portuguese, Spanish and Japanese.
+- In English, French, Brazilian Portuguese, Spanish and Japanese.
 
 ## Building from source
 
