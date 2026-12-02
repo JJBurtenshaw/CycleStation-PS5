@@ -175,8 +175,10 @@ No emulator is downloaded: the test core is part of the app. `tools/make-stub-te
 
 ### Every app
 
-This repository is the source of all five apps. StubStation is its own app: its `sce_sys/` (icon, backgrounds),
-`assets/` (case art) and this README are the top-level ones, and `make` alone builds it. Each other app has a folder of
+This repository is the source of all five apps. StubStation is its own app: its `assets/` (case art) and this README
+are the top-level ones, and `make` alone builds it. Each app's `sce_sys/` (title ID, icon, backgrounds) is in
+`systems/<system>/sce_sys/`; the top-level `sce_sys/` is a copy of the repository's own app's, for homebrew stores that
+read a repository for its app (StubStation's here, and each app's in its own repository). Each other app has a folder of
 its own:
 
 | App | Folder | Emulator (cloned by the build, at the version each release was tested on) |
