@@ -38,6 +38,16 @@ first test, without them, failed loading libSceHmd2 and the PS5 showed the app f
   VR-only, 120 Hz and VRR, hand tracking), exactly as Photo Splat VR 0.7 ships it, which still plays on the TV alone;
 - the VR system modules loaded first thing in `main`, before the storage is unlocked (`vr_preload`).
 
+Since the first working test:
+
+- Each eye's buffer is 2048 a side (the library's default is 1024): at Medium the screen is about 700 pixels wide for
+  the Virtual Boy's 384, where at 1024 it was about 350, fewer than the columns it showed (some were dropped, others
+  doubled, differently in each eye). It's scaled "sharp bilinear": every source pixel a flat square, only the line
+  between two blended, so every column is as wide as the next; worked out once a game frame, then copied.
+- The interface in the headset: whenever the game isn't on screen (the shelf, Settings, the game menu), the TV's picture
+  is scaled down on the GPU every other frame (960x540, `src/platform/vk/vk_mirror.inc`) and shown flat on a 16:9
+  screen of the same size, the same in both eyes; the game in 3D as soon as it's back.
+
 **To test on the console** (the log, `/data/RedStation/logs/`, has a `vr:` line for each step):
 
 1. Settings > PS VR2 > Use PS VR2 on, headset off: nothing changes, `vr: no headset session (PSVR2 is off ...)`.

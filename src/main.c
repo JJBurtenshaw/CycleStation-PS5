@@ -45,6 +45,7 @@
 #include "ui/text.h"
 #include "ui/theme.h"
 #if defined(STATION_VR)
+#include "platform/vk/vk_present.h"
 #include "platform/vr/vr.h"
 #endif
 
@@ -4349,7 +4350,12 @@ int main(int argc, char **argv)
         /* RedStation: the headset's settings to its thread (src/platform/vr/vr.cpp), and a word when the game goes into
          * the headset or comes out of it */
         {
-            vr_configure(app.global.vr_enabled, app.global.vr_size, app.global.vr_distance, app.settings.vb_colour);
+            /* the game in 3D while it's on screen; anything else (the shelf, Settings, the game menu over the game) the
+             * TV's picture, mirrored into the headset flat (vk_mirror.inc) */
+            const bool interface = app.screen != SCREEN_GAME;
+            vr_configure(app.global.vr_enabled, app.global.vr_size, app.global.vr_distance, app.settings.vb_colour,
+                         interface);
+            vkp_mirror_want(interface && vr_state() == VR_ON);
             static VrState told = VR_OFF;
             const VrState now = vr_state();
             if (now != told)

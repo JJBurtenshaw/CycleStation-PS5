@@ -23,8 +23,9 @@ typedef enum
 } VrState;
 
 /* The settings, every frame (cheap): on or off, the screen's size (0 small .. 3 huge), its distance (0 near .. 2 far),
- * and the LEDs' colour (STEREO_COLOURS). The headset's thread starts the first time it's on. */
-void vr_configure(bool enabled, int size, int distance, int colour);
+ * the LEDs' colour (STEREO_COLOURS), and whether the headset shows the interface (the TV's picture, flat: the shelf,
+ * the menus) instead of the game in 3D. The headset's thread starts the first time it's on. */
+void vr_configure(bool enabled, int size, int distance, int colour, bool interface);
 VrState vr_state(void);
 /* The PS VR2 system modules (libSceHmd2, libSceVrTracker2) loaded: first thing in main, before the storage is unlocked,
  * after which they can't be (the result is logged when the headset's thread starts). Whatever the settings say: they

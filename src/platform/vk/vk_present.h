@@ -63,6 +63,10 @@ void vkp_ui_begin(uint32_t clear_argb);     /* a new frame's list; the colour th
 void vkp_ui_clip(int x, int y, int w, int h); /* w <= 0: none */
 void vkp_ui_draw(int id, const VkpUiVertex *v, int count); /* triangles; id < 0: no texture (the tint alone) */
 void vkp_present_ui(void);                  /* the frame: the game, then the list */
+/* The screen's finished picture for the PS VR2 headset (vk_mirror.inc): made every other frame while wanted; copied
+ * out (RGBA, *w x *h) from any thread when it isn't `known` (the serial of the copy the caller has). 0: none yet. */
+void vkp_mirror_want(bool on);
+uint32_t vkp_mirror_copy(uint8_t *rgba, int *w, int *h, uint32_t known);
 /* when the presents really reached the screen (VK_KHR_present_wait): over the last 2 s, the median and the shortest
  * time between two, how many, and the window's number (counting up); false while it has none */
 bool vkp_present_stats(double *median_ms, double *min_ms, int *count, unsigned *window);

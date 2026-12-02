@@ -32,6 +32,7 @@ extern "C"
 {
 #include "../../SwanStationPS5.h"
 #include "../../core/stereo.h"
+#include "../vk/vk_present.h"
 }
 
 #if defined(STATION_VR)
@@ -57,8 +58,11 @@ constexpr float kSizeDegrees[4] = {36.0f, 48.0f, 60.0f, 72.0f};     /* Screen si
 constexpr float kDistanceMetres[3] = {1.0f, 2.0f, 4.0f};            /* Distance: near, middle, far */
 constexpr uint64_t kProbeUs = 4000000;                              /* a headset looked for again every 4 s */
 constexpr uint64_t kStatusUs = 2000000;                             /* the session's headset checked every 2 s */
+constexpr uint32_t kEyeSize = 2048; /* each eye's buffer, square (the panel is about 2000 a side): the Virtual Boy's 384
+                                     * columns take about 700 at Medium, so none is lost and the scaling stays even */
+constexpr int kMirrorMax = 960 * 540;  /* the interface's picture (vk_mirror.inc) */
 
-std::atomic<bool> want_on{false}, stop_thread{false};
+std::atomic<bool> want_on{false}, want_ui{false}, stop_thread{false};
 std::atomic<int> want_size{1}, want_distance{1}, want_colour{0}, state{VR_OFF};
 pthread_t thread;
 bool thread_started;
@@ -75,88 +79,146 @@ void hmd2_log(const char *line)
     SwanStationPS5_log("vr: %s", line);
 }
 
-/* one eye's screen in the eye buffer: its rectangle, each pixel's byte offset, and the eye picture's column and row
- * each of its columns and rows shows */
-struct Screen
+/* What the screen shows: the game, each eye its own picture (the Virtual Boy's 12:7), or the interface, the TV's
+ * picture flat, the same for both eyes (16:9) */
+enum Mode
 {
-    int x0 = 0, y0 = 0, w = 0, h = 0;
-    uint32_t *offset = nullptr;
-    uint16_t *src_x = nullptr, *src_y = nullptr;
+    MODE_GAME = 0,
+    MODE_UI = 1
+};
 
+/* One axis of the scaling: for each pixel of the screen, the two source pixels it lies between and how far towards
+ * the second (0..256). "Sharp bilinear": magnified, each source pixel stays a flat square and only the line between two
+ * is blended (over one screen pixel), so every column and row comes out the same width; shrunk, plain bilinear. */
+struct Taps
+{
+    uint16_t *i0 = nullptr, *i1 = nullptr, *w = nullptr;
     void free_all()
     {
-        free(offset);
-        free(src_x);
-        free(src_y);
-        offset = nullptr;
-        src_x = src_y = nullptr;
-        w = h = 0;
+        free(i0), free(i1), free(w);
+        i0 = i1 = w = nullptr;
+    }
+    bool build(int dst, int src)
+    {
+        free_all();
+        i0 = (uint16_t *)malloc(sizeof(uint16_t) * dst);
+        i1 = (uint16_t *)malloc(sizeof(uint16_t) * dst);
+        w = (uint16_t *)malloc(sizeof(uint16_t) * dst);
+        if (!i0 || !i1 || !w)
+            return false;
+        const float scale = (float)dst / (float)src;
+        for (int x = 0; x < dst; ++x)
+        {
+            const float c = ((float)x + 0.5f) / scale - 0.5f;
+            int a = (int)floorf(c);
+            float f = c - (float)a;
+            if (scale > 1.0f)
+                f = fminf(fmaxf((f - 0.5f) * scale + 0.5f, 0.0f), 1.0f);
+            if (a < 0)
+                a = 0, f = 0.0f;
+            if (a >= src - 1)
+                a = src - 1, f = 0.0f;
+            i0[x] = (uint16_t)a;
+            i1[x] = (uint16_t)(a + 1 < src ? a + 1 : a);
+            w[x] = (uint16_t)lroundf(f * 256.0f);
+        }
+        return true;
     }
 };
 
+/* the screen in the eye buffer: both eyes' the same size, each at its own place; each pixel's byte offset there */
+struct Screen
+{
+    int x0 = 0, y0 = 0;
+    uint32_t *offset = nullptr;
+};
+
 Screen screens[2];
-int geometry_size = -1, geometry_distance = -1;
+int screen_w, screen_h;
+Taps taps_x, taps_y;
+int geometry_size = -1, geometry_distance = -1, geometry_mode = -1;
 unsigned geometry_version;
+uint32_t *scratch[2]; /* the screen's pixels, ready to copy: each eye's (the interface: both use the first) */
 
 /* per eye buffer: what was last drawn into it */
 struct Drawn
 {
     unsigned version = ~0u;
     uint32_t serial = ~0u;
-    int colour = -1;
 };
 Drawn drawn[4];
 
 uint8_t eye_left[STEREO_EYE_W * STEREO_EYE_H], eye_right[STEREO_EYE_W * STEREO_EYE_H];
-uint32_t eye_serial; /* 0: no game's frame (the empty screen) */
+uint8_t *mirror; /* the interface's picture, RGBA */
+int mirror_w, mirror_h;
+uint32_t eye_serial, mirror_serial; /* 0: none (the game's eyes, the interface's picture) */
+uint32_t content_serial = 1;           /* what scratch holds: changes with either, the colour or the mode */
+bool render_due = true;                /* scratch to be drawn whatever came (a new geometry) */
 uint32_t lut[256];
 int lut_colour = -1;
 
-bool build_geometry(int size, int distance, uint32_t buffer_width)
+void free_geometry()
 {
+    for (int e = 0; e < 2; ++e)
+    {
+        free(screens[e].offset);
+        screens[e].offset = nullptr;
+        free(scratch[e]);
+        scratch[e] = nullptr;
+    }
+    taps_x.free_all();
+    taps_y.free_all();
+    screen_w = screen_h = 0;
+}
+
+bool build_geometry(int mode, int size, int distance, uint32_t buffer_width)
+{
+    free_geometry();
     const int eye_w = hmd2::eye_size(), eye_h = hmd2::eye_height();
     hmd2::Fov fov = hmd2::field_of_view();
     if (!(fov.out > 0.1f && fov.in > 0.1f && fov.top > 0.1f && fov.bottom > 0.1f))
         fov = {1.2f, 1.2f, 1.2f, 1.2f}; /* (a headset that gave none: a plain 100 degrees) */
+    const int src_w = mode == MODE_UI ? 16 : STEREO_EYE_W, src_h = mode == MODE_UI ? 9 : STEREO_EYE_H;
     const float half_w = tanf(kSizeDegrees[size & 3] * 3.14159265f / 360.0f);
-    const float half_h = half_w * (float)STEREO_EYE_H / (float)STEREO_EYE_W;
+    const float half_h = half_w * (float)src_h / (float)src_w;
     const float centre = kHalfIpd / kDistanceMetres[distance % 3];
+    /* the same size for both eyes (their tangents' spans can differ a little: the narrower's) */
+    const float px_x = fminf(eye_w / (fov.out + fov.in), eye_w / (fov.in + fov.out));
+    screen_w = (int)lroundf(2.0f * half_w * px_x);
+    screen_h = (int)lroundf(2.0f * half_h * eye_h / (fov.top + fov.bottom));
+    if (screen_w > eye_w)
+        screen_w = eye_w;
+    if (screen_h > eye_h)
+        screen_h = eye_h;
+    if (screen_w < 16 || screen_h < 16)
+        return false;
     for (int e = 0; e < 2; ++e)
     {
         Screen &s = screens[e];
-        s.free_all();
         /* the left eye's left is its outer side, the right eye's its inner; the screen's middle to the nose's side by
          * half the eyes' distance at the chosen distance */
         const float left = e == 0 ? fov.out : fov.in, right = e == 0 ? fov.in : fov.out;
         const float c = e == 0 ? centre : -centre;
-        int x0 = (int)lroundf((c - half_w + left) / (left + right) * eye_w);
-        int x1 = (int)lroundf((c + half_w + left) / (left + right) * eye_w);
-        int y0 = (int)lroundf((fov.top - half_h) / (fov.top + fov.bottom) * eye_h);
-        int y1 = (int)lroundf((fov.top + half_h) / (fov.top + fov.bottom) * eye_h);
-        x0 = x0 < 0 ? 0 : x0, y0 = y0 < 0 ? 0 : y0;
-        x1 = x1 > eye_w ? eye_w : x1, y1 = y1 > eye_h ? eye_h : y1;
-        if (x1 - x0 < 8 || y1 - y0 < 8)
+        int x0 = (int)lroundf((c + left) / (left + right) * eye_w) - screen_w / 2;
+        int y0 = (int)lroundf(fov.top / (fov.top + fov.bottom) * eye_h) - screen_h / 2;
+        x0 = x0 < 0 ? 0 : x0 + screen_w > eye_w ? eye_w - screen_w : x0;
+        y0 = y0 < 0 ? 0 : y0 + screen_h > eye_h ? eye_h - screen_h : y0;
+        s.x0 = x0, s.y0 = y0;
+        s.offset = (uint32_t *)malloc(sizeof(uint32_t) * (size_t)screen_w * screen_h);
+        scratch[e] = (uint32_t *)malloc(sizeof(uint32_t) * (size_t)screen_w * screen_h);
+        if (!s.offset || !scratch[e])
             return false;
-        s.x0 = x0, s.y0 = y0, s.w = x1 - x0, s.h = y1 - y0;
-        s.offset = (uint32_t *)malloc(sizeof(uint32_t) * (size_t)s.w * (size_t)s.h);
-        s.src_x = (uint16_t *)malloc(sizeof(uint16_t) * (size_t)s.w);
-        s.src_y = (uint16_t *)malloc(sizeof(uint16_t) * (size_t)s.h);
-        if (!s.offset || !s.src_x || !s.src_y)
-            return false;
-        for (int x = 0; x < s.w; ++x)
-            s.src_x[x] = (uint16_t)(((2 * x + 1) * STEREO_EYE_W) / (2 * s.w)); /* nearest: the pixels sharp */
-        for (int y = 0; y < s.h; ++y)
-            s.src_y[y] = (uint16_t)(((2 * y + 1) * STEREO_EYE_H) / (2 * s.h));
-        for (int y = 0; y < s.h; ++y)
-            for (int x = 0; x < s.w; ++x)
-                s.offset[(size_t)y * s.w + x] =
+        for (int y = 0; y < screen_h; ++y)
+            for (int x = 0; x < screen_w; ++x)
+                s.offset[(size_t)y * screen_w + x] =
                     (uint32_t)hmd2::pixel_offset((uint32_t)(e * eye_w + x0 + x), (uint32_t)(y0 + y), buffer_width);
     }
-    SwanStationPS5_log("vr: screen %d degrees wide at %.0f m: left eye %dx%d at (%d, %d), right eye %dx%d at (%d, %d) "
-                       "of %dx%d (fov out %.2f in %.2f up %.2f down %.2f)",
-                       (int)kSizeDegrees[size & 3], kDistanceMetres[distance % 3], screens[0].w, screens[0].h,
-                       screens[0].x0, screens[0].y0, screens[1].w, screens[1].h, screens[1].x0, screens[1].y0, eye_w,
-                       eye_h, fov.out, fov.in, fov.top, fov.bottom);
+    SwanStationPS5_log("vr: %s screen %d degrees wide at %.0f m: %dx%d, the left eye's at (%d, %d), the right's at "
+                       "(%d, %d), in %dx%d (fov out %.2f in %.2f up %.2f down %.2f)",
+                       mode == MODE_UI ? "interface" : "game", (int)kSizeDegrees[size & 3],
+                       kDistanceMetres[distance % 3], screen_w, screen_h, screens[0].x0, screens[0].y0, screens[1].x0,
+                       screens[1].y0, eye_w, eye_h, fov.out, fov.in, fov.top, fov.bottom);
+    geometry_mode = mode;
     geometry_size = size;
     geometry_distance = distance;
     ++geometry_version;
@@ -172,7 +234,70 @@ void build_lut(int colour)
     lut_colour = colour;
 }
 
-void draw(const hmd2::EyeBuffer &buffer)
+/* the game's eyes into the scratch pictures: each scaled (sharp bilinear), in the LEDs' colour; no game: the screen
+ * dimly lit, so it's seen where it is */
+void render_game()
+{
+    if (!taps_x.build(screen_w, STEREO_EYE_W) || !taps_y.build(screen_h, STEREO_EYE_H))
+        return;
+    for (int e = 0; e < 2; ++e)
+    {
+        uint32_t *out = scratch[e];
+        if (!eye_serial)
+        {
+            const uint32_t idle = hmd2::pixel(28, 0, 0);
+            for (size_t i = 0; i < (size_t)screen_w * screen_h; ++i)
+                out[i] = idle;
+            continue;
+        }
+        const uint8_t *eye = e == 0 ? eye_left : eye_right;
+        for (int y = 0; y < screen_h; ++y)
+        {
+            const uint8_t *r0 = &eye[(size_t)taps_y.i0[y] * STEREO_EYE_W], *r1 = &eye[(size_t)taps_y.i1[y] * STEREO_EYE_W];
+            const uint32_t wy = taps_y.w[y];
+            uint32_t *o = &out[(size_t)y * screen_w];
+            for (int x = 0; x < screen_w; ++x)
+            {
+                const uint32_t a = taps_x.i0[x], b = taps_x.i1[x], wx = taps_x.w[x];
+                const uint32_t top = r0[a] * (256 - wx) + r0[b] * wx, bottom = r1[a] * (256 - wx) + r1[b] * wx;
+                o[x] = lut[(top * (256 - wy) + bottom * wy + 32768) >> 16];
+            }
+        }
+    }
+}
+
+/* the interface's picture into the first scratch picture (both eyes show it), scaled bilinear */
+void render_ui()
+{
+    if (!mirror_serial || !mirror_w || !mirror_h)
+    {
+        const uint32_t idle = hmd2::pixel(28, 0, 0);
+        for (size_t i = 0; i < (size_t)screen_w * screen_h; ++i)
+            scratch[0][i] = idle;
+        return;
+    }
+    if (!taps_x.build(screen_w, mirror_w) || !taps_y.build(screen_h, mirror_h))
+        return;
+    for (int y = 0; y < screen_h; ++y)
+    {
+        const uint8_t *r0 = &mirror[(size_t)taps_y.i0[y] * mirror_w * 4], *r1 = &mirror[(size_t)taps_y.i1[y] * mirror_w * 4];
+        const uint32_t wy = taps_y.w[y];
+        uint32_t *o = &scratch[0][(size_t)y * screen_w];
+        for (int x = 0; x < screen_w; ++x)
+        {
+            const uint32_t a = taps_x.i0[x] * 4u, b = taps_x.i1[x] * 4u, wx = taps_x.w[x];
+            uint8_t rgb[3];
+            for (int c = 0; c < 3; ++c)
+            {
+                const uint32_t top = r0[a + c] * (256 - wx) + r0[b + c] * wx, bottom = r1[a + c] * (256 - wx) + r1[b + c] * wx;
+                rgb[c] = (uint8_t)((top * (256 - wy) + bottom * wy + 32768) >> 16);
+            }
+            o[x] = hmd2::pixel(rgb[0], rgb[1], rgb[2]);
+        }
+    }
+}
+
+void draw(const hmd2::EyeBuffer &buffer, int mode)
 {
     const int at = buffer.index >= 0 && buffer.index < 4 ? buffer.index : 0;
     Drawn &d = drawn[at];
@@ -188,37 +313,25 @@ void draw(const hmd2::EyeBuffer &buffer)
         d.version = geometry_version;
         d.serial = ~0u;
     }
-    if (d.serial == eye_serial && d.colour == lut_colour)
+    if (d.serial == content_serial)
         return;
-    const uint32_t idle = hmd2::pixel(28, 0, 0); /* no game: the screen dimly lit, so it's seen where it is */
     for (int e = 0; e < 2; ++e)
     {
-        const Screen &s = screens[e];
-        const uint8_t *eye = e == 0 ? eye_left : eye_right;
-        for (int y = 0; y < s.h; ++y)
-        {
-            const uint32_t *off = &s.offset[(size_t)y * s.w];
-            const uint8_t *row = &eye[(size_t)s.src_y[y] * STEREO_EYE_W];
-            if (eye_serial)
-                for (int x = 0; x < s.w; ++x)
-                    *(uint32_t *)(buffer.pixels + off[x]) = lut[row[s.src_x[x]]];
-            else
-                for (int x = 0; x < s.w; ++x)
-                    *(uint32_t *)(buffer.pixels + off[x]) = idle;
-        }
+        const uint32_t *src = scratch[mode == MODE_UI ? 0 : e], *off = screens[e].offset;
+        const size_t n = (size_t)screen_w * screen_h;
+        for (size_t i = 0; i < n; ++i)
+            *(uint32_t *)(buffer.pixels + off[i]) = src[i];
     }
-    d.serial = eye_serial;
-    d.colour = lut_colour;
+    d.serial = content_serial;
 }
 
 void end_session(VrState next)
 {
     hmd2::shutdown();
-    for (Screen &s : screens)
-        s.free_all();
+    free_geometry();
     for (Drawn &d : drawn)
         d = Drawn();
-    geometry_size = geometry_distance = -1;
+    geometry_size = geometry_distance = geometry_mode = -1;
     state = next;
     SwanStationPS5_log("vr: session ended (%s)", next == VR_OFF ? "turned off" : "headset gone");
 }
@@ -255,7 +368,9 @@ void *run(void *)
             if (probed && !hmd2::headset_ready())
                 continue; /* still none: the cheap probe, no session opened */
             probed = true;
-            if (!hmd2::init(hmd2::Config()))
+            hmd2::Config config;
+            config.eye_size = kEyeSize;
+            if (!hmd2::init(config))
             {
                 const hmd2::Error error = hmd2::error();
                 unsupported = error.missing_table_library != nullptr;
@@ -286,16 +401,49 @@ void *run(void *)
         }
         failures = 0;
         hmd2::EyeBuffer buffer = hmd2::acquire();
+        const int mode = want_ui ? MODE_UI : MODE_GAME;
         const int size = want_size, distance = want_distance, colour = want_colour;
-        if (buffer.pixels && (size != geometry_size || distance != geometry_distance) &&
-            !build_geometry(size, distance, buffer.width))
-            buffer.pixels = nullptr; /* (out of memory: the frame goes as it was) */
+        if (buffer.pixels && (mode != geometry_mode || size != geometry_size || distance != geometry_distance))
+        {
+            if (build_geometry(mode, size, distance, buffer.width))
+                render_due = true; /* drawn again from the start */
+            else
+            {
+                free_geometry();
+                geometry_mode = -1;
+                buffer.pixels = nullptr; /* (out of memory: the frame goes as it was) */
+            }
+        }
         if (buffer.pixels)
         {
-            if (colour != lut_colour)
-                build_lut(colour);
-            eye_serial = stereo_copy_eyes(eye_left, eye_right, eye_serial);
-            draw(buffer);
+            bool changed = false;
+            if (mode == MODE_GAME)
+            {
+                if (colour != lut_colour)
+                    build_lut(colour), changed = true;
+                const uint32_t was = eye_serial;
+                eye_serial = stereo_copy_eyes(eye_left, eye_right, eye_serial);
+                changed |= eye_serial != was || render_due;
+                if (changed)
+                    render_game();
+            }
+            else
+            {
+                if (!mirror)
+                    mirror = (uint8_t *)malloc((size_t)kMirrorMax * 4);
+                const uint32_t was = mirror_serial;
+                if (mirror)
+                    mirror_serial = vkp_mirror_copy(mirror, &mirror_w, &mirror_h, mirror_serial);
+                if (mirror_w * mirror_h > kMirrorMax)
+                    mirror_serial = 0;
+                changed = mirror_serial != was || render_due;
+                if (changed)
+                    render_ui();
+            }
+            render_due = false;
+            if (changed && ++content_serial == ~0u)
+                content_serial = 2;
+            draw(buffer, mode);
         }
         hmd2::submit();
 
@@ -319,8 +467,9 @@ void *run(void *)
 
 } // namespace
 
-extern "C" void vr_configure(bool enabled, int size, int distance, int colour)
+extern "C" void vr_configure(bool enabled, int size, int distance, int colour, bool interface)
 {
+    want_ui = interface;
     want_size = size < 0 ? 0 : size > 3 ? 3 : size;
     want_distance = distance < 0 ? 0 : distance > 2 ? 2 : distance;
     want_colour = colour;
