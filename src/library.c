@@ -27,6 +27,25 @@
 #define MAX_ROOT_ENTRIES 4096 /* entries read from the games folder (static: 1 MB of names) */
 
 /* Loadable images, best first: a playlist beats a single disc. */
+#if defined(STATION_ROM_EXTENSIONS)
+/* A zip named as another frontend's art or media folder (media.zip, images.zip, downloaded_media.zip...): a folder of
+ * scraped pictures zipped up beside the games, not a game. Zips are known by name alone (none is opened while the
+ * library is scanned: a folder of them on a share would be read whole). */
+static bool zip_is_art(const char *name)
+{
+    static const char *const ART[] = {"media", "images", "downloaded_media", "covers", "boxart", "boxarts", "box2dfront",
+                                      "screenshots", "screenshot", "snaps", "titles", "titlescreens", "marquees", "wheels",
+                                      "logos", "videos", "manuals", "thumbnails", "Named_Boxarts", "Named_Snaps",
+                                      "Named_Titles", "Named_Logos", "support", "boxes", "fanart", "scraped"};
+    const char *dot = strrchr(name, '.');
+    const size_t len = dot ? (size_t)(dot - name) : strlen(name);
+    for (size_t i = 0; i < sizeof(ART) / sizeof(ART[0]); ++i)
+        if (strlen(ART[i]) == len && strncasecmp(name, ART[i], len) == 0)
+            return true;
+    return false;
+}
+#endif
+
 static int image_rank(const char *name)
 {
     const char *ext = path_ext(name);
@@ -47,7 +66,7 @@ static int image_rank(const char *name)
     /* a zip: a cartridge game in it (host.c unpacks it as the game starts; it isn't opened here, for a folder of them on
      * a share would be read whole) */
     if (str_icmp(ext, "zip") == 0)
-        return 4;
+        return zip_is_art(name) ? 0 : 4;
     /* the system's cartridge files (TurboStation: HuCards and SuperGrafx cards, .pce and .sgx): a game each */
     for (const char *e = STATION_ROM_EXTENSIONS; *e;)
     {
