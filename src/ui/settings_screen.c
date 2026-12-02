@@ -354,7 +354,7 @@ static const Row LIBRARY[] = {
      APPLY_NOW, SP_NONE, true, BOOL_FIELD(art_backs), OFF_ON, 2, 0},
     {NULL, "Spines", "On: the selected case's spine is the game's own when a library scraped for another frontend has one beside the game (Skraper's box side pictures: media/box2dside or media/boxes), and a cardboard box's top end too (Skraper's box top); the app's spine otherwise. Off: always the app's spine, and none looked for.", K_TOGGLE,
      APPLY_NOW, SP_NONE, true, BOOL_FIELD(art_spines), OFF_ON, 2, 0},
-    {NULL, "Look for every missing cover", "Goes through the whole library now, in the background, downloading each game's cover that isn't here yet (the shelf only fetches the ones near the cursor). A cover that still can't be found can be picked by hand: on the shelf, Details, then {Square}, where Search online lists box art with names like the game's.", K_ACTION,
+    {NULL, "Look for every missing cover", "Goes through the whole library now, in the background, for each game's cover that isn't here yet (the shelf only looks for the ones near the cursor): first beside the game, on the console, a drive or an NFS share (your own pictures, then art scraped by Skraper, ES-DE or RetroArch), then, with Download missing covers on, online. A cover that still can't be found can be picked by hand: on the shelf, Details, then {Square}, where Search online lists box art with names like the game's.", K_ACTION,
      APPLY_NOW, SP_COVERS_ALL, true, NO_FIELD, NULL, 0, 0},
     {NULL, "Clear all local covers", "Deletes the covers and pictures this app keeps on the console: the ones it downloaded and its copies of art scraped beside your games. They are fetched again from your share or the internet as the shelf needs them. Covers you picked by hand, your own images in the covers folder and the bezels stay. {Cross}, then {Cross} again to be sure.", K_ACTION,
      APPLY_NOW, SP_COVERS_CLEAR, true, NO_FIELD, NULL, 0, 0},
@@ -2747,14 +2747,10 @@ static void activate(const Row *r)
                        app.global.usb_folder, usb_folder_set);
         return;
     case SP_COVERS_ALL:
-        if (!app.global.cover_download)
-        {
-            sfx_play(SFX_BACK);
-            app_toast("Turn on Download missing covers first");
-            return;
-        }
+        /* beside the games first (shares included), then online only when downloads are on and the network is there:
+         * downloads off is not an error, the search just stays local (covers.c, produce) */
         sfx_play(SFX_SELECT);
-        app_toast(covers_fetch_all(false) ? "Looking for every missing cover" : "Already looking, or no network");
+        app_toast(covers_fetch_all(false) ? "Looking for every missing cover" : "Already looking for the missing covers");
         return;
     case SP_COVERS_CLEAR:
     {

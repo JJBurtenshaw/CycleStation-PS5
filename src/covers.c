@@ -742,16 +742,22 @@ bool covers_local_art(const char *folder, const char *file_name, const char *dis
         }
         /* Skraper's media/images: in its RetroPie and Recalbox defaults the "4 images mix" (a cover, a screenshot and a
          * logo in one picture), so not a cover; with a media/mix folder beside it, the mix went there and images holds
-         * the box (Skraper's Recalbox layout with Box 2D chosen) */
+         * the box (Skraper's Recalbox layout with Box 2D chosen). Without one, the mix is the picture named as the game
+         * (the one its gamelist names), and the box front, when Skraper also kept it there, is the one with the checksum
+         * after the name ("<game> <32 hex digits>.png"): that one alone. */
         if (kind == LOCAL_ART_COVER)
         {
             char mix[SwanStationPS5_PATH_MAX];
             path_join(mix, sizeof(mix), bases[l], "media/mix");
             path_join(dir, sizeof(dir), bases[l], "media/images");
-            if (dir_exists_cached(mix) && dir_exists_cached(dir))
+            if (dir_exists_cached(dir))
+            {
+                const bool mix_apart = dir_exists_cached(mix);
                 for (int n = 0; n < count; ++n)
-                    if (names[n][0] && named_image(dir, names[n], out, size, kind, front_size))
+                    if (names[n][0] && (mix_apart ? named_image(dir, names[n], out, size, kind, front_size)
+                                                  : hashed_image(dir, names[n], out, size, kind, front_size)))
                         return true;
+            }
         }
         if (!LOCAL_SUFFIXES[kind][0])
             continue;
@@ -1529,8 +1535,9 @@ bool covers_fetch_candidate(int index, const char *name, char *path, size_t size
     return ok;
 }
 
-/* Settings > Library > Download missing covers: every game's cover looked up (and downloaded) in turn, on a thread of
- * its own, one at a time beside the shelf's workers; a game whose cover arrives shows it */
+/* Settings > Library > Look for every missing cover: every game's cover looked up in turn (beside the game first, then
+ * downloaded when downloads are on), on a thread of its own, one at a time beside the shelf's workers; a game whose
+ * cover arrives shows it */
 static SDL_atomic_t fetch_all_done, fetch_all_total, fetch_all_found, fetch_all_running, fetch_all_again;
 
 /* a cover picked on the shelf: what it shows whatever is downloaded */
@@ -1639,7 +1646,9 @@ int covers_clear_local(void)
 
 bool covers_fetch_all(bool again)
 {
-    if (!slots || !net_available() || !SDL_AtomicCAS(&fetch_all_running, 0, 1))
+    /* no network needed: the art beside the games (on the console, a drive or an NFS share) comes first, and downloads
+     * are only tried when they're on and the network is there (produce) */
+    if (!slots || !SDL_AtomicCAS(&fetch_all_running, 0, 1))
         return false;
     misses_forget(); /* asked for: every cover looked for again */
     SDL_AtomicSet(&fetch_all_again, again);

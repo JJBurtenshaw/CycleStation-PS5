@@ -34,6 +34,7 @@ enum
     PG_ONLINE,
     PG_COUNT
 };
+static int page_step(int page, int step); /* the next page shown (a system without a BIOS has no BIOS page) */
 
 static struct
 {
@@ -100,7 +101,7 @@ static bool on_continue(void)
 /* "Continue" has another meaning elsewhere (a game's, 続きから): the setup's own words */
 static const char *continue_label(void)
 {
-    return U.page + 1 == PG_COUNT ? tr("Finish")
+    return page_step(U.page, 1) >= PG_COUNT ? tr("Finish")
            : U.page == PG_PHONE   ? tr("Set up here instead")
            : i18n_get() == LANG_EN ? "Continue" : tr("Continue (setup)");
 }
@@ -120,6 +121,43 @@ void setup_open(enum Screen back_to)
     U.back_to = back_to;
     app.screen = SCREEN_SETUP;
     SwanStationPS5_log("setup: opened");
+}
+
+/* a system without a BIOS (STATION_NO_BIOS: RedStation, StubStation) has no BIOS page: it's stepped over and not counted */
+static bool page_shown(int page)
+{
+#if defined(STATION_NO_BIOS)
+    return page != PG_BIOS;
+#else
+    (void)page;
+    return true;
+#endif
+}
+
+/* the next page shown after (step 1) or before (-1) `page`; -1 or PG_COUNT past the ends */
+static int page_step(int page, int step)
+{
+    do
+        page += step;
+    while (page >= 0 && page < PG_COUNT && !page_shown(page));
+    return page;
+}
+
+/* how many pages are shown, and where `page` is among them (from 0) */
+static int pages_shown(void)
+{
+    int n = 0;
+    for (int i = 0; i < PG_COUNT; ++i)
+        n += page_shown(i);
+    return n;
+}
+
+static int page_number(int page)
+{
+    int n = 0;
+    for (int i = 0; i < page; ++i)
+        n += page_shown(i);
+    return n;
 }
 
 static void go_to(int page)
@@ -287,10 +325,10 @@ static void input(uint32_t pressed)
     }
     if (pressed & (BIT(BTN_CIRCLE) | BIT(BTN_L1)))
     {
-        if (U.page > 0)
+        if (page_step(U.page, -1) >= 0)
         {
             sfx_play(SFX_BACK);
-            go_to(U.page - 1);
+            go_to(page_step(U.page, -1));
         }
         return;
     }
@@ -328,8 +366,8 @@ static void input(uint32_t pressed)
     if (pressed & (BIT(BTN_CROSS) | BIT(BTN_R1)))
     {
         sfx_play(SFX_SELECT);
-        if (U.page + 1 < PG_COUNT)
-            go_to(U.page + 1);
+        if (page_step(U.page, 1) < PG_COUNT)
+            go_to(page_step(U.page, 1));
         else
             finish(false);
     }
@@ -470,9 +508,11 @@ void setup_screen(uint32_t pressed)
     card_bottom = card_y + card_h;
 
     /* where in the setup: a dot for each page */
-    for (int i = 0; i < PG_COUNT; ++i)
+    for (int i = 0, shown = pages_shown(); i < PG_COUNT; ++i)
     {
-        const float dx = CENTER_X + (i - (PG_COUNT - 1) * 0.5f) * 30.0f;
+        if (!page_shown(i))
+            continue;
+        const float dx = CENTER_X + (page_number(i) - (shown - 1) * 0.5f) * 30.0f;
         draw_rrect(dx - (i == U.page ? 10 : 5), card_y + 34, i == U.page ? 20 : 10, 10, 5, i <= U.page ? TH_FOCUS : TH_PILL);
     }
     static const char *const TITLES[PG_COUNT] = {"Language", "Settings from your phone", "Theme", "Your games", "BIOS", "Screen and sound",
@@ -482,7 +522,7 @@ void setup_screen(uint32_t pressed)
     icon_draw(ICONS[U.page], card_x + 56, card_y + 78, 48, TH_FOCUS);
     text_draw(card_x + 124, card_y + 76, 40, FONT_BOLD, TH_TEXT, ALIGN_LEFT, tr(TITLES[U.page]));
     char buf[600];
-    snprintf(buf, sizeof(buf), tr("Welcome to %s. Step %d of %d."), SwanStationPS5_TITLE, U.page + 1, PG_COUNT);
+    snprintf(buf, sizeof(buf), tr("Welcome to %s. Step %d of %d."), SwanStationPS5_TITLE, page_number(U.page) + 1, pages_shown());
     text_draw_fit(card_x + card_w - 56, card_y + 90, 22, FONT_REGULAR, TH_TEXT_DIM, ALIGN_RIGHT, 520, buf);
     line_y = card_y + 160;
 
@@ -642,7 +682,7 @@ void setup_screen(uint32_t pressed)
     continue_row();
 
     /* the hints: what ✕ does on this row, Left / Right where they change something, R1 always on, ○ back */
-    const bool last = U.page + 1 == PG_COUNT, setting = !on_continue() && (U.page >= PG_SCREEN || U.page == PG_BIOS);
+    const bool last = page_step(U.page, 1) >= PG_COUNT, setting = !on_continue() && (U.page >= PG_SCREEN || U.page == PG_BIOS);
     int glyphs[5], n = 0;
     const char *labels[5];
     glyphs[n] = GLYPH_CROSS;
