@@ -15,8 +15,8 @@
 #define STATION_SYSTEM_NAME "Virtual Boy"           /* the system, in the interface's texts */
 #define STATION_CORE_NAME "Beetle VB"                /* the emulator */
 #define STATION_USB_FOLDER "vb"                    /* games on a USB drive or extended storage: /mnt/usb0/vb... */
-#define STATION_THEME_MAIN "Station"                 /* the names of the first two themes (src/ui/theme.c) */
-#define STATION_THEME_LIGHT "Station Grey"
+#define STATION_THEME_MAIN "Virtual Boy"             /* the default theme (src/ui/theme.c) */
+#define STATION_THEME_LIGHT "Booklet"
 #define STATION_SAVE_SUFFIX ".sav"                   /* a game's save RAM: <saves>/<game file's name>.sav */
 
 /* What kind of system it is (the shared code's switches; leave one out to get YmirStation's way) */

@@ -1,3 +1,5 @@
+<p align="center"><img src="systems/vb/art/station-logo.png" width="240" alt="RedStation logo"></p>
+
 # RedStation-PS5
 
 **Accurate Virtual Boy emulation for jailbroken PS5, in 3D**, by JJBurtenshaw.
@@ -107,6 +109,11 @@ touchpad + R3, L3 + R3 or Options + touchpad.
 - **Games on NFS servers**, on USB drives and extended storage, as well as on the console.
 - **Your scraped art**: covers and screenshots already scraped with Skraper, Skyscraper, ES-DE or RetroArch, beside your
   games, are used before anything downloaded.
+- **Four themes of its own**: Virtual Boy (the console's black and its LEDs' red), Booklet (an instruction booklet's
+  paper, light), Mirror Scan (the scanning mirrors' red glow, the boxes' spines under a lamp) and Tripod (the stand's
+  matte black and grey, on stone), and the shared Arcade, Bubblegum, Midnight and Terminal.
+- **A shelf of Virtual Boy boxes** in 3D, each game's cover printed on the front; when a game starts its cartridge comes
+  up out of the box. Box backs, spines, tops and cartridge scans already scraped beside your games go on them.
 - **Settings from your phone**: every setting is also on a page in your phone's or computer's browser, on the same
   network (Settings > System > Settings from your phone).
 - In English, French, Portuguese, Spanish and Japanese.

@@ -916,6 +916,8 @@ static const Row CREDITS_PAGE[] = {
     CREDIT(NULL, "Theme fonts", "Exo 2, Titillium Web, Rajdhani, Saira", "Cut and renamed for MegaStation's themes. SIL Open Font License 1.1."),
 #elif defined(STATION_SNES)
     CREDIT(NULL, "Theme fonts", "Rubik, Nunito, Lexend, Barlow", "Cut and renamed for CycleStation's themes. SIL Open Font License 1.1."),
+#elif defined(STATION_VB)
+    CREDIT(NULL, "Theme fonts", "Chakra Petch, Sora, Oxanium, Red Hat Display", "Cut and renamed for RedStation's themes. SIL Open Font License 1.1."),
 #elif defined(STATION_PCE)
     CREDIT(NULL, "Theme fonts", "Archivo, Source Sans 3, TeX Gyre Adventor, Poppins, Bitter", "Cut and renamed for TurboStation's themes. SIL Open Font License 1.1; TeX Gyre Adventor: GUST Font License."),
 #endif
