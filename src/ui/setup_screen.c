@@ -672,14 +672,19 @@ void setup_screen(uint32_t pressed)
     case PG_SCREEN:
     {
         const double hz = plat_display_hz();
+#if defined(STATION_PRESENT_TIMING)
         const int vrr = app_screen_vrr();
-        snprintf(buf, sizeof(buf), "%s   %s",
-                 hz > 100.0           ? tr("120 Hz: on")
-                 : app_vrr_package()  ? tr("VRR package: 60 Hz modes the TV follows")
-                 : hz > 1.0           ? tr("120 Hz: not offered by this TV (60 Hz)")
-                                      : "",
-                 vrr == 1 ? tr("VRR: on") : vrr == 0 ? tr("VRR: off") : tr("VRR: checked when a game starts"));
-        line(buf, TH_TEXT, 26);
+#else
+        const int vrr = app_vrr_package() ? 2 : -1; /* (not measurable on the PS5: vk_present.c) */
+#endif
+        /* the refresh (none with a VRR package: its 60 Hz modes would make a 120 Hz TV look wrong), then VRR */
+        if (!app_vrr_package())
+            line(hz > 100.0 ? tr("120 Hz: on") : hz > 1.0 ? tr("120 Hz: not offered by this TV (60 Hz)") : "", TH_TEXT, 26);
+        line(vrr == 2   ? tr("VRR: asked for (your TV's info screen shows whether it's on)")
+             : vrr == 1 ? tr("VRR: on")
+             : vrr == 0 ? tr("VRR: off")
+                        : tr("VRR: checked when a game starts"),
+             TH_TEXT, 26);
         line_y += 10;
         static const char *const OUT_NAMES[3] = {"60 Hz", "120 Hz", "Automatic"};
         row(0, tr("Video output"), tr(OUT_NAMES[app.global.video_out % 3]));
