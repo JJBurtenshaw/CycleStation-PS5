@@ -11,7 +11,7 @@ set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(git -C "$here" rev-parse --show-toplevel)
 systems=("$@")
-[[ ${#systems[@]} -gt 0 ]] || systems=(stub saturn pce md snes)
+[[ ${#systems[@]} -gt 0 ]] || systems=(stub saturn pce md snes vb)
 zips=()
 for s in "${systems[@]}"; do
     printf '\n\033[1m######## %s ########\033[0m\n' "$s"

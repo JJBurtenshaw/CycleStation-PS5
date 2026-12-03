@@ -45,7 +45,7 @@ it; hold Options for a second to bring it in front of you again, as in the heads
 game's own 3D sits in front of and behind it) and Screen (Fixed in the room, or Follows your head, staying in front of
 your eyes wherever you look) are beside it. Switch the headset off and the game carries on on the TV. The shelf and the
 menus are in the headset too, the shelf's boxes in 3D on black (Settings > PS VR2 > 3D shelf, Background). It needs a firmware whose VR libraries the headset code knows
-(5.50 to 13.60).
+(5.50 to 13.60; tested on 13.40). On any other, or with no headset, the game is on the TV as usual.
 
 **Colour**: the LEDs' red as on the Virtual Boy, or white, green, amber or blue (the anaglyph views use the glasses'
 colours).
@@ -63,7 +63,7 @@ colours).
 
 ## Getting started
 
-1. **Download** `RedStation-PS5-v<version>.zip` from the [latest release](../../releases/latest) and extract it: it holds
+1. **Download** `RedStation-PS5-v<version>.zip` (for example `RedStation-PS5-v1.0.0.zip`) from the [latest release](../../releases/latest) and extract it: it holds
    the `PPSA98647` folder.
 2. **Install the app**: copy the `PPSA98647` folder to `/data/homebrew/` over FTP, then set its permissions to `777`
    (in FileZilla: right-click the folder → *File permissions* → `777`, recurse into subdirectories). Without this, the PS5

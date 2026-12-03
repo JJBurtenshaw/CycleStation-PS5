@@ -86,7 +86,7 @@ called `gb`; pick your own name, system and a title ID no other app uses (the ne
 
 - Plugging in the real emulator is in `docs/STATION.md`, section 5.
 - The build, upload and release scripts take the new system by name (`gb`). To include it when you run them with no
-  names, add it to the `systems=(stub saturn pce md snes)` line in `tools/station/build.sh`, `upload.sh`, `release.sh`
+  names, add it to the `systems=(stub saturn pce md snes vb)` line in `tools/station/build.sh`, `upload.sh`, `release.sh`
   and `check-github.sh`.
 
 ## 5. Publish an app to GitHub (first time)
@@ -199,7 +199,7 @@ Each runs from the checkout and starts with `cd ~/StubStation`. All of them are 
 | A new computer: check the tools the build needs are installed | `cd ~/StubStation && tools/doctor.sh` |
 | Try MegaStation's emulator on the PC first, with a game of yours | `cd ~/StubStation && tools/test-blastem.sh game.md` |
 | Try CycleStation's emulator on the PC first, and see how fast it runs | `cd ~/StubStation && tools/test-bsnes.sh game.sfc` |
-| Build RedStation (in development: not in the all-apps lists until its PS VR2 view works) | `cd ~/StubStation && SYSTEM=vb tools/station/build-one.sh && tools/station/upload.sh vb` |
+| Build RedStation alone | `cd ~/StubStation && SYSTEM=vb tools/station/build-one.sh && tools/station/upload.sh vb` |
 | Try RedStation's emulator on the PC first: both eyes, and a picture of each 3D view | `cd ~/StubStation && tools/test-beetle-vb.sh game.vb` |
 | After adding interface text: list strings missing a translation (39 is the normal count) | `cd ~/StubStation && python3 tools/i18n_missing.py` |
 | The same, for each app as it's built (its own settings, its name in the text): what lacks a translation in any app | `cd ~/StubStation && python3 tools/i18n_check_apps.py` |
@@ -212,12 +212,12 @@ Each runs from the checkout and starts with `cd ~/StubStation`. All of them are 
 
 | App | System | Title ID | Version | Folder | GitHub repository |
 | --- | --- | --- | --- | --- | --- |
-| StubStation | `stub` | PPSA98644 | 1.0.0 | `systems/stub/` | JJBurtenshaw/StubStation-PS5 (the `station` branch) |
-| YmirStation | `saturn` | PPSA98642 | 1.0.0 | `systems/saturn/` | JJBurtenshaw/YmirStation-PS5 |
-| TurboStation | `pce` | PPSA98643 | 1.0.0 | `systems/pce/` | JJBurtenshaw/TurboStation-PS5 |
-| MegaStation | `md` | PPSA98645 | 1.0.1 | `systems/md/` | JJBurtenshaw/MegaStation-PS5 |
-| CycleStation | `snes` | PPSA98646 | 1.0.0 | `systems/snes/` | JJBurtenshaw/CycleStation-PS5 |
-| RedStation | `vb` | PPSA98647 | 0.1.0 (in development) | `systems/vb/` | not published yet |
+| StubStation | `stub` | PPSA98644 | 1.1.0 | `systems/stub/` | JJBurtenshaw/StubStation-PS5 (the `station` branch) |
+| YmirStation | `saturn` | PPSA98642 | 1.1.0 | `systems/saturn/` | JJBurtenshaw/YmirStation-PS5 |
+| TurboStation | `pce` | PPSA98643 | 1.1.0 | `systems/pce/` | JJBurtenshaw/TurboStation-PS5 |
+| MegaStation | `md` | PPSA98645 | 1.1.0 | `systems/md/` | JJBurtenshaw/MegaStation-PS5 |
+| CycleStation | `snes` | PPSA98646 | 1.1.0 | `systems/snes/` | JJBurtenshaw/CycleStation-PS5 |
+| RedStation | `vb` | PPSA98647 | 1.0.0 | `systems/vb/` | JJBurtenshaw/RedStation-PS5 (`PUBLIC=1` the first time: `tools/station/release-one.sh` makes it) |
 
 | Setting | Default | Used by |
 | --- | --- | --- |

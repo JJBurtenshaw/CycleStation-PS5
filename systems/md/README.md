@@ -112,7 +112,7 @@ is still used, after the known ones, by the region its header gives.
 
 ## Getting started
 
-1. **Download** `MegaStation-PS5-v<version>.zip` (for example `MegaStation-PS5-v1.0.0.zip`) from the
+1. **Download** `MegaStation-PS5-v<version>.zip` (for example `MegaStation-PS5-v1.1.0.zip`) from the
    [latest release](../../releases/latest) and extract it: it holds the `PPSA98645` folder.
 2. **Install the app**: copy the `PPSA98645` folder to `/data/homebrew/` over FTP, then set its permissions to `777`
    (in FileZilla: right-click the folder → *File permissions* → `777`, recurse into subdirectories). Without this, the PS5

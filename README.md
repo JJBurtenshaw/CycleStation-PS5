@@ -102,7 +102,7 @@ More detail: [`docs/FEATURES.md`](docs/FEATURES.md).
 
 ## Getting started
 
-1. **Download** `StubStation-PS5-v<version>.zip` (for example `StubStation-PS5-v1.0.0.zip`) from the
+1. **Download** `StubStation-PS5-v<version>.zip` (for example `StubStation-PS5-v1.1.0.zip`) from the
    [latest release](../../releases/latest) and extract it: it holds the `PPSA98644` folder and the `test-games` folder.
 2. **Install the app**: copy the `PPSA98644` folder to `/data/homebrew/` over FTP, then set its permissions to `777`
    (in FileZilla: right-click the folder → *File permissions* → `777`, recurse into subdirectories). Without this, the PS5

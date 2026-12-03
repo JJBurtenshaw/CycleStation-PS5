@@ -1,11 +1,11 @@
-# RedStation in a PS VR2 headset: the plan
+# RedStation in a PS VR2 headset
 
-RedStation is the Virtual Boy with Beetle VB. It isn't released until its PS VR2 view works without fault: this is how
-it's built towards that, and what's done.
+RedStation is the Virtual Boy with Beetle VB. It wasn't to be released until its PS VR2 view worked without fault: this
+is how it was built towards that, and how it works in 1.0.0.
 
 ## Where it stands
 
-**Stage 1, the TV (done in 0.1.0).** The app, the emulator and the two eyes:
+**Stage 1, the TV (0.1.0).** The app, the emulator and the two eyes:
 
 - Beetle VB always draws both eyes side by side, in white (`apply_vb_options` in `src/core/host.c`): its accurate CPU,
   its own OpenGL VR view left out of the build (`tools/build-beetle-vb.sh`).
@@ -17,7 +17,7 @@ it's built towards that, and what's done.
 - Tested on a PC: `tools/test-beetle-vb.sh game.vb` runs the core as the app does and writes every view of the last
   frame (`build/beetle-vb-test/view-*.ppm`); `make test-stereo` checks the views pixel by pixel.
 
-**Stage 2, the headset (in 0.1.0, to be tested on the console).** Each eye's picture goes to its own screen in the
+**Stage 2, the headset (tested on the console, firmware 13.40, for 1.0.0).** Each eye's picture goes to its own screen in the
 headset:
 
 - Settings > PS VR2 (its own tab: Use PS VR2, Screen size, Distance; the last two locked while it's off), and the same
@@ -132,10 +132,14 @@ Before release, each of these is checked on the console:
 - Every 3D view on the TV still right, and every other Station app unchanged.
 - Starting with no headset, with one plugged in but off, and on a firmware the library doesn't know: the TV, as now.
 
-## What isn't decided yet
+## What was decided in the headset
 
-- The screen's default size and distance, best judged in the headset (Medium, 48 degrees, at 2 m for now).
-- Head-locked (the screen moves with your head, as the Virtual Boy did) or fixed in the room (you can look around it,
-  with a button to bring it back in front of you). Head-locked comes first; the other is worth trying in the headset.
-- Whether to offer a "big screen in VR" for the other Station apps once RedStation's works (the same library, a flat
-  picture instead of two).
+- The screen's defaults: Medium (48 degrees) at 2 m, judged in the headset.
+- Fixed in the room by default (look around it; Options held brings it in front again), with Follows your head (as the
+  Virtual Boy did) a setting.
+- The shelf in 3D (each eye's view of the boxes) on black by default, the theme's background a setting.
+
+## Still open
+
+- Whether to offer a "big screen in VR" for the other Station apps (the same library, a flat picture instead of two;
+  the 3D shelf's code is the apps' shared interface already).
