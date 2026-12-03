@@ -76,6 +76,13 @@ it in Skraper, and where the apps use it:
   <img src="screenshots/skraper-media.png" width="100%" alt="Skraper's media for OutRun: Box 2D, Box 2D (back), Box 2D (side), Support, Screenshot, Title screenshot and Wheel">
 </p>
 
+Set Skraper's image size to fit 1920×1080, keeping the ratio. Big box scans then come down to 1080 pixels high, the
+most the apps use, and smaller pictures stay as they are on ScreenScraper (they are never enlarged).
+
+<p align="center">
+  <img src="screenshots/skraper-resize.png" width="63%" alt="Skraper's image size: Resize width to 1920, Resize height to 1080, Keep image ratio">
+</p>
+
 | In Skraper | Folder in `media` | What's in it | Where it shows |
 |---|---|---|---|
 | Box 2D | `box2dfront` (or `covers`) | box fronts | the front of each case or box on the shelf |
