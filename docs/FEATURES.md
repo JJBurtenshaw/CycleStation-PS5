@@ -69,18 +69,22 @@ Skraper's own folder names are read too: title screens in `media/screenshottitle
 alone: Skraper's RetroPie default makes it a mix of cover, screenshot and logo. The older single folder
 (`images/<game>-thumb.png`) works for covers too.
 
-Skraper's folder names don't always say what they hold. Each one, as it is in a scraped library, and where the apps
-use it:
+Skraper's folder names don't always say what they hold. Each one, as it is in a scraped library, the media that fills
+it in Skraper, and where the apps use it:
 
-| Folder in `media` | What's in it | Where it shows |
-|---|---|---|
-| `box2dfront` (or `covers`) | box fronts | the front of each case or box on the shelf |
-| `images` | box fronts, in the Recalbox layout (beside a `mix` folder, or named with a checksum) | the same |
-| `boxes` (or `box2dback`, `box2dside`, `box2dtop`) | box backs, sides and tops | L3 turns a case round to its back; the side down its spine, the top on a box's top end |
-| `support` | **cartridge and disc scans** | the cartridge or disc that comes out of the case when a game starts |
-| `screenshot` | gameplay screenshots | a game's details |
-| `screenshottitle` (or `sstitle`) | title screens | a game's details |
-| `wheels` (or `wheel`) | logos | beside the selected game's name |
+<p align="center">
+  <img src="screenshots/skraper-media.png" width="100%" alt="Skraper's media for OutRun: Box 2D, Box 2D (back), Box 2D (side), Support, Screenshot, Title screenshot and Wheel">
+</p>
+
+| In Skraper | Folder in `media` | What's in it | Where it shows |
+|---|---|---|---|
+| Box 2D | `box2dfront` (or `covers`) | box fronts | the front of each case or box on the shelf |
+| Box 2D | `images` | box fronts, in the Recalbox layout (beside a `mix` folder, or named with a checksum) | the same |
+| Box 2D (back), Box 2D (side) | `boxes` (or `box2dback`, `box2dside`, `box2dtop`) | box backs, sides and tops | L3 turns a case round to its back; the side down its spine, the top on a box's top end |
+| Support | `support` | **cartridge and disc scans** | the cartridge or disc that comes out of the case when a game starts |
+| Screenshot | `screenshot` | gameplay screenshots | a game's details |
+| Title screenshot | `screenshottitle` (or `sstitle`) | title screens | a game's details |
+| Wheel | `wheels` (or `wheel`) | logos | beside the selected game's name |
 
 The apps look their best with real box art, so the READMEs recommend scraping with Skraper (ScreenScraper's art).
 

@@ -135,21 +135,26 @@ Also read: on USB drives and extended storage (`/mnt/usb0` to `/mnt/usb7`, `/mnt
 
 ## Covers: scrape your games with Skraper
 
-Your games look their best with real box art, so if you can, scrape them with
-[Skraper](https://www.skraper.net/) (art from [ScreenScraper](https://www.screenscraper.fr/)) and keep its `media`
-folder beside your games: in the games' folder, or the one above it. TurboStation uses it before anything it downloads,
-with downloads off too, from the console, a drive or an NFS share (Settings > Library > Use scraped art beside games, on
-by default). Skraper's folder names don't always say what they hold, so here is each one and where TurboStation uses it:
+Your games look their best with real box art, so if you can, scrape them with [Skraper](https://www.skraper.net/) (art
+from [ScreenScraper](https://www.screenscraper.fr/)) and keep its `media` folder beside your games: in the games'
+folder, or the one above it. TurboStation uses it before anything it downloads, with downloads off too, from the
+console, a drive or an NFS share (Settings > Library > Use scraped art beside games, on by default). Select these media
+in Skraper (shown here for OutRun). Skraper's folder names don't always say what they hold, so the table below gives the
+folder each one is saved in and where TurboStation uses it.
 
-| Folder in `media` | What's in it | Where it shows |
-|---|---|---|
-| `box2dfront` (or `covers`) | box fronts | the front of each case on the shelf |
-| `images` | box fronts, in Skraper's Recalbox layout (beside a `mix` folder, or named with a checksum) | the front of each case on the shelf |
-| `boxes` (or `box2dback`, `box2dside`, `box2dtop`) | box backs and sides | L3 turns a case round to its back; the side goes down its spine (Settings > Library > Box backs, Spines) |
-| `support` | **HuCard and disc scans** | the HuCard or disc that comes out of the case when a game starts |
-| `screenshot` | gameplay screenshots | a game's details |
-| `screenshottitle` (or `sstitle`) | title screens | a game's details |
-| `wheels` (or `wheel`) | logos | beside the selected game's name (Settings > Library > Game logos) |
+<p align="center">
+  <img src="docs/screenshots/skraper-media.png" width="100%" alt="Skraper's media for OutRun: Box 2D, Box 2D (back), Box 2D (side), Support, Screenshot, Title screenshot and Wheel">
+</p>
+
+| In Skraper | Folder in `media` | What's in it | Where it shows |
+|---|---|---|---|
+| Box 2D | `box2dfront` (or `covers`) | box fronts | the front of each case on the shelf |
+| Box 2D | `images` | box fronts, in Skraper's Recalbox layout (beside a `mix` folder, or named with a checksum) | the front of each case on the shelf |
+| Box 2D (back), Box 2D (side) | `boxes` (or `box2dback`, `box2dside`, `box2dtop`) | box backs and sides | L3 turns a case round to its back; the side goes down its spine (Settings > Library > Box backs, Spines) |
+| Support | `support` | **HuCard and disc scans** | the HuCard or disc that comes out of the case when a game starts |
+| Screenshot | `screenshot` | gameplay screenshots | a game's details |
+| Title screenshot | `screenshottitle` (or `sstitle`) | title screens | a game's details |
+| Wheel | `wheels` (or `wheel`) | logos | beside the selected game's name (Settings > Library > Game logos) |
 
 ES-DE's folders (`covers`, `backcovers`, `physicalmedia`, `screenshots`, `titlescreens`, `marquees`) and RetroArch's
 (`Named_Boxarts`, `Named_Snaps`, `Named_Titles`) work too. Anything missing is downloaded from libretro-thumbnails when
