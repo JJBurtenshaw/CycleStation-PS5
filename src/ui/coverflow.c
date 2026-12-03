@@ -126,6 +126,35 @@ static int stub_case_kind(const Game *g)
 }
 #endif
 
+#if defined(STATION_STEREO)
+/* StereoStation: each game's case, by its file: 1 a Master System cartridge's snap case (as the Mega Drive's: the same
+ * size), 2 an NES game's cardboard box, 3 a Famicom game's (a Japanese one), 4 a Famicom Disk System game's case. A zip
+ * by the folder it's in (an "nes", "famicom" or "fds" one), else as a Master System game */
+static int stereo_case_kind(const Game *g)
+{
+    if (!g)
+        return 1;
+    const char *ext = path_ext(g->path);
+    if (!str_icmp(ext, "fds"))
+        return 4;
+    bool nes = !str_icmp(ext, "nes") || !str_icmp(ext, "unf") || !str_icmp(ext, "unif");
+    if (!str_icmp(ext, "zip"))
+    {
+        char lower[SwanStationPS5_PATH_MAX];
+        size_t n = 0;
+        for (const char *p = g->path; *p && n + 1 < sizeof(lower); ++p)
+            lower[n++] = (char)tolower((unsigned char)*p);
+        lower[n] = '\0';
+        if (strstr(lower, "/fds/") || strstr(lower, "disk system"))
+            return 4;
+        nes = strstr(lower, "/nes/") || strstr(lower, "famicom");
+    }
+    if (!nes)
+        return 1;
+    return library_game_region(g) == 3 ? 3 : 2;
+}
+#endif
+
 /* Details: a Serial row, unless the system has no serials (STATION_NAME_REGIONS) and the game's name carried none */
 static bool shows_serial(const Game *g)
 {
@@ -140,7 +169,7 @@ static bool shows_serial(const Game *g)
 /* Station: whether the game starting comes on a cartridge (or a HuCard) rather than a disc: its own animation settings */
 static bool launch_is_cart(int game)
 {
-#if defined(STATION_SNES) || defined(STATION_VB)
+#if defined(STATION_SNES) || defined(STATION_VB) || defined(STATION_STEREO)
     (void)game;
     return true;
 #elif defined(STATION_PCE)
@@ -905,6 +934,9 @@ static float details_grow(const Game *g, PlatTexture *tex, float det)
 #if defined(STATION_MD)
     if (g && (library_media(g) == LIBRARY_MD_CART || library_media(g) == LIBRARY_MD_32X))
         stretch = case3d_snap_stretch(); /* a cartridge's snap case, whatever the cover's shape */
+#elif defined(STATION_STEREO)
+    stretch = case3d_snap_stretch(); /* snap cases, and boxes and Disk System cases no taller */
+    (void)g;
 #else
     (void)g;
 #endif
@@ -954,6 +986,21 @@ static void draw_case(PlatTexture *tex, const Game *g, float cx, float cy, float
     {
         const int media = library_media(g);
         case3d_cartridge(media == LIBRARY_MD_CART ? 1 : media == LIBRARY_MD_32X ? 2 : 0);
+    }
+#endif
+#if defined(STATION_STEREO)
+    /* StereoStation: a Master System game in its snap case; an NES or Famicom game in its box, a Disk System game in its
+     * case, each at its real size beside the snap cases, on the same table line */
+    {
+        const int kind = stereo_case_kind(g);
+        if (kind == 1)
+            case3d_cartridge(3);
+        else
+        {
+            case3d_box(kind == 2 ? 1 : kind == 3 ? 2 : 3);
+            h *= case3d_box_fit();
+            cy = table - h * 0.5f;
+        }
     }
 #endif
 #if defined(STATION_STUB)

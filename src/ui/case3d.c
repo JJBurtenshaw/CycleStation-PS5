@@ -459,6 +459,21 @@ void case3d_size_mode(int mode)
 #define BOX_DEPTH 0.253f     /* its depth over its height */
 #define BOX_RATIO_MIN 0.9f   /* the cover's width over its height, kept within these */
 #define BOX_RATIO_MAX 1.45f
+#elif defined(STATION_STEREO)
+/* StereoStation: an NES game's cardboard box (case3d_box 1), 127 x 181 x 25 mm, standing; a Famicom game's (2) the
+ * same, its height by its cover; and a Famicom Disk System game's clear plastic case (3), about 102 x 134 x 15 mm, its
+ * front flipping down to the yellow disk inside */
+#define BOX_W 56.4f
+#define BOX_H 80.4f          /* the NES box's, the shelf's sizes (case3d_box_base) */
+#define BOX_DEPTH 0.14f      /* its depth over its height */
+#define BOX_RATIO_MIN 0.62f
+#define BOX_RATIO_MAX 0.85f
+#define FDS_CASE_W 45.3f
+#define FDS_CASE_H 59.5f
+#define FDS_CASE_DEPTH 0.112f
+#define FDS_DISK_W 33.8f     /* the disk, 76 x 90 mm */
+#define FDS_DISK_H 40.0f
+#define FDS_LID_OPEN 1.62f   /* the front, flipped down (a little past level): radians */
 #else
 /* CycleStation: a Super Nintendo game's cardboard box (case3d_box), 184 x 133 x 38 mm for a North American one */
 #define BOX_W 81.8f
@@ -1563,16 +1578,30 @@ static const struct
     float w, h;
     float label[4]; /* the label's frame on the picture: left, right, top, bottom (0..1, from the picture's top) */
     const char *file;
-} CARTS[2] = {{49.0f, 59.5f, {0.075f, 0.925f, 0.215f, 0.935f}, "case_cart_md.png"},
-              {49.0f, 67.0f, {0.075f, 0.925f, 0.285f, 0.945f}, "case_cart_32x.png"}};
-static PlatTexture *cart_tex[2];
-static int cart_state[2];
+} CARTS[3] = {{49.0f, 59.5f, {0.075f, 0.925f, 0.215f, 0.935f}, "case_cart_md.png"},
+              {49.0f, 67.0f, {0.075f, 0.925f, 0.285f, 0.945f}, "case_cart_32x.png"},
+              /* StereoStation: a Master System cartridge, about 124 x 84 mm, its label across its top */
+              {55.1f, 37.3f, {0.035f, 0.965f, 0.035f, 0.300f}, "case_cart_sms.png"}};
+static PlatTexture *cart_tex[3];
+static int cart_state[3];
 
-/* the cartridge lying on its side in its snap case: as wide as the case allows */
+/* the cartridge's kind (CARTS): 0 Mega Drive, 1 32X, 2 Master System */
+static int cart_kind(void)
+{
+    return cart == 2 ? 1 : cart == 3 ? 2 : 0;
+}
+
+/* a Mega Drive or 32X cartridge lies on its side in its snap case; a Master System one, wider than high, stands */
+static bool cart_turned(void)
+{
+    return cart_kind() < 2;
+}
+
+/* the cartridge in its snap case: as wide as the case allows (lying on its side, its height across the case) */
 static float cart_lying_scale(void)
 {
-    const int k = cart == 2 ? 1 : 0;
-    return fminf(1.0f, (SNAP_CASE_W - 5.0f) / (CARTS[k].h + 3.2f));
+    const int k = cart_kind();
+    return fminf(1.0f, (SNAP_CASE_W - 5.0f) / ((cart_turned() ? CARTS[k].h : CARTS[k].w) + 3.2f));
 }
 
 /* a quad of the cartridge (model units, before disc_point), `normal` out of it: drawn when it faces the camera (the
@@ -1632,6 +1661,15 @@ static int cart_outline(int type, float aspect, CartPt *out)
             out[n++] = snes[i];
         return n;
     }
+    if (type == 4)
+    {
+        /* StereoStation's: square, its corners cut a little */
+        static const CartPt sq[] = {{0.02f, 0.0f}, {0.98f, 0.0f}, {1.0f, 0.02f}, {1.0f, 0.98f},
+                                    {0.98f, 1.0f}, {0.02f, 1.0f}, {0.0f, 0.98f}, {0.0f, 0.02f}};
+        for (size_t i = 0; i < sizeof(sq) / sizeof(sq[0]); ++i)
+            out[n++] = sq[i];
+        return n;
+    }
     /* the Super Famicom's: round top corners (a sixth of its width), a square bottom */
     const float r = 0.17f, rv = r / aspect;
     for (int i = 0; i <= 6; ++i)
@@ -1679,7 +1717,7 @@ static void cart_sides(int type, float aspect, float x0, float y1, float w, floa
 
 static void draw_cartridge(PlatTexture *cover, uint32_t tint, float cx, float cy, float scale)
 {
-    const int k = cart == 2 ? 1 : 0;
+    const int k = cart_kind();
     if (!cart_state[k])
     {
         cart_state[k] = -1;
@@ -1711,7 +1749,7 @@ static void draw_cartridge(PlatTexture *cover, uint32_t tint, float cx, float cy
         return;
     }
     /* its sides: black plastic round its outline (the arched top), lit by their facing */
-    cart_sides(k, h / w, x0, y1, w, h, zb, zt, 0x16171bu, false, tint, cx, cy, scale);
+    cart_sides(k == 2 ? 4 : k, h / w, x0, y1, w, h, zb, zt, 0x16171bu, false, tint, cx, cy, scale);
     /* its front: the cartridge's picture, then the cover in the label's frame (its middle, as wide as the label allows) */
     const uint32_t argb = tinted(tint, face_light(0.0f, 0.0f, 1.0f), 0xffffffu);
     const float front[4][3] = {{x0, y1, zt}, {x0, y0, zt}, {x1, y0, zt}, {x1, y1, zt}};
@@ -2005,13 +2043,14 @@ static void dvd_back_half(bool open, uint32_t tint, const Mirror *mirror, float 
     if (cart)
     {
         /* a snap case: the cartridge's recess, a rim round a darker bed */
-        const int k = cart == 2 ? 1 : 0;
+        const int k = cart_kind();
         const float hy = case_floor + DVD_H * 0.5f, n[3] = {0, 0, 1};
         for (int r = 0; r < 2; ++r)
         {
-            /* (the cartridge lies on its side: its recess too) */
-            const float hh = (CARTS[k].w * 0.5f) * cart_lying_scale() + (r ? 0.4f : 1.6f),
-                        hw = (CARTS[k].h * 0.5f) * cart_lying_scale() + (r ? 0.4f : 1.6f);
+            /* (a cartridge lying on its side: its recess too) */
+            const float across = cart_turned() ? CARTS[k].h : CARTS[k].w, along = cart_turned() ? CARTS[k].w : CARTS[k].h;
+            const float hh = (along * 0.5f) * cart_lying_scale() + (r ? 0.4f : 1.6f),
+                        hw = (across * 0.5f) * cart_lying_scale() + (r ? 0.4f : 1.6f);
             const float z = floor_z + 0.01f * (float)(r + 1);
             const float q[4][3] = {{-hw, hy - hh, z}, {hw, hy - hh, z}, {hw, hy + hh, z}, {-hw, hy + hh, z}};
             dvd_poly(q, 4, n, false, r ? 0x0f1013u : 0x2a2b31u, tint, mirror, cx, cy, scale);
@@ -2106,6 +2145,7 @@ static void draw_dvd_case(const Pt *pts, const Pt *mirrored, PlatTexture *cover,
  * as wide and lower: its height follows the cover's shape). Launched, the cartridge comes up out of its top and towards
  * the screen. In model units (0.444 a millimetre, as the DVD case). */
 static float bx_h = BOX_H;   /* the box drawn: its height (by its cover) */
+static float bx_w = BOX_W, bx_depth = BOX_DEPTH; /* its width, its depth over its height (StereoStation's kinds) */
 static const struct
 {
     float w, h;
@@ -2116,6 +2156,11 @@ static const struct
                   {40.0f, 30.2f, {0.080f, 0.920f, 0.300f, 0.930f}, "case_cart_vb.png"}};
 #define BOX_CART_GREY(k) ((void)(k), 0x2c2c31u) /* RedStation: a dark cartridge */
 #define BOX_CART_OUTLINE(k) ((void)(k), 3)      /* its top corners rounded */
+#elif defined(STATION_STEREO)
+} BOX_CARTS[2] = {{53.3f, 59.1f, {0.400f, 0.940f, 0.040f, 0.720f}, "case_cart_nes.png"},  /* 120 x 133 mm */
+                  {48.0f, 30.2f, {0.070f, 0.930f, 0.080f, 0.800f}, "case_cart_fc.png"}}; /* 108 x 68 mm */
+#define BOX_CART_GREY(k) ((k) ? 0x2f2f33u : 0x8e8e92u) /* the NES's grey; a Famicom one dark */
+#define BOX_CART_OUTLINE(k) ((void)(k), 4)            /* square, its corners a little rounded */
 #else
 } BOX_CARTS[2] = {{53.3f, 41.6f, {0.090f, 0.910f, 0.360f, 0.930f}, "case_cart_snes.png"},
                   {57.8f, 39.1f, {0.100f, 0.900f, 0.300f, 0.920f}, "case_cart_sfc.png"}};
@@ -2127,7 +2172,7 @@ static int box_cart_state[2];
 
 static void box_faces(PlatTexture *cover, uint32_t tint, const Mirror *mirror, float cx, float cy, float scale)
 {
-    const float w = BOX_W, h = bx_h, d = bx_h * BOX_DEPTH, x0 = -w * 0.5f, x1 = w * 0.5f, y0 = case_floor,
+    const float w = bx_w, h = bx_h, d = bx_h * bx_depth, x0 = -w * 0.5f, x1 = w * 0.5f, y0 = case_floor,
                 y1 = case_floor + h, z0 = -d * 0.5f, z1 = d * 0.5f;
 #define BOX_LIT(n) (cover ? tinted(tint, !lighting_on ? 1.0f : matte ? dvd_light(n, false) : 0.80f + 0.20f * dvd_light(n, false), 0xffffffu) \
                           : tinted(tint, dvd_light(n, false), part_colors[PART_PROMO] & 0xffffffu))
@@ -2256,12 +2301,178 @@ static void box_cartridge(PlatTexture *cover, uint32_t tint, float mx, float my,
                 NULL, cx, cy, scale);
 }
 
+
+#if defined(STATION_STEREO)
+/* StereoStation: a Famicom Disk System game's case (case3d_box 3): clear plastic, the game's cover behind its front, which
+ * flips down from its bottom edge (opened in Details, or launched) to the yellow disk standing inside; launched, the disk
+ * comes out towards the screen. The disk: its scan (Skraper's "support"), else assets/case_fds_disk.png (generic, its
+ * label the cover). */
+static PlatTexture *fds_disk_tex;
+static int fds_disk_state;
+
+static void fds_disk(PlatTexture *cover, uint32_t tint, float mx, float my, float mz, float grow, float cx, float cy,
+                     float scale)
+{
+    if (disc_hidden)
+        return;
+    const float up[3] = {0, 0, 1};
+    const uint32_t argb = tinted(tint, dvd_light(up, false), 0xffffffu);
+    const float w = FDS_DISK_W * grow, h = FDS_DISK_H * grow;
+    if (disc_art)
+    {
+        float hw, hh;
+        fit_in(disc_art, w, h, &hw, &hh);
+        const float o[3] = {mx - hw, my + hh, mz}, eu[3] = {hw * 2.0f, 0, 0}, ev[3] = {0, -hh * 2.0f, 0};
+        dvd_picture(disc_art, o, eu, ev, 0.0f, 0.0f, 1.0f, 1.0f, up, false, argb, NULL, cx, cy, scale);
+        return;
+    }
+    if (!fds_disk_state)
+    {
+        fds_disk_state = -1;
+        char path[512];
+        plat_asset_path(path, sizeof(path), "case_fds_disk.png");
+        int tw = 0, th = 0, comp = 0;
+        unsigned char *rgba = stbi_load(path, &tw, &th, &comp, 4);
+        if (rgba)
+        {
+            fds_disk_tex = plat_texture_create_mips(rgba, tw, th);
+            stbi_image_free(rgba);
+            fds_disk_state = fds_disk_tex ? 1 : -1;
+        }
+    }
+    const float o[3] = {mx - w * 0.5f, my + h * 0.5f, mz}, eu[3] = {w, 0, 0}, ev[3] = {0, -h, 0};
+    if (fds_disk_state > 0)
+        dvd_picture(fds_disk_tex, o, eu, ev, 0.0f, 0.0f, 1.0f, 1.0f, up, false, argb, NULL, cx, cy, scale);
+    else
+    {
+        const float q[4][3] = {{o[0], o[1], mz}, {o[0], o[1] - h, mz}, {o[0] + w, o[1] - h, mz}, {o[0] + w, o[1], mz}};
+        dvd_poly(q, 4, up, false, 0xe8b82au, tint, NULL, cx, cy, scale);
+    }
+    if (!cover)
+        return;
+    /* its label: the cover, across the disk's lower part (as the real ones' stickers are) */
+    const float lx0 = o[0] + w * 0.08f, lx1 = o[0] + w * 0.92f, ly1 = o[1] - h * 0.58f, ly0 = o[1] - h * 0.86f;
+    float uv[4];
+    fill_uv(cover, lx1 - lx0, ly1 - ly0, uv);
+    const float lo[3] = {lx0, ly1, mz + 0.03f}, leu[3] = {lx1 - lx0, 0, 0}, lev[3] = {0, ly0 - ly1, 0};
+    dvd_picture(cover, lo, leu, lev, uv[0], uv[1], uv[2], uv[3], up, false, argb, NULL, cx, cy, scale);
+}
+
+/* the case: its back half (clear plastic round a light back), the disk, then its front, flipped down by `open` */
+static void fds_faces(PlatTexture *cover, uint32_t tint, const Mirror *mirror, float open, float cx, float cy,
+                      float scale)
+{
+    (void)cover;
+    const float w = bx_w, h = bx_h, d = bx_h * bx_depth, x0 = -w * 0.5f, x1 = w * 0.5f, y0 = case_floor,
+                y1 = case_floor + h, z0 = -d * 0.5f, z1 = d * 0.5f;
+    const uint32_t clear = 0xd9dce0u, edge = 0xc2c6cbu, inside = 0xb8bcc2u;
+    {
+        const float n[3] = {0, 0, -1}, q[4][3] = {{x1, y1, z0}, {x0, y1, z0}, {x0, y0, z0}, {x1, y0, z0}};
+        dvd_poly(q, 4, n, false, clear, tint, mirror, cx, cy, scale);
+        if (back_art && !mirror)
+        {
+            const float o[3] = {x1, y1, z0 - 0.03f}, eu[3] = {-w, 0, 0}, ev[3] = {0, -h, 0};
+            float uv[4];
+            fill_uv(back_art, w, h, uv);
+            dvd_picture(back_art, o, eu, ev, uv[0], uv[1], uv[2], uv[3], n, false,
+                        tinted(tint, dvd_light(n, false), 0xffffffu), NULL, cx, cy, scale);
+        }
+        /* inside: the back wall, seen once the front is down */
+        const float ni[3] = {0, 0, 1}, qi[4][3] = {{x0, y1, z0 + 0.4f}, {x0, y0, z0 + 0.4f}, {x1, y0, z0 + 0.4f}, {x1, y1, z0 + 0.4f}};
+        if (open > 0.001f)
+            dvd_poly(qi, 4, ni, false, inside, tint, mirror, cx, cy, scale);
+    }
+    const float nb[3] = {0, -1, 0}, b[4][3] = {{x0, y0, z1}, {x1, y0, z1}, {x1, y0, z0}, {x0, y0, z0}};
+    dvd_poly(b, 4, nb, false, edge, tint, mirror, cx, cy, scale);
+    const float nl[3] = {-1, 0, 0}, l[4][3] = {{x0, y1, z0}, {x0, y1, z1}, {x0, y0, z1}, {x0, y0, z0}};
+    dvd_poly(l, 4, nl, false, edge, tint, mirror, cx, cy, scale);
+    if (spine_art && !mirror)
+    {
+        const float o[3] = {x0 - 0.03f, y1, z0}, eu[3] = {0, 0, z1 - z0}, ev[3] = {0, -h, 0};
+        dvd_picture(spine_art, o, eu, ev, 0.0f, 0.0f, 1.0f, 1.0f, nl, false, tinted(tint, dvd_light(nl, false), 0xffffffu),
+                    NULL, cx, cy, scale);
+    }
+    const float nr[3] = {1, 0, 0}, r[4][3] = {{x1, y1, z1}, {x1, y1, z0}, {x1, y0, z0}, {x1, y0, z1}};
+    dvd_poly(r, 4, nr, false, edge, tint, mirror, cx, cy, scale);
+    const float nt[3] = {0, 1, 0}, t[4][3] = {{x0, y1, z0}, {x1, y1, z0}, {x1, y1, z1}, {x0, y1, z1}};
+    dvd_poly(t, 4, nt, false, edge, tint, mirror, cx, cy, scale);
+}
+
+/* the front: the cover behind clear plastic, on a hinge along the bottom front edge, `a` radians down */
+static void fds_lid(PlatTexture *cover, uint32_t tint, const Mirror *mirror, float a, float cx, float cy, float scale)
+{
+    const float w = bx_w, h = bx_h, d = bx_h * bx_depth, x0 = -w * 0.5f, y0 = case_floor, z1 = d * 0.5f;
+    const float ca = cosf(a), sa = sinf(a);
+    const float o[3] = {x0, y0 + h * ca, z1 + h * sa}, ev[3] = {0, -h * ca, -h * sa};
+    const float n[3] = {0, -sa, ca}, back[3] = {0, sa, -ca};
+    /* its inside, clear plastic, once it's open */
+    {
+        const float q[4][3] = {{o[0] + w, o[1], o[2]}, {o[0] + w, y0, z1}, {o[0], y0, z1}, {o[0], o[1], o[2]}};
+        dvd_poly(q, 4, back, false, 0xa9aeb5u, tint, mirror, cx, cy, scale);
+    }
+    if (!cover)
+    {
+        const float q[4][3] = {{o[0], o[1], o[2]}, {o[0], y0, z1}, {o[0] + w, y0, z1}, {o[0] + w, o[1], o[2]}};
+        dvd_poly(q, 4, n, false, part_colors[PART_PROMO] & 0xffffffu, tint, mirror, cx, cy, scale);
+        return;
+    }
+    /* the insert: white paper, the cover on it whole, at its top (a square cover leaves a band below it) */
+    {
+        const float q[4][3] = {{o[0], o[1], o[2]}, {o[0], y0, z1}, {o[0] + w, y0, z1}, {o[0] + w, o[1], o[2]}};
+        dvd_poly(q, 4, n, false, 0xf2f2eeu, tint, mirror, cx, cy, scale);
+    }
+    float hw, hh;
+    fit_in(cover, w, h, &hw, &hh);
+    const float f = hh * 2.0f / h; /* the cover's share of the front's height, from its top */
+    const float po[3] = {o[0] + w * 0.5f - hw + n[0] * 0.03f, o[1] + n[1] * 0.03f, o[2] + n[2] * 0.03f},
+                peu[3] = {hw * 2.0f, 0, 0}, pev[3] = {ev[0] * f, ev[1] * f, ev[2] * f};
+    dvd_picture(cover, po, peu, pev, 0.0f, 0.0f, 1.0f, 1.0f, n, false,
+                tinted(tint, !lighting_on ? 1.0f : 0.80f + 0.20f * dvd_light(n, false), 0xffffffu), mirror, cx, cy,
+                scale);
+}
+
+static void draw_fds(PlatTexture *cover, uint32_t tint, float cx, float cy, float scale, bool reflection, float c, float s)
+{
+    const float alpha = ((tint >> 24) & 0xff) / 255.0f;
+    /* opened (Details) or launched: the front flips down, then (launched) the disk comes out towards the screen */
+    float open = 0.0f, fwd = 0.0f;
+    if (launch_on)
+    {
+        open = fminf(launch_open / 0.6f, 1.0f);
+        open = open * open * (3.0f - 2.0f * open);
+        if (!launch_tray)
+            fwd = fminf(launch_spin / 18.0f, 1.0f), fwd = fwd * fwd * (3.0f - 2.0f * fwd);
+    }
+    if (reflection)
+    {
+        const Mirror mirror = {bx_h * 0.55f, 0.34f};
+        fds_faces(cover, tint, &mirror, 0.0f, cx, cy, scale);
+        fds_lid(cover, tint, &mirror, 0.0f, cx, cy, scale);
+        if (floor_shadow_strength > 0.0f)
+            draw_contact_shadow(c, s, cx, cy, scale, alpha * floor_shadow_strength);
+    }
+    const float d = bx_h * bx_depth, my = case_floor + bx_h * 0.5f + 2.0f;
+    const float dz = -d * 0.5f + 1.2f + fwd * (d + 18.0f), grow = 1.0f + 0.35f * fwd;
+    fds_faces(cover, tint, NULL, open, cx, cy, scale);
+    if (open > 0.001f)
+        fds_disk(cover, tint, 0.0f, my + fwd * 4.0f, dz, grow, cx, cy, scale);
+    fds_lid(cover, tint, NULL, open * FDS_LID_OPEN, cx, cy, scale);
+}
+#endif
+
 #define CART_FRONT 1.45f       /* CycleStation: the cartridge in front of its opened box, this much over its own size */
 #define CART_LAUNCH_GROW 0.08f /* and a launch makes it only a little larger again (a whole box's height already) */
 
 static void draw_box(PlatTexture *cover, uint32_t tint, float cx, float cy, float scale, bool reflection, float c,
                      float s)
 {
+#if defined(STATION_STEREO)
+    if (box == 3)
+    {
+        draw_fds(cover, tint, cx, cy, scale, reflection, c, s);
+        return;
+    }
+#endif
     const float alpha = ((tint >> 24) & 0xff) / 255.0f;
     if (reflection)
     {
@@ -2287,7 +2498,7 @@ static void draw_box(PlatTexture *cover, uint32_t tint, float cx, float cy, floa
                 end_y = case_floor + bx_h + ch * 0.5f + 3.0f, front_y = case_floor + bx_h * 0.5f;
     float my = start_y + (end_y - start_y) * rise * rise * (3.0f - 2.0f * rise);
     my += (front_y - my) * fwd;
-    const float mz = fwd * (bx_h * BOX_DEPTH * 0.5f + 14.0f) + near_t * 10.0f,
+    const float mz = fwd * (bx_h * bx_depth * 0.5f + 14.0f) + near_t * 10.0f,
                 grow = (1.0f + (CART_FRONT - 1.0f) * fwd) * (1.0f + CART_LAUNCH_GROW * near_t);
     const bool out = rise > 0.001f;
     const bool in_front = fwd > 0.0f;
@@ -2347,7 +2558,11 @@ void case3d_hucard(bool on)
 
 void case3d_box(int kind)
 {
+#if defined(STATION_STEREO)
+    box_next = kind >= 1 && kind <= 3 ? kind : 0; /* (3: a Disk System game's case) */
+#else
     box_next = kind == 1 || kind == 2 ? kind : 0;
+#endif
 }
 
 void case3d_boxes(bool on)
@@ -2362,12 +2577,16 @@ float case3d_box_base(void)
 
 float case3d_box_fit(void)
 {
+#if defined(STATION_STEREO)
+    /* StereoStation: its boxes and Disk System cases beside the Master System's snap cases, all at their real sizes */
+    return 1.0f;
+#endif
     return case3d_available() ? case_w / BOX_W : 1.0f;
 }
 
 void case3d_cartridge(int kind)
 {
-    cart_next = kind == 1 || kind == 2 ? kind : 0;
+    cart_next = kind >= 1 && kind <= 3 ? kind : 0; /* (3: StereoStation's Master System cartridge) */
 }
 
 void case3d_launch(float open, float spin, bool in_tray)
@@ -2412,7 +2631,12 @@ static void draw_view(PlatTexture *cover, float cx, float cy, float h, float yaw
             plat_texture_size(cover, &tw, &th);
         /* a game without a cover (its picture matte): a North American box's, not the square picture's */
         const float ratio = tw > 0 && th > 0 && !matte_next ? (float)tw / (float)th : BOX_W / BOX_H;
+        bx_w = BOX_W, bx_depth = BOX_DEPTH;
         bx_h = BOX_W / fminf(fmaxf(ratio, BOX_RATIO_MIN), BOX_RATIO_MAX);
+#if defined(STATION_STEREO)
+        if (box == 3) /* the Disk System's case: its width, its height by its cover's shape (its insert's), its depth */
+            bx_w = FDS_CASE_W, bx_h = FDS_CASE_W / fminf(fmaxf(ratio, 0.70f), 0.85f), bx_depth = FDS_CASE_DEPTH * FDS_CASE_H / bx_h;
+#endif
         view_distance = VIEW_DISTANCE_BASE * 1.25f;
         matte = matte_next;
         matte_next = false;
@@ -2424,7 +2648,7 @@ static void draw_view(PlatTexture *cover, float cx, float cy, float h, float yaw
         tilt_c = cosf(pitch);
         tilt_s = sinf(pitch);
         draw_style = 1; /* (for the contact shadow's size) */
-        box_w = BOX_W, box_h = bx_h, box_d = bx_h * BOX_DEPTH;
+        box_w = bx_w, box_h = bx_h, box_d = bx_h * bx_depth;
         case_thick = box_d / case_d; /* the contact shadow's depth */
         spine_extra = 0.0f;
         const float scale = h / case_h;
@@ -2486,7 +2710,7 @@ static void draw_view(PlatTexture *cover, float cx, float cy, float h, float yaw
         /* MegaStation: the cartridge lies on its side in its case (turned a quarter to the left, small enough to fit),
          * and stands up as it comes towards the screen */
         const float r = launch_tray ? 0.0f : fminf(launch_spin / 18.0f, 1.0f), up = r * r * (3.0f - 2.0f * r);
-        const float a = 1.5707963f * (1.0f - up);
+        const float a = cart_turned() ? 1.5707963f * (1.0f - up) : 0.0f;
         disc_c = cosf(a);
         disc_s = sinf(a);
         disc_scale *= cart_lying_scale() + (1.0f - cart_lying_scale()) * up;

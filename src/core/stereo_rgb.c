@@ -26,7 +26,7 @@ static int delay;
 
 /* colour by turns: the last frame's redness, which way it went last, for how many frames in a row it turned */
 static long long last_red;
-static int last_sign, turns, still;
+static int last_sign, turns;
 static bool colour_on;
 
 static inline uint32_t pixel(const uint8_t *row, unsigned x, int format)
@@ -73,13 +73,13 @@ int stereo_rgb_colour_eye(const uint32_t *px, unsigned w, unsigned h, size_t pit
     /* a turn: a big change (8 a pixel, on average), the other way from the last */
     const long long big = (long long)(w / 2) * (h / 2) * 8;
     const int sign = change > big ? 1 : change < -big ? -1 : 0;
+    /* a turn every frame: a frame without one counts against it twice (a game's colours changing every other frame,
+     * as the Disk System's own start-up screen does, never adds up), and a dozen in a row at most, so the picture is
+     * back in colour a few frames after the game leaves its 3D mode */
     if (sign && sign == -last_sign)
-    {
-        turns = turns < 64 ? turns + 1 : turns;
-        still = 0;
-    }
-    else if (++still >= 3) /* three frames without a turn: not colour by turns (any more) */
-        turns = 0;
+        turns = turns < 12 ? turns + 1 : turns;
+    else
+        turns = turns > 2 ? turns - 2 : 0;
     last_sign = sign ? sign : last_sign;
     if (!turns)
         colour_on = false;

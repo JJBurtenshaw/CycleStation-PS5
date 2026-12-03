@@ -27,10 +27,8 @@
                                           * sets name them), the NES's and the Famicom Disk System's (Mesen) */
 #define STATION_NAME_REGIONS 1         /* no serials: a game's region comes from its file name, "(USA)" or "(JP)" */
 #define STATION_SAV_SAVES 1            /* the Saves screen lists <saves>/<game>.sav (src/ui/sav_saves.inc) */
-/* #define STATION_JEWEL_ONLY 1 */     /* every game in a CD jewel case, its cover stretched to fill it; without it (as
-                                        * here), tall cases too (Settings > Library > Case size, as YmirStation's) */
-/* #define STATION_DVD_ONLY 1 */       /* every game in a DVD case (an Amaray keep case: PS2, GameCube, Wii...) */
-#define STATION_CASE_CHOICE 1          /* Settings > Library > Case style: jewel, DVD or by cover, to try them all */
+/* no jewel or DVD cases: a Master System game in its snap case, an NES or Famicom game in its cardboard box, a Disk
+ * System game in its case (src/ui/coverflow.c, stereo_case_kind) */
 #define STATION_NO_CHD 1               /* the core shares no libchdr (src/ra/chd_reader.c: no .chd hashes) */
 #define STATION_NO_BIOS 1              /* no BIOS to describe (src/main.c, app_describe_bios) */
 #define STATION_VR 1                   /* PS VR2 (src/platform/vr/vr.cpp, third_party/hmd2): each eye its own picture */

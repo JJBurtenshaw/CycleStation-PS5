@@ -24,7 +24,8 @@ void vr_eyes_clear(void) {}
     void p##retro_set_audio_sample(retro_audio_sample_t); void p##retro_set_audio_sample_batch(retro_audio_sample_batch_t); \
     void p##retro_set_input_poll(retro_input_poll_t); void p##retro_set_input_state(retro_input_state_t); \
     void p##retro_init(void); bool p##retro_load_game(const struct retro_game_info *); void p##retro_run(void); \
-    void p##retro_get_system_av_info(struct retro_system_av_info *);
+    void p##retro_get_system_av_info(struct retro_system_av_info *); \
+    void *p##retro_get_memory_data(unsigned); size_t p##retro_get_memory_size(unsigned);
 CORE(sm_)
 CORE(ns_)
 int ns_retro_glasses_frame_eye(void);
@@ -32,6 +33,7 @@ int ns_retro_glasses_frame_eye(void);
 static enum retro_pixel_format fmt = RETRO_PIXEL_FORMAT_0RGB1555;
 static uint32_t *eye[2];
 static unsigned eye_w, eye_h;
+static int frame_no;
 static int colour_frames[2]; /* frames of each eye by their colour */
 static int frame_eye = -2; /* the last frame's: -1 both, 0 left, 1 right (-2: none) */
 static bool nes;
@@ -51,7 +53,8 @@ static bool env(unsigned cmd, void *data)
     case RETRO_ENVIRONMENT_GET_SAVE_DIRECTORY: *(const char **)data = "."; return true;
     case RETRO_ENVIRONMENT_GET_VARIABLE: {
         struct retro_variable *v = data;
-        v->value = !strcmp(v->key, "gearsystem_glasses") ? (getenv("STEREO_GLASSES") ? getenv("STEREO_GLASSES") : "Side by Side (Full)") : NULL;
+        v->value = !strcmp(v->key, "gearsystem_glasses") ? (getenv("STEREO_GLASSES") ? getenv("STEREO_GLASSES") : "Side by Side (Full)")
+                   : !strcmp(v->key, "mesen_fdsautoinsertdisk") ? "enabled" : NULL;
         return v->value != NULL;
     }
     case RETRO_ENVIRONMENT_GET_CAN_DUPE: *(bool *)data = true; return true;
@@ -81,6 +84,7 @@ static void video(const void *data, unsigned w, unsigned h, size_t pitch)
                 rgb[y * w + x] = to_rgb((const uint8_t *)data + y * pitch, x);
         const int by_colour = stereo_rgb_colour_eye(rgb, w, h, w);
         if (by_colour >= 0) ++colour_frames[by_colour];
+        if (by_colour >= 0 && getenv("STEREO_TRACE")) printf("  frame %d: colour by turns, eye %d\n", frame_no + 1, by_colour);
     }
     const bool resized = ew != eye_w || h != eye_h;
     eye_w = ew, eye_h = h;
@@ -97,7 +101,7 @@ static size_t audio_batch(const int16_t *d, size_t n) { (void)d; return n; }
 static void poll(void) {}
 /* STEREO_PRESS: buttons to press, each for 6 frames, "start@120,a@300,select@400" (b, a, select, start, up, down,
  * left, right): to get a game to its 3D */
-static int frame_no;
+
 static int16_t input(unsigned p, unsigned d, unsigned i, unsigned id)
 {
     (void)i;
@@ -147,6 +151,16 @@ int main(int argc, char **argv)
     int counts[3] = {0}, wrong = 0, differ = 0;
     for (int i = 0; i < frames; ++i) {
         frame_no = i;
+        /* STEREO_POKE=F:ADDR=V,...: from frame F on, the console's RAM at ADDR (hex) kept at V (hex) */
+        for (const char *q = getenv("STEREO_POKE"); q && *q; q = strchr(q, ',') ? strchr(q, ',') + 1 : NULL) {
+            /* (F:ADDR=V?IF=W: only while the RAM at IF is W; else V's opposite, 0) */
+            unsigned from = 0, addr = 0, value = 0, cond = 0, want = 0;
+            const int got = sscanf(q, "%u:%x=%x?%x=%x", &from, &addr, &value, &cond, &want);
+            if (got >= 3 && (unsigned)i >= from) {
+                uint8_t *ram = nes ? ns_retro_get_memory_data(RETRO_MEMORY_SYSTEM_RAM) : sm_retro_get_memory_data(RETRO_MEMORY_SYSTEM_RAM);
+                if (ram) ram[addr] = got == 5 && ram[cond] != want ? 0 : (uint8_t)value;
+            }
+        }
         if (nes) ns_retro_run(); else sm_retro_run();
         if (frame_eye >= -1) ++counts[frame_eye + 1];
         if (eye[0] && eye[1] && i > 4) {
@@ -157,6 +171,17 @@ int main(int argc, char **argv)
                 if (wrong++ < 6) printf("  frame %d: left #%06x, right #%06x\n", i + 1, l, r);
             }
         }
+        /* STEREO_RAM=F,...: the console's RAM after frame F, to ram-F.bin (to find a game's 3D switch) */
+        for (const char *q = getenv("STEREO_RAM"); q && *q; q = strchr(q, ',') ? strchr(q, ',') + 1 : NULL)
+            if (atoi(q) == i + 1) {
+                void *ram = nes ? ns_retro_get_memory_data(RETRO_MEMORY_SYSTEM_RAM) : sm_retro_get_memory_data(RETRO_MEMORY_SYSTEM_RAM);
+                const size_t n = nes ? ns_retro_get_memory_size(RETRO_MEMORY_SYSTEM_RAM) : sm_retro_get_memory_size(RETRO_MEMORY_SYSTEM_RAM);
+                char name[32];
+                snprintf(name, sizeof(name), "ram-%05d.bin", i + 1);
+                FILE *r = fopen(name, "wb");
+                if (r && ram) fwrite(ram, 1, n, r);
+                if (r) fclose(r);
+            }
         if (snaps > 0 && (i + 1) % snaps == 0) {
             char name[32];
             snprintf(name, sizeof(name), "left-%05d.ppm", i + 1); snap(name, 0);

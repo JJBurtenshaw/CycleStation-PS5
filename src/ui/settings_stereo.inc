@@ -35,14 +35,6 @@ static const Row STEREO_SAVES[] = {
      K_ACTION, APPLY_NOW, SP_MEMCARDS, true, NO_FIELD, NULL, 0, 0, NULL},
 };
 
-#if defined(STATION_CASE_CHOICE)
-static const char *const STEREO_CASE_STYLES[] = {"Jewel case", "DVD case", "By cover"};
-
-static const Row STEREO_CASES[] = {
-    {NULL, "Case style", "The cases on the shelf: CD jewel cases (and tall ones, as Case size says), DVD cases (Amaray keep cases, as PS2, GameCube and Wii games came in, the CD on the hub inside), or by cover: a DVD-shaped cover gets a DVD case, a tall one a tall case, a square one a jewel case. A system of its own picks one in its profile (STATION_DVD_ONLY).",
-     K_CHOICE, APPLY_NOW, SP_NONE, true, INT_FIELD(case_style), STEREO_CASE_STYLES, 3, 0, NULL},
-};
-#endif
 
 static const Row STEREO_VERSION[] = {
     {SwanStationPS5_TITLE, "Version", SwanStationPS5_TITLE "-PS5 by JJBurtenshaw: the 3D games of the Master System and the Famicom in 3D, on the TV or in a PS VR2 headset, with Gearsystem (by Ignacio Sanchez) and Mesen (by Sour).",
@@ -90,9 +82,7 @@ static const StationSwap STATION_SWAPS[] = {
     SWAP(CONTROLS, "Touchpad shortcuts", STATION_HOTKEYS),
     SWAP(LIBRARY, "Memory cards", STEREO_SAVES),
     SWAP(LIBRARY, "Disc animation", STEREO_LAUNCH), /* cartridges only */
-#if defined(STATION_JEWEL_ONLY) || defined(STATION_DVD_ONLY)
-    DROP(LIBRARY, "Case size"), /* every game in one kind of case: no tall ones */
-#endif
+    DROP(LIBRARY, "Case size"), /* snap cases, boxes and Disk System cases, each its own size */
     DROP(SYSTEM, "Start BIOS"),
     DROP(SYSTEM, "Region"), /* a new system's emulation rows go in its place: SWAP(SYSTEM, "Region", ...) */
     DROP(SYSTEM, "Fast CD loading"),
@@ -117,7 +107,4 @@ static const StationAdd STATION_ADDS[] = {
     ADD(DISPLAY, true, STATION_PICTURE),
     ADD(DISPLAY, false, STEREO_DISPLAY),
     ADD(CONTROLS, false, STATION_GAME_MENU),
-#if defined(STATION_CASE_CHOICE)
-    ADD(LIBRARY, false, STEREO_CASES),
-#endif
 };

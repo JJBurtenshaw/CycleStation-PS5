@@ -531,6 +531,51 @@ static const CoreApi *stereo_core_for(const char *path)
                ? &MESEN
                : &GEARSYSTEM;
 }
+/* The 3D games that start in 2D, put in 3D as soon as they can be (Settings has no switch: StereoStation is for their
+ * 3D). Found by the game's file name, as the shelf shows it; each game's RAM flag found on the PC
+ * (tests/stereo_cores_test.c: STEREO_RAM before and after the game's own switch, STEREO_POKE to check it):
+ *  - Rad Racer and Highway Star: Select during a race; $E0 ($FF: 3D), only while $33 is 1 (a race: the menus and the
+ *    course map draw garbage with it set)
+ *  - 3-D WorldRunner and Tobidase Daisakusen: Select during play; $2A 1 (the title and the demo are unaffected)
+ *  - Famicom Grand Prix II: 3D Hot Rally: Select during a race; $32 and $33 1
+ *  - Line of Fire: 1 and 2 held as the console starts (its hidden 3D mode)
+ *  - Orb-3D: no switch; its glasses' tinted right lens (the Pulfrich effect): the right eye 2 frames behind */
+typedef struct
+{
+    const char *name, *except; /* in the file's name (lower case, '_' as ' '), and not with `except` */
+    int addr, value, addr2;    /* the RAM kept at `value` (and addr2 too, if not -1); addr -1: none */
+    int if_addr, if_value;     /* only while the RAM at if_addr is if_value (else 0); -1: always */
+    int hold_frames;           /* buttons 1 and 2 held this many frames from the start */
+    int delay;                 /* Pulfrich: the right eye this many frames behind */
+} StereoGame;
+static const StereoGame STEREO_GAMES[] = {
+    {"rad racer", " ii", 0xE0, 0xFF, -1, 0x33, 1, 0, 0},
+    {"highway star", NULL, 0xE0, 0xFF, -1, 0x33, 1, 0, 0},
+    {"worldrunner", NULL, 0x2A, 1, -1, -1, 0, 0, 0},
+    {"world runner", NULL, 0x2A, 1, -1, -1, 0, 0, 0},
+    {"tobidase daisakusen", "ii", 0x2A, 1, -1, -1, 0, 0, 0},
+    {"hot rally", NULL, 0x32, 1, 0x33, -1, 0, 0, 0},
+    {"line of fire", NULL, -1, 0, -1, -1, 0, 90, 0},
+    {"orb-3d", NULL, -1, 0, -1, -1, 0, 0, 2},
+    {"orb 3d", NULL, -1, 0, -1, -1, 0, 0, 2},
+};
+static const StereoGame *stereo_game; /* the game running's, or NULL */
+static int stereo_frames;             /* frames since it started */
+
+static const StereoGame *stereo_game_for(const char *path)
+{
+    char lower[256];
+    size_t n = 0;
+    const char *base = strrchr(path, '/');
+    for (const char *p = base ? base + 1 : path; *p && n + 1 < sizeof(lower); ++p)
+        lower[n++] = *p == '_' ? ' ' : (char)tolower((unsigned char)*p);
+    lower[n] = '\0';
+    for (size_t i = 0; i < sizeof(STEREO_GAMES) / sizeof(STEREO_GAMES[0]); ++i)
+        if (strstr(lower, STEREO_GAMES[i].name) && !(STEREO_GAMES[i].except && strstr(lower, STEREO_GAMES[i].except)))
+            return &STEREO_GAMES[i];
+    return NULL;
+}
+
 #elif defined(STATION_TEST_CORE)
 /* StubStation, and a new system until its emulator is in: the built-in test core (src/core/stub_core.c),
  * stub_retro_*. The emulator takes its place:
@@ -564,6 +609,35 @@ static const CoreApi STUB = CORE_API("Stub", stub_);
 #endif
 
 static const CoreApi *core = APP_CORE;
+#if defined(STATION_STEREO)
+/* before each frame: the game's 3D kept on */
+static void stereo_game_frame(void)
+{
+    const StereoGame *g = stereo_game;
+    if (stereo_frames < 1000000)
+        ++stereo_frames;
+    if (!g || g->addr < 0)
+        return;
+    uint8_t *ram = core->get_memory_data(RETRO_MEMORY_SYSTEM_RAM);
+    const size_t size = core->get_memory_size(RETRO_MEMORY_SYSTEM_RAM);
+    if (!ram || (size_t)g->addr >= size || (g->addr2 >= 0 && (size_t)g->addr2 >= size) ||
+        (g->if_addr >= 0 && (size_t)g->if_addr >= size))
+        return;
+    const uint8_t v = g->if_addr >= 0 && ram[g->if_addr] != g->if_value ? 0 : (uint8_t)g->value;
+    ram[g->addr] = v;
+    if (g->addr2 >= 0)
+        ram[g->addr2] = v;
+}
+#endif
+
+/* a frame of the game (StereoStation: its 3D kept on first) */
+static void run_core(void)
+{
+#if defined(STATION_STEREO)
+    stereo_game_frame();
+#endif
+    core->run();
+}
 
 typedef struct
 {
@@ -1715,6 +1789,7 @@ static void apply_stereo_options(const Settings *s)
     (void)s;
     set_option("gearsystem_glasses", "Side by Side (Full)");
     set_option("gearsystem_glasses_swap", "Disabled");
+    set_option("mesen_fdsautoinsertdisk", "enabled"); /* Disk System games: the side the game asks for, put in for you */
 }
 #elif defined(STATION_VB)
 /* RedStation: Beetle VB's options (libretro.cpp, check_variables). The accurate CPU (its pipeline timed instruction by
@@ -2843,6 +2918,17 @@ static int16_t RETRO_CALLCONV input_state_cb(unsigned port, unsigned device, uns
     if ((device & RETRO_DEVICE_MASK) == RETRO_DEVICE_LIGHTGUN)
         port = 0; /* the gun (Super Scope, Menacer, Justifier) is in port 2; player 1's controller is the gun */
 #endif
+#if defined(STATION_STEREO)
+    /* Line of Fire's hidden 3D mode: 1 and 2 (B and A) held as the console starts */
+    if (stereo_game && stereo_frames <= stereo_game->hold_frames && port == 0 &&
+        (device & RETRO_DEVICE_MASK) == RETRO_DEVICE_JOYPAD)
+    {
+        if (id == RETRO_DEVICE_ID_JOYPAD_MASK)
+            return (int16_t)(1 << RETRO_DEVICE_ID_JOYPAD_B | 1 << RETRO_DEVICE_ID_JOYPAD_A); /* (nothing else, meanwhile) */
+        if (id == RETRO_DEVICE_ID_JOYPAD_B || id == RETRO_DEVICE_ID_JOYPAD_A)
+            return 1;
+    }
+#endif
     if (port >= SwanStationPS5_MAX_PADS || !pads[port].connected)
         return 0;
     const PadState *p = &pads[port];
@@ -3385,16 +3471,12 @@ bool host_load(const char *game_path, const char *serial, const Paths *paths, co
     core = APP_CORE;
 #if defined(STATION_STEREO)
     core = stereo_core_for(game_path);
-    /* Orb-3D: its glasses' one dark lens (the Pulfrich effect), as the right eye 2 frames behind (src/core/stereo_rgb.c) */
-    {
-        char lower[SwanStationPS5_PATH_MAX];
-        size_t n = 0;
-        const char *base = strrchr(loading_path, '/');
-        for (const char *p = base ? base + 1 : loading_path; *p && n + 1 < sizeof(lower); ++p)
-            lower[n++] = (char)tolower((unsigned char)*p);
-        lower[n] = '\0';
-        stereo_rgb_set_delay(core == &MESEN && strstr(lower, "orb") && (strstr(lower, "3d") || strstr(lower, "3-d")) ? 2 : 0);
-    }
+    /* a 3D game that starts in 2D: its 3D switched on (STEREO_GAMES), by the name on the shelf (the zip's, or the file's) */
+    stereo_game = stereo_game_for(loading_path);
+    stereo_frames = 0;
+    stereo_rgb_set_delay(stereo_game ? stereo_game->delay : 0);
+    if (stereo_game)
+        SwanStationPS5_log("host: %s: its 3D switched on", stereo_game->name);
 #endif
     SwanStationPS5_log("host: emulator %s", core->name);
     card_prepare(serial ? serial : "", game_path);
@@ -3556,7 +3638,7 @@ static void *emu_main(void *arg)
             break;
         pthread_mutex_unlock(&emu_lock);
         const uint64_t start = plat_ticks_us(), cpu_start = thread_cpu_us();
-        core->run();
+        run_core();
         const uint64_t took = plat_ticks_us() - start, cpu = thread_cpu_us() - cpu_start;
         pthread_mutex_lock(&emu_lock);
         emu_job_us = took;
@@ -3873,7 +3955,7 @@ void host_run_frame(void)
         return;
     }
     const uint64_t run_start = plat_ticks_us(), cpu_start = thread_cpu_us();
-    core->run();
+    run_core();
     if (plat_ticks_us() - run_start > run_worst_us)
         run_worst_us = plat_ticks_us() - run_start;
     slow_frame_check(plat_ticks_us() - run_start, thread_cpu_us() - cpu_start, "main thread");
@@ -3897,7 +3979,7 @@ void host_run_frame(void)
         }
     }
 #else
-    core->run();
+    run_core();
 #endif
 #if defined(STATION_PCE)
     ++turbo_frame;

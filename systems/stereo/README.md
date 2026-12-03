@@ -15,8 +15,11 @@ games with two accurate emulators, [Gearsystem](https://github.com/drhelius/Gear
 screen: in a PS VR2 headset, on a 3D TV, with anaglyph glasses, or in 2D on any TV. Every other Master System and NES
 game runs too, in 2D.
 
-> **Version 0.1: a first look.** The 3D games below are tested on a PC (all but Highway Star, Tobidase Daisakusen and
-> 3D Hot Rally, not yet run); the app is still being tested on the PS5.
+> **Version 0.1: a first look.** The 3D games below are tested on a PC; the app is still being tested on the PS5.
+
+**3D from the start.** Several of these games start in 2D and switch to 3D with a button (Select during a race, or two
+buttons held as the console starts). StereoStation switches each one's 3D on for you, as soon as the game can show it,
+so every one of them plays in 3D.
 
 ## Accuracy first
 
@@ -39,22 +42,23 @@ game runs too, in 2D.
 | Poseidon Wars 3-D | Master System | SegaScope 3-D Glasses |
 | Space Harrier 3-D | Master System | SegaScope 3-D Glasses |
 | Zaxxon 3-D | Master System | SegaScope 3-D Glasses |
-| Line of Fire | Master System | SegaScope 3-D Glasses, in its hidden 3D mode: hold Cross and Circle as the game starts |
+| Line of Fire | Master System | SegaScope 3-D Glasses, in its hidden 3D mode (switched on for you) |
 | Attack Animal Gakuen | Famicom | Famicom 3D System |
 | Cosmic Epsilon | Famicom | Famicom 3D System |
 | Famicom Grand Prix II: 3D Hot Rally | Famicom Disk System | Famicom 3D System (needs the Disk System's BIOS) |
-| Highway Star, Tobidase Daisakusen | Famicom | Famicom 3D System |
-| 3-D WorldRunner, Rad Racer | NES | red and blue frames by turns, for the red/blue glasses that came with them (press Select during play) |
+| Highway Star (Rad Racer) | Famicom | Famicom 3D System |
+| Tobidase Daisakusen (3-D WorldRunner) | Famicom Disk System | red and blue frames by turns, as 3-D WorldRunner |
+| 3-D WorldRunner, Rad Racer | NES | red and blue frames by turns, for the red/blue glasses that came with them |
 | Orb-3D | NES | the Pulfrich effect: one dark lens (see below) |
 
-**Red and blue by turns** (3-D WorldRunner and Rad Racer, the American versions): in their 3D mode these games draw
+**Red and blue by turns** (3-D WorldRunner, Rad Racer and Tobidase Daisakusen): in their 3D mode these games draw
 a red picture for the left eye, then a green and blue one for the right, and the glasses and the screen's afterglow
 did the rest. StereoStation sees the colours change by turns and gives each eye its own, in grey (the lens's colour
 taken out), so the 3D works without the flicker: in the headset, on a 3D TV, or with the anaglyph views. When the
 game leaves its 3D mode, the picture is back to both eyes, in colour.
 
-**Pulfrich** (Orb-3D): its glasses had one clear lens and one tinted. An eye behind a dark lens sees a little later,
-so whatever moves sideways (here the Orb, always swinging back and forth) seems to stand out or sink in.
+**Pulfrich** (Orb-3D): its glasses had a clear left lens and a tinted right one. An eye behind a dark lens sees a
+little later, so whatever moves sideways (here the Orb, always swinging back and forth) seems to stand out or sink in.
 StereoStation shows the right eye the picture of two frames before.
 
 ## The 3D views
@@ -92,7 +96,9 @@ choose a TV view again. Hold Options for a second to bring the screen in front o
 3. **Restart ShadowMountPlus** (or the console). StereoStation appears on the home screen.
 4. **Start StereoStation once.** It creates its folders in `/data/StereoStation/` and opens a short setup.
 5. **Add your games** to `/data/StereoStation/games/`, all together or in folders of your own.
-6. **Restart StereoStation.** The shelf opens with your games.
+6. **Restart StereoStation.** The shelf opens with your games: Master System games in their snap cases, NES and Famicom
+   games in their cardboard boxes, Disk System games in their clear cases, each at its real size. When a game starts,
+   its cartridge comes out of its case or box; a Disk System case's front flips down to the yellow disk inside.
 
 ## Controls
 
