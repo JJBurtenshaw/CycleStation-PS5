@@ -45,9 +45,7 @@ void app_toast_for(const char *message, float seconds); /* the same, for a chose
 #if defined(STATION_VB)
 #include "stereo.h"
 #endif
-#if defined(STATION_EMU_THREAD)
-#include <pthread.h>
-#endif
+#include <pthread.h> /* the emulation thread (STATION_EMU_THREAD), the memory card's writer */
 
 #include "../../third_party/miniz/miniz.h"
 #include <dirent.h>
@@ -2920,8 +2918,60 @@ static uint8_t *core_card(void)
     return NULL;
 }
 
+/* The card's file is written by a thread of its own: a write to the console's storage takes 15-25 ms, and a game that
+ * keeps changing its save RAM (Virtual Boy Wario Land: every few seconds) had a frame late at each. The frame only
+ * copies the card (card_flush); the writer writes the newest copy, write-then-rename as before. */
+static pthread_mutex_t card_lock = PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t card_wake = PTHREAD_COND_INITIALIZER, card_idle = PTHREAD_COND_INITIALIZER;
+static uint8_t card_pending[128 * 1024];
+static size_t card_pending_size;
+static char card_pending_path[SwanStationPS5_PATH_MAX];
+static bool card_has_pending, card_writing, card_failed, card_thread_started;
+
+static void *card_writer(void *unused)
+{
+    (void)unused;
+    static uint8_t data[128 * 1024];
+    char path[SwanStationPS5_PATH_MAX], temp[SwanStationPS5_PATH_MAX + 8];
+    pthread_mutex_lock(&card_lock);
+    for (;;)
+    {
+        while (!card_has_pending)
+            pthread_cond_wait(&card_wake, &card_lock);
+        const size_t size = card_pending_size;
+        memcpy(data, card_pending, size);
+        snprintf(path, sizeof(path), "%s", card_pending_path);
+        card_has_pending = false;
+        card_writing = true;
+        pthread_mutex_unlock(&card_lock);
+        snprintf(temp, sizeof(temp), "%s.tmp", path);
+        FILE *f = fopen(temp, "wb");
+        bool ok = f && fwrite(data, 1, size, f) == size;
+        if (f)
+            ok = fclose(f) == 0 && ok;
+        ok = ok && rename(temp, path) == 0;
+        SwanStationPS5_log("host: memory card %s %s", path, ok ? "saved" : "could not be saved");
+        pthread_mutex_lock(&card_lock);
+        card_writing = false;
+        if (!ok)
+            card_failed = true; /* the next card_flush hands it over again, changed or not */
+        pthread_cond_broadcast(&card_idle);
+    }
+    return NULL;
+}
+
+/* until the writer has written everything handed to it (a game unloading, or its card about to be read) */
+static void card_writer_wait(void)
+{
+    pthread_mutex_lock(&card_lock);
+    while (card_has_pending || card_writing)
+        pthread_cond_wait(&card_idle, &card_lock);
+    pthread_mutex_unlock(&card_lock);
+}
+
 static void card_load(void)
 {
+    card_writer_wait(); /* (the same game again: its last save written first) */
     uint8_t *card = core_card();
     SwanStationPS5_log("host: memory card %s, core size %zu, %s", card_path,
                        core->get_memory_size(RETRO_MEMORY_SAVE_RAM), card ? "in use" : "not available");
@@ -2937,21 +2987,59 @@ static void card_load(void)
     memcpy(card_saved, card, card_size);
 }
 
-static void card_flush(void)
+/* The card, when it has changed (or the last write failed), to the writer; `wait`: and written before this returns */
+static void card_flush_now(bool wait)
 {
     uint8_t *card = core_card();
-    if (!card || memcmp(card, card_saved, card_size) == 0)
-        return;
-    char temp[SwanStationPS5_PATH_MAX];
-    snprintf(temp, sizeof(temp), "%s.tmp", card_path);
-    FILE *f = fopen(temp, "wb");
-    bool ok = f && fwrite(card, 1, card_size, f) == card_size;
-    if (f)
-        ok = fclose(f) == 0 && ok;
-    ok = ok && rename(temp, card_path) == 0;
-    if (ok)
+    pthread_mutex_lock(&card_lock);
+    const bool retry = card_failed;
+    card_failed = false;
+    if (card && (retry || memcmp(card, card_saved, card_size) != 0))
+    {
+        if (!card_thread_started)
+        {
+            pthread_t thread;
+            pthread_attr_t attr;
+            pthread_attr_init(&attr);
+            pthread_attr_setstacksize(&attr, 128 * 1024);
+            card_thread_started = pthread_create(&thread, &attr, card_writer, NULL) == 0;
+            pthread_attr_destroy(&attr);
+            if (card_thread_started)
+                pthread_detach(thread);
+        }
+        memcpy(card_pending, card, card_size);
+        card_pending_size = card_size;
+        snprintf(card_pending_path, sizeof(card_pending_path), "%s", card_path);
         memcpy(card_saved, card, card_size);
-    SwanStationPS5_log("host: memory card %s %s", card_path, ok ? "saved" : "could not be saved");
+        card_has_pending = true;
+        if (card_thread_started)
+            pthread_cond_signal(&card_wake);
+    }
+    const bool alone = !card_thread_started && card_has_pending;
+    pthread_mutex_unlock(&card_lock);
+    if (alone)
+    {
+        /* no thread to be had: written here, as it always was */
+        char temp[SwanStationPS5_PATH_MAX + 8];
+        snprintf(temp, sizeof(temp), "%s.tmp", card_pending_path);
+        FILE *f = fopen(temp, "wb");
+        bool ok = f && fwrite(card_pending, 1, card_pending_size, f) == card_pending_size;
+        if (f)
+            ok = fclose(f) == 0 && ok;
+        ok = ok && rename(temp, card_pending_path) == 0;
+        SwanStationPS5_log("host: memory card %s %s", card_pending_path, ok ? "saved" : "could not be saved");
+        pthread_mutex_lock(&card_lock);
+        card_has_pending = false;
+        card_failed = !ok;
+        pthread_mutex_unlock(&card_lock);
+    }
+    if (wait)
+        card_writer_wait();
+}
+
+static void card_flush(void)
+{
+    card_flush_now(false);
 }
 
 /* ---------------------------------------------------------------- API */
@@ -3395,7 +3483,7 @@ void host_unload(void)
 #if defined(STATION_EMU_THREAD)
     emu_stop();
 #endif
-    card_flush();
+    card_flush_now(true); /* written before the game goes */
     disc_remember();
     core->unload_game();
 #if defined(SwanStationPS5_VULKAN)
