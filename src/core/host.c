@@ -412,6 +412,7 @@ void *md_retro_get_memory_data(unsigned);
 size_t md_retro_get_memory_size(unsigned);
 /* MegaStation's own (cores/blastem/patches/0014): the Sega VR headset in port 2 */
 int md_retro_segavr_frame_eye(void);
+bool md_retro_segavr_waiting(void);
 void md_retro_segavr_set_head(float, float);
 void md_retro_cheat_reset(void);
 void md_retro_cheat_set(unsigned, bool, const char *);
@@ -2662,6 +2663,11 @@ bool host_segavr(void)
     return segavr;
 }
 
+bool host_segavr_waiting(void)
+{
+    return segavr && loaded && md_retro_segavr_waiting();
+}
+
 void host_segavr_head(float right, float up)
 {
     segavr_right = right, segavr_up = up;
@@ -3873,7 +3879,8 @@ void host_run_frame(void)
      * when the game reads the headset; a frame late at most) */
     if (segavr)
     {
-        float compass = fmodf(segavr_right, 360.0f);
+        /* (its yaw grows as the head turns left: Nuclear Rush turns by 359 minus it) */
+        float compass = fmodf(-segavr_right, 360.0f);
         md_retro_segavr_set_head(compass < 0 ? compass + 360.0f : compass, segavr_up);
     }
 #endif

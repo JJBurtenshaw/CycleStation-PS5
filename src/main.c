@@ -3558,7 +3558,14 @@ static void game_screen(PadState *pads)
         runs = 0;
     /* Video sync: one core frame per refresh (every other refresh for BFI). */
     double sound_ratio = 1.0;
-    const bool fast_forward = fast && !ra_hardcore();
+#if defined(STATION_MD) && defined(STATION_VR)
+    /* Nuclear Rush's "Checking for head tracker": the Sega VR driver's own 5-second wait after resetting the headset,
+     * a busy loop with nothing on screen moving, run through fast */
+    const bool segavr_wait = host_segavr_waiting();
+#else
+    const bool segavr_wait = false;
+#endif
+    const bool fast_forward = (fast && !ra_hardcore()) || segavr_wait;
     bool optimal_active = false;
     bool bfi_active = false;
     {
@@ -3695,7 +3702,7 @@ static void game_screen(PadState *pads)
     }
     else if (fast_forward)
     {
-        runs = 4;
+        runs = segavr_wait ? 8 : 4;
         if (queued > per_frame * 3)
             plat_audio_clear(); /* keep up instead of queueing sound */
     }

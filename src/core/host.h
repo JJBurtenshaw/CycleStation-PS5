@@ -31,6 +31,7 @@ void host_set_gun(int device);
 void host_set_vr(bool on);
 void host_set_segavr(bool on);
 bool host_segavr(void);
+bool host_segavr_waiting(void); /* the game waiting on the Sega VR headset after resetting it (run fast meanwhile) */
 void host_segavr_head(float right, float up);
 #endif
 /* The console region the core is told while a BIOS starts with no disc ("NTSC-U", "NTSC-J", "PAL"); NULL for the settings' own. */
