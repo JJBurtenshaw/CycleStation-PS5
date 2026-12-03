@@ -4,5 +4,5 @@ title_id=PPSA98647
 label=VB
 credit1=RedStation-PS5 by JJBurtenshaw
 credit2=the Station interface by AngelXex
-logo=station-logo.png
+logo=redstation-logo.png
 accent=#e0201c

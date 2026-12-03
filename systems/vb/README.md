@@ -1,4 +1,4 @@
-<p align="center"><img src="systems/vb/art/station-logo.png" width="240" alt="RedStation logo"></p>
+<p align="center"><img src="systems/vb/art/redstation-logo.png" width="240" alt="RedStation logo"></p>
 
 # RedStation-PS5
 

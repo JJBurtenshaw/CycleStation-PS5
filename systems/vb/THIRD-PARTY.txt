@@ -40,7 +40,8 @@ Fonts in assets/fonts - SIL Open Font License 1.1 (notices beside them): Montser
 The themes' fonts (assets/fonts/LICENSE-redstation-fonts.txt): Chakra Petch (as RedStation Virtual Boy), Sora (as
   RedStation Booklet), Oxanium (as RedStation Mirror Scan), Red Hat Display (as RedStation Tripod) - SIL Open Font
   License 1.1
-RedStation's logo, icon and backgrounds: drawn by tools/make-redstation-art.py and tools/make-station-art.py
+RedStation's logo (sce_sys/icon0.png, systems/vb/art/) and home screen background (pic0.dds, pic1.dds): made with
+  AI image generation (put together by tools/make-station-art.py)
 3D case model: "Hypnagogia Boundless Dreams Jewel Case" by sodaraptor, CC BY 4.0
   (https://sketchfab.com/3d-models/hypnagogia-boundless-dreams-jewel-case-20e4780167b6441fb364060c79870378),
   its printing replaced with RedStation's own art
