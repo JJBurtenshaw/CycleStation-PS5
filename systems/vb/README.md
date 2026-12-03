@@ -9,6 +9,13 @@ the interface of [SwanStationPS5](https://github.com/darkxex/SwanStationPS5) by 
 The Virtual Boy showed each eye its own picture: RedStation keeps them apart from the emulator to the screen, for a
 PS VR2 headset, a 3D TV, anaglyph glasses, or one eye in 2D.
 
+<p align="center">
+  <img src="systems/vb/docs/screenshots/shelf.jpg" width="49%" alt="The shelf: Red Alarm in front, with its logo, between its Japanese box and SD Gundam Dimension War">
+  <img src="systems/vb/docs/screenshots/vr-settings.jpg" width="49%" alt="Settings > PS VR2: a Medium screen 2 m away, fixed in the room, the 3D shelf on black">
+  <img src="systems/vb/docs/screenshots/details.jpg" width="49%" alt="Nester's Funky Bowling's details, its cartridge up out of the box, with its title screen and a screenshot">
+  <img src="systems/vb/docs/screenshots/game-menu.jpg" width="49%" alt="The game menu over Virtual Boy Wario Land, with its save state slots">
+</p>
+
 > **In development.** The PS VR2 view is in, and being tested: Settings > PS VR2 > Use PS VR2.
 
 ## Accuracy first
