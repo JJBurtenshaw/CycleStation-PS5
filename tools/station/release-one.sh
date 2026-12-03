@@ -61,6 +61,22 @@ if [[ -f $last ]] && ! cmp -s <(unzip -p "$zip" "$title_id/eboot.bin") <(unzip -
 fi
 unzip -l "$zip" | grep -q "$title_id/eboot.bin" || die "$zip doesn't hold $title_id/eboot.bin"
 echo "$app $version, $(basename "$zip") ($(du -h "$zip" | cut -f1)) -> $TS_REPO"
+# a new version's notes (docs/release-notes/<system>.md, "## X.Y.Z" on its first line) must be this version's, so an
+# older version's list never goes out under the new one's name; checked before anything is pushed
+notes_file=docs/release-notes/$SYSTEM.md
+news=""
+if ! gh release view "v$version" --repo "$TS_REPO" >/dev/null 2>&1 && [[ ${NO_RELEASE:-0} != 1 ]]; then
+    if news=$(git show "$SRC:$notes_file" 2>/dev/null) && [[ -n $news ]]; then
+        noted=$(sed -n '1s/^## *\([^ ]*\) *$/\1/p' <<<"$news")
+        [[ -n $noted ]] || die "$notes_file has no \"## <version>\" first line: put \"## $version\" there, above what's new"
+        [[ $noted == "$version" ]] || die "$notes_file is $noted's: write $version's (its first line \"## $version\"), commit, and run again"
+        news=$(tail -n +2 <<<"$news" | sed '/./,$!d')
+        echo "release notes: $notes_file ($version)"
+    else
+        news=""
+        echo "release notes: none ($notes_file isn't there): the release has no \"What's new\""
+    fi
+fi
 
 # ---------------------------------------------------------------------------------------------------------------------
 if [[ $SYSTEM == "$BASE" ]]; then
@@ -171,7 +187,7 @@ else
     notes=$(mktemp)
     # what changed in this version: docs/release-notes/<system>.md on the $SRC branch, when there is one
     whats_new=""
-    if news=$(git show "$SRC:docs/release-notes/$SYSTEM.md" 2>/dev/null) && [[ -n $news ]]; then
+    if [[ -n $news ]]; then
         whats_new="### What's new in $version"$'\n'"$news"$'\n\n'
     fi
     case $SYSTEM in

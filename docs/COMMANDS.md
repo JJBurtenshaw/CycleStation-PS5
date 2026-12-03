@@ -124,6 +124,10 @@ cd ~/StubStation && tools/station/build.sh md && tools/station/release.sh md
   cd ~/StubStation && git commit -am "MegaStation 1.0.2"
   ```
 
+- **What's new:** a new version's release page lists `docs/release-notes/<system>.md` (for MegaStation, `md.md`). Its
+  first line is the version it describes, `## 1.0.2`, then the changes, one `- ` line each. Rewrite it for each new
+  version and commit it with the version bump: `release.sh` won't publish a new version whose notes name another one.
+  With no file, the release has no "What's new".
 - **Release candidate** (to try a new version on your PS5 first, and the update to it): with the new version set as
   above, build it with `RC=1` (then `RC=2`, and so on) and send it to the console. It is never published:
 

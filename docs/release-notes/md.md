@@ -1,3 +1,5 @@
+## 1.1.0
+
 - Brazilian Portuguese: the Portuguese translation is now Português (Brasil), every text reread and corrected
 - Saves are written on a thread of their own: a game that changes its battery save often (every few seconds) no longer
   delays a frame each time it's written
