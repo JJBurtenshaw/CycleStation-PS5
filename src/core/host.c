@@ -34,6 +34,7 @@ void app_toast_for(const char *message, float seconds); /* the same, for a chose
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <ctype.h>
 #if defined(STATION_PCE) || defined(STATION_MD) || defined(SwanStationPS5_CORE_YMIR) || defined(STATION_SNES)
 #include <ctype.h>
 #include <dirent.h>
@@ -469,6 +470,67 @@ void vb_retro_cheat_reset(void);
 void vb_retro_cheat_set(unsigned, bool, const char *);
 static const CoreApi BEETLE_VB = CORE_API("Beetle VB", vb_);
 #define APP_CORE (&BEETLE_VB)
+#elif defined(STATION_STEREO)
+/* StereoStation: two emulators, the game's file choosing (stereo_core_for): Gearsystem, the Master System emulator
+ * (tools/build-gearsystem.sh, sm_retro_*: the SegaScope 3-D Glasses, both eyes side by side), and Mesen, the NES one
+ * (tools/build-mesen.sh, ns_retro_*: the Famicom 3D System, the eye of each frame: cores/mesen/patches). Both draw in
+ * software, through video_cb; the eyes are src/core/stereo_rgb.c's. */
+void sm_retro_set_environment(retro_environment_t);
+void sm_retro_set_video_refresh(retro_video_refresh_t);
+void sm_retro_set_audio_sample(retro_audio_sample_t);
+void sm_retro_set_audio_sample_batch(retro_audio_sample_batch_t);
+void sm_retro_set_input_poll(retro_input_poll_t);
+void sm_retro_set_input_state(retro_input_state_t);
+void sm_retro_init(void);
+void sm_retro_deinit(void);
+bool sm_retro_load_game(const struct retro_game_info *);
+void sm_retro_unload_game(void);
+void sm_retro_get_system_av_info(struct retro_system_av_info *);
+void sm_retro_set_controller_port_device(unsigned, unsigned);
+void sm_retro_run(void);
+void sm_retro_reset(void);
+size_t sm_retro_serialize_size(void);
+bool sm_retro_serialize(void *, size_t);
+bool sm_retro_unserialize(const void *, size_t);
+void *sm_retro_get_memory_data(unsigned);
+size_t sm_retro_get_memory_size(unsigned);
+void sm_retro_cheat_reset(void);
+void sm_retro_cheat_set(unsigned, bool, const char *);
+static const CoreApi GEARSYSTEM = CORE_API("Gearsystem", sm_);
+void ns_retro_set_environment(retro_environment_t);
+void ns_retro_set_video_refresh(retro_video_refresh_t);
+void ns_retro_set_audio_sample(retro_audio_sample_t);
+void ns_retro_set_audio_sample_batch(retro_audio_sample_batch_t);
+void ns_retro_set_input_poll(retro_input_poll_t);
+void ns_retro_set_input_state(retro_input_state_t);
+void ns_retro_init(void);
+void ns_retro_deinit(void);
+bool ns_retro_load_game(const struct retro_game_info *);
+void ns_retro_unload_game(void);
+void ns_retro_get_system_av_info(struct retro_system_av_info *);
+void ns_retro_set_controller_port_device(unsigned, unsigned);
+void ns_retro_run(void);
+void ns_retro_reset(void);
+size_t ns_retro_serialize_size(void);
+bool ns_retro_serialize(void *, size_t);
+bool ns_retro_unserialize(const void *, size_t);
+void *ns_retro_get_memory_data(unsigned);
+size_t ns_retro_get_memory_size(unsigned);
+void ns_retro_cheat_reset(void);
+void ns_retro_cheat_set(unsigned, bool, const char *);
+int ns_retro_glasses_frame_eye(void); /* StereoStation's own: the Famicom 3D System's eye for the last frame (-1 both) */
+static const CoreApi MESEN = CORE_API("Mesen", ns_);
+#define APP_CORE (&GEARSYSTEM)
+#include "stereo_rgb.h"
+static int stereo_format = RETRO_PIXEL_FORMAT_0RGB1555; /* the core's own: the frames reach the rest as XRGB8888 */
+/* the core for a game: Mesen for the NES's and the Famicom Disk System's files, Gearsystem for the rest */
+static const CoreApi *stereo_core_for(const char *path)
+{
+    const char *ext = path_ext(path);
+    return !str_icmp(ext, "nes") || !str_icmp(ext, "fds") || !str_icmp(ext, "unf") || !str_icmp(ext, "unif")
+               ? &MESEN
+               : &GEARSYSTEM;
+}
 #elif defined(STATION_TEST_CORE)
 /* StubStation, and a new system until its emulator is in: the built-in test core (src/core/stub_core.c),
  * stub_retro_*. The emulator takes its place:
@@ -1645,11 +1707,21 @@ static void apply_snes_options(const Settings *s)
     set_option("bsnes_video_filter", "None");
     set_option("bsnes_aspect_ratio", aspects[(unsigned)s->snes_aspect % 4]);
 }
+#elif defined(STATION_STEREO)
+/* StereoStation: Gearsystem's SegaScope 3-D Glasses always give both eyes, side by side, untouched (the TV's view and
+ * the headset are src/core/stereo_rgb.c's); Mesen's own defaults (its Famicom 3D System's eye: cores/mesen/patches) */
+static void apply_stereo_options(const Settings *s)
+{
+    (void)s;
+    set_option("gearsystem_glasses", "Side by Side (Full)");
+    set_option("gearsystem_glasses_swap", "Disabled");
+}
 #elif defined(STATION_VB)
 /* RedStation: Beetle VB's options (libretro.cpp, check_variables). The accurate CPU (its pipeline timed instruction by
  * instruction), and always both eyes, side by side with no gap, in white: each pixel is just how bright that LED is.
  * The colour, the 3D view and the headset are src/core/stereo.c's, never the core's, so none of them needs a restart
  * or changes how the game runs. Its own OpenGL VR view off (vb_vr): the app shows the eyes itself. */
+static void apply_vb_options(const Settings *s);
 static void apply_vb_options(const Settings *s)
 {
     vb_right_dpad = s->vb_right_dpad;
@@ -1889,6 +1961,12 @@ static void apply_settings_to_options(const Settings *s)
     if (core == &BEETLE_VB)
     {
         apply_vb_options(s);
+        return;
+    }
+#elif defined(STATION_STEREO)
+    if (core == &GEARSYSTEM || core == &MESEN)
+    {
+        apply_stereo_options(s);
         return;
     }
 #endif
@@ -2276,6 +2354,11 @@ static bool RETRO_CALLCONV environment(unsigned cmd, void *data)
         enum retro_pixel_format fmt = *(const enum retro_pixel_format *)data;
         if (fmt > RETRO_PIXEL_FORMAT_RGB565)
             return false;
+#if defined(STATION_STEREO)
+        stereo_format = fmt; /* converted to XRGB8888 with the eyes (src/core/stereo_rgb.c) */
+        pixel_format = RETRO_PIXEL_FORMAT_XRGB8888;
+        return true;
+#endif
         pixel_format = fmt;
         return true;
     }
@@ -2522,11 +2605,54 @@ static const void *vr_frame(const void *data, unsigned width, unsigned height, s
 }
 #endif
 
+#if defined(STATION_STEREO)
+/* StereoStation: a frame of the game, to the eyes; what the TV shows back (src/core/stereo_rgb.c), XRGB8888 */
+static const void *stereo_frame(const void *data, unsigned *width, unsigned *height, size_t *pitch)
+{
+    if (!data || data == RETRO_HW_FRAME_BUFFER_VALID)
+        return data;
+    const int eye = core == &MESEN ? ns_retro_glasses_frame_eye() : STEREO_RGB_BOTH_SIDE_BY_SIDE;
+    unsigned w, h;
+    size_t p;
+    const uint32_t *tv = stereo_rgb_frame(data, *width, *height, *pitch, stereo_format, eye, &w, &h, &p);
+    if (!tv)
+        return NULL; /* nothing new for the TV (the right eye's, in 2D) */
+    *width = w, *height = h, *pitch = p;
+    return tv;
+}
+
+void host_stereo_view(int view)
+{
+    if (!stereo_rgb_set_view(view) || !loaded || !frame_data)
+        return;
+    unsigned w, h;
+    size_t p;
+    const uint32_t *picture = stereo_rgb_picture(&w, &h, &p); /* made again from the eyes, paused or not */
+    if (!picture)
+        return;
+    frame_data = picture;
+    frame_w = w;
+    frame_h = h;
+    frame_pitch = p;
+    frame_fresh = true;
+}
+
+#if defined(STATION_VR)
+void host_set_vr(bool on)
+{
+    stereo_rgb_vr(on);
+}
+#endif
+#endif
+
 static void RETRO_CALLCONV video_cb(const void *data, unsigned width, unsigned height,
                                     size_t pitch)
 {
 #if defined(STATION_MD) && defined(STATION_VR)
     data = vr_frame(data, width, height, pitch);
+#endif
+#if defined(STATION_STEREO)
+    data = stereo_frame(data, &width, &height, &pitch);
 #endif
     if (!data)
     {
@@ -3257,6 +3383,19 @@ bool host_load(const char *game_path, const char *serial, const Paths *paths, co
     }
 #endif
     core = APP_CORE;
+#if defined(STATION_STEREO)
+    core = stereo_core_for(game_path);
+    /* Orb-3D: its glasses' one dark lens (the Pulfrich effect), as the right eye 2 frames behind (src/core/stereo_rgb.c) */
+    {
+        char lower[SwanStationPS5_PATH_MAX];
+        size_t n = 0;
+        const char *base = strrchr(loading_path, '/');
+        for (const char *p = base ? base + 1 : loading_path; *p && n + 1 < sizeof(lower); ++p)
+            lower[n++] = (char)tolower((unsigned char)*p);
+        lower[n] = '\0';
+        stereo_rgb_set_delay(core == &MESEN && strstr(lower, "orb") && (strstr(lower, "3d") || strstr(lower, "3-d")) ? 2 : 0);
+    }
+#endif
     SwanStationPS5_log("host: emulator %s", core->name);
     card_prepare(serial ? serial : "", game_path);
     disc_prepare(serial ? serial : "", game_path);

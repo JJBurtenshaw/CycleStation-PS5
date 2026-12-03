@@ -1696,6 +1696,9 @@ void app_draw_game(uint8_t dim)
     host_vb_view(app.global.vr_enabled ? 0 /* STEREO_VIEW_2D */ : app.settings.vb_view, app.settings.vb_colour);
 #elif defined(STATION_VB)
     host_vb_view(app.settings.vb_view, app.settings.vb_colour);
+#elif defined(STATION_STEREO)
+    /* the 3D games' view on the TV; with PS VR2 on, 2D (the 3D is the headset's) */
+    host_stereo_view(app.global.vr_enabled ? 0 : app.settings.vb_view);
 #endif
     const void *pixels = host_frame(&w, &h, &pitch, &fmt, &fresh);
     if (pixels && fresh)
@@ -4420,6 +4423,9 @@ int main(int argc, char **argv)
             vkp_mirror_stereo(app.global.vr_shelf3d); /* (only where nothing but the interface is on the screen) */
             static VrState told = VR_OFF;
             const VrState now = vr_state();
+#if defined(STATION_STEREO)
+            host_set_vr(now == VR_ON); /* StereoStation: the eyes to the headset while it's on */
+#endif
 #if defined(STATION_MD)
             /* MegaStation: the game's frames to the headset while it's on; and where the head points, to the Sega VR
              * headset (Nuclear Rush) */

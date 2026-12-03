@@ -120,6 +120,13 @@ void host_bios_path(const char *dir, const char *name, char *out, size_t size);
 /* TurboStation: the newest System Card in the BIOS folder or its zips, "<name> (<file>)"; false for none */
 bool host_pce_syscard_found(const char *dir, char *out, size_t size);
 
+#if defined(STATION_STEREO)
+/* StereoStation: Settings > Display > 3D view (Settings.vb_view): what the TV shows of the 3D games' two eyes
+ * (src/core/stereo_rgb.c), at once; and the eyes to a PS VR2 headset while it's on */
+void host_stereo_view(int view);
+void host_set_vr(bool on);
+#endif
+
 #if defined(STATION_VB)
 /* RedStation: Settings > Display > 3D view and Colour (Settings.vb_view, vb_colour): what the TV shows of the two eyes
  * (src/core/stereo.c), at once, the game paused or not */
