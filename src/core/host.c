@@ -537,7 +537,8 @@ static const CoreApi *stereo_core_for(const char *path)
  * (tests/stereo_cores_test.c: STEREO_RAM before and after the game's own switch, STEREO_POKE to check it):
  *  - Rad Racer and Highway Star: Select during a race; $E0 ($FF: 3D), only while $33 is 1 (a race: the menus and the
  *    course map draw garbage with it set)
- *  - 3-D WorldRunner and Tobidase Daisakusen: Select during play; $2A 1 (the title and the demo are unaffected)
+ *  - 3-D WorldRunner, Tobidase Daisakusen and JJ (Tobidase Daisakusen Part II): Select during play; $2A 1 (the title
+ *    and the demo are unaffected)
  *  - Famicom Grand Prix II: 3D Hot Rally: Select during a race; $32 and $33 1
  *  - Line of Fire: 1 and 2 held as the console starts (its hidden 3D mode)
  *  - Orb-3D: no switch; its glasses' tinted right lens (the Pulfrich effect): the right eye 2 frames behind */
@@ -554,7 +555,7 @@ static const StereoGame STEREO_GAMES[] = {
     {"highway star", NULL, 0xE0, 0xFF, -1, 0x33, 1, 0, 0},
     {"worldrunner", NULL, 0x2A, 1, -1, -1, 0, 0, 0},
     {"world runner", NULL, 0x2A, 1, -1, -1, 0, 0, 0},
-    {"tobidase daisakusen", "ii", 0x2A, 1, -1, -1, 0, 0, 0},
+    {"tobidase daisakusen", NULL, 0x2A, 1, -1, -1, 0, 0, 0}, /* (Part II, JJ, too) */
     {"hot rally", NULL, 0x32, 1, 0x33, -1, 0, 0, 0},
     {"line of fire", NULL, -1, 0, -1, -1, 0, 90, 0},
     {"orb-3d", NULL, -1, 0, -1, -1, 0, 0, 2},

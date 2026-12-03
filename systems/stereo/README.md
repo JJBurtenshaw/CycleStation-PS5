@@ -47,6 +47,8 @@ so every one of them plays in 3D.
 | Cosmic Epsilon | Famicom | Famicom 3D System |
 | Famicom Grand Prix II: 3D Hot Rally | Famicom Disk System | Famicom 3D System (needs the Disk System's BIOS) |
 | Highway Star (Rad Racer) | Famicom | Famicom 3D System |
+| JJ (Tobidase Daisakusen Part II) | Famicom | Famicom 3D System |
+| Falsion | Famicom Disk System | Famicom 3D System ("3 Dimension Play" on its title screen, chosen already) |
 | Tobidase Daisakusen (3-D WorldRunner) | Famicom Disk System | red and blue frames by turns, as 3-D WorldRunner |
 | 3-D WorldRunner, Rad Racer | NES | red and blue frames by turns, for the red/blue glasses that came with them |
 | Orb-3D | NES | the Pulfrich effect: one dark lens (see below) |

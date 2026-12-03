@@ -151,7 +151,16 @@ static int stereo_case_kind(const Game *g)
     }
     if (!nes)
         return 1;
-    return library_game_region(g) == 3 ? 3 : 2;
+    if (library_game_region(g) == 3)
+        return 3;
+    /* a name with no region in brackets, "..._Japan_...": Japan too */
+    char lower[SwanStationPS5_PATH_MAX];
+    size_t n = 0;
+    for (const char *p = g->path; *p && n + 1 < sizeof(lower); ++p)
+        lower[n++] = (char)tolower((unsigned char)*p);
+    lower[n] = '\0';
+    const char *base = strrchr(lower, '/');
+    return library_game_region(g) == 0 && strstr(base ? base : lower, "japan") ? 3 : 2;
 }
 #endif
 
