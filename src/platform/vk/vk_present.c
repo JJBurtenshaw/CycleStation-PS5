@@ -2333,7 +2333,7 @@ static void present_frame(bool ui, const uint32_t *pixels, size_t pitch_bytes)
         draw_quad(cb, V.canvas_set, 0, 0, (float)V.extent.width, (float)V.extent.height, 0.0f, 1.0f, none, plain);
     }
     vkCmdEndRenderPass(cb);
-    mirror_record(cb, f, V.images[index]); /* the headset's copy of the screen, when it wants one */
+    mirror_record(cb, f, V.images[index], ui && !game); /* the headset's copy of the screen, when it wants one */
     vkEndCommandBuffer(cb);
 
     VkPipelineStageFlags wait = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
@@ -2735,6 +2735,9 @@ void vkp_prepare_game(int shader, bool fsr)
 
 bool vkp_begin_frame(void) { return false; }
 void vkp_mirror_want(bool on) { (void)on; }
+void vkp_mirror_stereo(bool on) { (void)on; }
+void vkp_ui_view(int view) { (void)view; }
+bool vkp_ui_stereo(void) { return false; }
 uint32_t vkp_mirror_copy(uint8_t *rgba, int *w, int *h, uint32_t known)
 {
     (void)rgba, (void)known;

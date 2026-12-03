@@ -102,6 +102,10 @@ void case3d_matte(bool on);
 /* One case centred on (cx, cy), `h` pixels tall. `yaw` turns it about the vertical axis (radians, positive takes its
  * right edge away from the camera), `pitch` about the horizontal one (positive takes its top away). `cover` is the front art (NULL: a plain card). `tint` shades it (rgb) and fades
  * it (alpha), like the flat covers' tint. `reflection` adds the mirror image on the floor below. */
+/* The next case's place in the PS VR2 headset's 3D shelf: `pixels` further back than the shelf's middle (the
+ * difference between the eyes' pictures, in canvas pixels). Taken by the next case3d_draw only; nothing without the
+ * headset. Each case is drawn once for the TV and once from each eye when plat_draw_eyes says so. */
+void case3d_stereo_push(float pixels);
 void case3d_draw(PlatTexture *cover, float cx, float cy, float h, float yaw, float pitch, uint32_t tint,
                  bool reflection);
 

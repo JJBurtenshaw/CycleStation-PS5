@@ -61,7 +61,7 @@ constexpr uint64_t kProbeUs = 4000000;                              /* a headset
 constexpr uint64_t kStatusUs = 2000000;                             /* the session's headset checked every 2 s */
 constexpr uint32_t kEyeSize = 2048; /* each eye's buffer, square (the panel is about 2000 a side): the Virtual Boy's 384
                                      * columns take about 700 at Medium, so none is lost and the scaling stays even */
-constexpr int kMirrorMax = 960 * 540;  /* the interface's picture (vk_mirror.inc) */
+constexpr int kMirrorMax = 2 * 960 * 540; /* the interface's pictures, the eyes' side by side (vk_mirror.inc) */
 
 std::atomic<bool> want_on{false}, want_ui{false}, want_follow{false}, stop_thread{false};
 std::atomic<unsigned> recentre_asked{0}; /* vr_recentre's count */
@@ -140,7 +140,7 @@ int screen_w, screen_h;
 Taps taps_x, taps_y;
 int geometry_size = -1, geometry_distance = -1, geometry_mode = -1;
 unsigned geometry_version;
-uint32_t *scratch[2]; /* the screen's pixels, ready to copy: each eye's (the interface: both use the first) */
+uint32_t *scratch[2]; /* the screen's pixels, ready to copy: each eye's */
 
 /* per eye buffer: what was last drawn into it */
 struct Drawn
@@ -269,23 +269,28 @@ void render_game()
     }
 }
 
-/* the interface's picture into the first scratch picture (both eyes show it), scaled bilinear */
+/* the interface's pictures into the scratch pictures, scaled bilinear: the mirror's left half for the left eye, its
+ * right half for the right (the same picture, or the 3D shelf's eyes) */
 void render_ui()
 {
-    if (!mirror_serial || !mirror_w || !mirror_h)
+    const int half = mirror_w / 2;
+    if (!mirror_serial || half <= 0 || !mirror_h)
     {
         const uint32_t idle = hmd2::pixel(28, 0, 0);
-        for (size_t i = 0; i < (size_t)screen_w * screen_h; ++i)
-            scratch[0][i] = idle;
+        for (int e = 0; e < 2; ++e)
+            for (size_t i = 0; i < (size_t)screen_w * screen_h; ++i)
+                scratch[e][i] = idle;
         return;
     }
-    if (!taps_x.build(screen_w, mirror_w) || !taps_y.build(screen_h, mirror_h))
+    if (!taps_x.build(screen_w, half) || !taps_y.build(screen_h, mirror_h))
         return;
+    for (int e = 0; e < 2; ++e)
     for (int y = 0; y < screen_h; ++y)
     {
-        const uint8_t *r0 = &mirror[(size_t)taps_y.i0[y] * mirror_w * 4], *r1 = &mirror[(size_t)taps_y.i1[y] * mirror_w * 4];
+        const uint8_t *r0 = &mirror[(size_t)taps_y.i0[y] * mirror_w * 4 + (size_t)e * half * 4],
+                      *r1 = &mirror[(size_t)taps_y.i1[y] * mirror_w * 4 + (size_t)e * half * 4];
         const uint32_t wy = taps_y.w[y];
-        uint32_t *o = &scratch[0][(size_t)y * screen_w];
+        uint32_t *o = &scratch[e][(size_t)y * screen_w];
         for (int x = 0; x < screen_w; ++x)
         {
             const uint32_t a = taps_x.i0[x] * 4u, b = taps_x.i1[x] * 4u, wx = taps_x.w[x];
@@ -300,7 +305,7 @@ void render_ui()
     }
 }
 
-void draw(const hmd2::EyeBuffer &buffer, int mode)
+void draw(const hmd2::EyeBuffer &buffer)
 {
     const int at = buffer.index >= 0 && buffer.index < 4 ? buffer.index : 0;
     Drawn &d = drawn[at];
@@ -320,7 +325,7 @@ void draw(const hmd2::EyeBuffer &buffer, int mode)
         return;
     for (int e = 0; e < 2; ++e)
     {
-        const uint32_t *src = scratch[mode == MODE_UI ? 0 : e], *off = screens[e].offset;
+        const uint32_t *src = scratch[e], *off = screens[e].offset;
         const size_t n = (size_t)screen_w * screen_h;
         for (size_t i = 0; i < n; ++i)
             *(uint32_t *)(buffer.pixels + off[i]) = src[i];
@@ -470,8 +475,9 @@ bool texture_due = true;
 
 bool build_textures(int mode)
 {
-    const int w = mode == MODE_UI ? mirror_w : STEREO_EYE_W, h = mode == MODE_UI ? mirror_h : STEREO_EYE_H;
-    const bool have = mode == MODE_UI ? (mirror_serial && mirror_w > 0 && mirror_h > 0) : eye_serial != 0;
+    /* the interface: each eye's half of the mirror */
+    const int w = mode == MODE_UI ? mirror_w / 2 : STEREO_EYE_W, h = mode == MODE_UI ? mirror_h : STEREO_EYE_H;
+    const bool have = mode == MODE_UI ? (mirror_serial && w > 0 && mirror_h > 0) : eye_serial != 0;
     const int tw = (have ? w : 16) + 2, th = (have ? h : 9) + 2;
     for (int e = 0; e < 2; ++e)
     {
@@ -491,7 +497,7 @@ bool build_textures(int mode)
                     o[x] = idle;
             else if (mode == MODE_UI)
             {
-                const uint8_t *r = &mirror[(size_t)y * w * 4];
+                const uint8_t *r = &mirror[(size_t)y * mirror_w * 4 + (size_t)e * w * 4];
                 for (int x = 0; x < w; ++x)
                     o[x] = hmd2::pixel(r[x * 4], r[x * 4 + 1], r[x * 4 + 2]);
             }
@@ -592,7 +598,7 @@ void helper_wait()
     pthread_mutex_unlock(&helper.lock);
 }
 
-void draw_fixed(const hmd2::EyeBuffer &buffer, int mode, const hmd2::Pose &head, int size, int distance)
+void draw_fixed(const hmd2::EyeBuffer &buffer, const hmd2::Pose &head, int size, int distance)
 {
     const int at = buffer.index >= 0 && buffer.index < 4 ? buffer.index : 0;
     const int eye_w = hmd2::eye_size(), eye_h = hmd2::eye_height();
@@ -687,7 +693,7 @@ void draw_fixed(const hmd2::EyeBuffer &buffer, int mode, const hmd2::Pose &head,
 
         /* each pixel's ray, in the screen's frame: dir = c0 + tx * c1 + ty * c2 (the head's -z, x and y) */
         const float c1[3] = {m[0], m[3], m[6]}, c2[3] = {m[1], m[4], m[7]}, c0[3] = {-m[2], -m[5], -m[8]};
-        const uint32_t *tex = texture[mode == MODE_UI ? 0 : e];
+        const uint32_t *tex = texture[e];
         /* screen pixels to a texel, for the sharpness (seen head-on from here) */
         const float dist = sqrtf(eye[0] * eye[0] + eye[1] * eye[1] + eye[2] * eye[2]);
         const float sharp = (2.0f * hw / dist) / kx / (float)texture_w;
@@ -920,7 +926,7 @@ void *run(void *)
                 if (texture_due && build_textures(mode))
                     texture_due = false;
                 if (!texture_due)
-                    draw_fixed(buffer, mode, head, size, distance);
+                    draw_fixed(buffer, head, size, distance);
             }
             else
             {
@@ -949,7 +955,7 @@ void *run(void *)
                             content_serial = 2;
                     }
                     render_due = false;
-                    draw(buffer, mode);
+                    draw(buffer);
                 }
             }
         }

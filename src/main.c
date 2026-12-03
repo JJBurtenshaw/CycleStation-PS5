@@ -4407,6 +4407,7 @@ int main(int argc, char **argv)
             vr_configure(app.global.vr_enabled, app.global.vr_size, app.global.vr_distance, app.settings.vb_colour,
                          interface, app.global.vr_follow);
             vkp_mirror_want(interface && vr_state() == VR_ON);
+            vkp_mirror_stereo(app.global.vr_shelf3d); /* (only where nothing but the interface is on the screen) */
             static VrState told = VR_OFF;
             const VrState now = vr_state();
             if (now != told)

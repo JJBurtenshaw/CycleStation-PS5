@@ -47,6 +47,15 @@ Since the first working test:
 - The interface in the headset: whenever the game isn't on screen (the shelf, Settings, the game menu), the TV's picture
   is scaled down on the GPU every other frame (960x540, `src/platform/vk/vk_mirror.inc`) and shown flat on a 16:9
   screen of the same size, the same in both eyes; the game in 3D as soon as it's back.
+- The 3D shelf (Settings > PS VR2 > 3D shelf, on by default): while nothing but the interface is on the screen, it is
+  drawn twice more for the headset, once for each eye (two 960x540 passes into images of the screen's format, blitted
+  side by side into the mirror). The shelf's boxes are already 3D, projected by the CPU (`src/ui/case3d.c`), so each
+  case is drawn three times into the interface's list (`plat_draw_view`, the batches' views in `vk_ui.inc`): for the
+  TV as before, and for each eye with the camera moved half of 12 model units (the case is ~63 wide, the camera 95
+  away) to that side and turned so the case's own plane stays put (a point at depth z moves by
+  `shift * scale * (1 - persp)`), plus the shelf's depth: the cases beside the middle one up to 60 canvas pixels
+  further back as they shrink (`SHELF_DEPTH_PX`, coverflow.c). Text, menus and the background are drawn once, seen by
+  everyone, at the screen's plane. The TV's picture is unchanged.
 - The screen fixed in the room (Settings > PS VR2 > Screen, the default): a flat, upright rectangle in the room, at the
   chosen distance in front of where the head was, facing where it faced (its heading only). Each frame both eyes are
   drawn as they see it from where they are (the pose hmd2 predicted, the one the frame is submitted with): per pixel, the
@@ -67,10 +76,13 @@ Since the first working test:
    in it once one starts. `vr: session open` and `vr: screen ...` give the sizes.
 3. The depth: a near thing must look near. If the depth feels inside out, the eyes are swapped (tell me).
 4. Screen size and Distance while playing: they change at once.
-5. Turn your head: the screen stays put (`vr: the screen placed in the room ...`), nothing beside or behind it; Options
+5. The shelf in the headset: the middle box stands out from the screen, the others further back; turning a box
+   (right stick) shows its depth. 3D shelf off: the flat picture, as before. In the game's menu (the game picture
+   behind it): flat.
+6. Turn your head: the screen stays put (`vr: the screen placed in the room ...`), nothing beside or behind it; Options
    held for a second brings it in front again; Screen > Follows your head keeps it in front of your eyes. The log's
    `vr: the screen in the room drawn in ... ms` every 10 s: under about 8 ms.
-6. Headset switched off and on, Use PS VR2 off and on, during a game: the game never stops.
+7. Headset switched off and on, Use PS VR2 off and on, during a game: the game never stops.
 
 ## How the headset part fits
 

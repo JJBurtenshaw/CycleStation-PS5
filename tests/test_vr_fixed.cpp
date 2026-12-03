@@ -87,7 +87,7 @@ int main() {
     build_textures(MODE_GAME);
     int fails = 0;
     for (int e = 0; e < 2; ++e) {
-        draw_fixed(b, MODE_GAME, head, 1, 1);
+        draw_fixed(b, head, 1, 1);
         int x0, y0, x1, y1, n; lit_box(e, x0, y0, x1, y1, n);
         printf("eye %d facing: lit %d..%d x %d..%d (%d px); follow geometry %d..%d x %d..%d\n", e, x0, x1, y0, y1, n,
                screens[e].x0, screens[e].x0 + screen_w - 1, screens[e].y0, screens[e].y0 + screen_h - 1);
@@ -95,25 +95,25 @@ int main() {
     }
     // turn the head 20 degrees left (positive yaw): the screen moves right in the picture
     int bx0, by0, bx1, by1, bn; lit_box(0, bx0, by0, bx1, by1, bn);
-    draw_fixed(b, MODE_GAME, yawed(50), 1, 1);
+    draw_fixed(b, yawed(50), 1, 1);
     int x0, y0, x1, y1, n; lit_box(0, x0, y0, x1, y1, n);
     printf("head 20 left: left eye lit %d..%d (was %d..%d)\n", x0, x1, bx0, bx1);
     if (!(x0 > bx0 + 50)) ++fails;
     // look down 15 degrees: the screen moves up in the picture
-    draw_fixed(b, MODE_GAME, yawed(30, -15), 1, 1);
+    draw_fixed(b, yawed(30, -15), 1, 1);
     lit_box(0, x0, y0, x1, y1, n);
     printf("head 15 down: lit rows %d..%d (was %d..%d)\n", y0, y1, by0, by1);
     if (!(y0 < by0 - 30)) ++fails;
     // turned right round: nothing lit, and the old picture cleared
     for (float yaw : {120.0f, 210.0f, -60.0f}) {
-        draw_fixed(b, MODE_GAME, yawed(yaw), 1, 1);
+        draw_fixed(b, yawed(yaw), 1, 1);
         int t = 0;
         for (int e = 0; e < 2; ++e) { lit_box(e, x0, y0, x1, y1, n); t += n; }
         printf("head at %.0f degrees: %d lit pixels\n", yaw, t);
         if (t) ++fails;
     }
     // back: the same as at first
-    draw_fixed(b, MODE_GAME, head, 1, 1);
+    draw_fixed(b, head, 1, 1);
     lit_box(0, x0, y0, x1, y1, n);
     printf("back: lit %d..%d x %d..%d (%d)\n", x0, x1, y0, y1, n);
     if (x0 != bx0 || x1 != bx1 || n != bn) ++fails;
@@ -137,6 +137,20 @@ int main() {
     vr_recentre(); track(yawed(-45), t);
     printf("Options held: facing %.0f degrees\n", placement.yaw * 57.29578f);
     if (fabsf(placement.yaw * 57.29578f + 45) > 1) ++fails;
+    // the interface: the mirror's left half to the left eye, its right half to the right (the 3D shelf's eyes)
+    {
+        mirror = (uint8_t *)calloc(1, (size_t)kMirrorMax * 4);
+        mirror_w = 1920, mirror_h = 540, mirror_serial = 1;
+        for (int y = 0; y < 540; ++y)
+            memset(&mirror[(size_t)y * 1920 * 4], 255, 960 * 4); // the left eye's picture white, the right's black
+        placement = Placement(); place(yawed(0), "ui");
+        build_textures(MODE_UI);
+        draw_fixed(b, yawed(0), 1, 1);
+        int l, r;
+        lit_box(0, x0, y0, x1, y1, l); lit_box(1, x0, y0, x1, y1, r);
+        printf("interface: left eye %d lit pixels, right eye %d\n", l, r);
+        if (!(l > 1000 && r == 0)) ++fails;
+    }
     printf("%s\n", fails ? "FAILED" : "all good");
     return fails != 0;
 }

@@ -256,6 +256,7 @@ typedef struct
     int vr_distance;        /* its screen's distance: 0 near (1 m), 1 middle (2 m), 2 far (4 m) */
     bool vr_follow;         /* the screen moves with the head; off (the default): fixed in the room (Options held
                              * puts it in front again) */
+    bool vr_shelf3d;        /* the shelf's cases in 3D in the headset (each eye's view of them); on by default */
     bool negcon;          /* racing games that take a NeGcon: analog gas and brake on R2 / L2 */
     bool touch_mouse;     /* mouse games: the touchpad moves the pointer */
     int run_ahead;        /* 0 off, 1 to 10 frames less input lag */

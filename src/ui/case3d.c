@@ -110,6 +110,14 @@ static int load_state; /* 0 not tried, 1 loaded, -1 failed */
 static float view_distance = VIEW_DISTANCE_BASE;
 #define VIEW_DISTANCE view_distance
 
+/* The PS VR2 headset's 3D shelf (RedStation; case3d_draw): each case is drawn once for the TV and once from each eye,
+ * the camera moved eye_shift model units to the side and turned so the case's own plane (z = 0) stays where it is on
+ * the screen (so a point at z moves by eye_shift * scale * (1 - persp)), and the whole case moved eye_push pixels (the
+ * shelf's own depth: the cases beside the middle one further back). 0 and 0 for the TV. */
+static float eye_shift, eye_push, push_next;
+#define EYE_DX(scale, persp) (eye_shift * (scale) * (1.0f - (persp)) + eye_push)
+#define EYE_SEPARATION 12.0f /* model units (the case is ~63 wide, the camera 95 away): a gentle, comfortable depth */
+
 /* Where the cover goes: the lid's transparent printed area (the banner included: the downloaded cover has its own) (model units, from the template's UV). */
 #define ART_X0 -25.8f
 #define ART_X1 30.6f
@@ -883,7 +891,7 @@ static void draw_contact_shadow(float c, float s, float cx, float cy, float scal
         {
             float x = ring[r][i][0] * c + ring[r][i][1] * s, z = -ring[r][i][0] * s + ring[r][i][1] * c;
             float persp = VIEW_DISTANCE / (VIEW_DISTANCE - z);
-            v[r][i].x = cx + x * scale * persp;
+            v[r][i].x = cx + x * scale * persp + EYE_DX(scale, persp);
             v[r][i].y = cy - case_floor * scale * persp;
             v[r][i].u = v[r][i].v = 0.0f;
             v[r][i].argb = (uint32_t)((r == 0 ? 0x80 : 0x00) * tint_alpha) << 24;
@@ -970,7 +978,7 @@ static void draw_sheet(const Sheet *sh, float cx, float cy, float scale, float a
             float al = (glare * sh->peak + soft + sh->sheen) * alpha;
             PlatVertex *q = &grid[j * (COLS + 1) + i];
             float persp = VIEW_DISTANCE / (VIEW_DISTANCE - pz);
-            q->x = cx + px * scale * persp;
+            q->x = cx + px * scale * persp + EYE_DX(scale, persp);
             q->y = cy - py * scale * persp;
             q->u = q->v = 0.0f;
             q->argb = (uint32_t)(al > 1.0f ? 255.0f : al * 255.0f) << 24 | 0xffffffu;
@@ -1030,7 +1038,7 @@ static PlatVertex case_vertex(float x, float y, float z, float u, float v, uint3
     turn_point(x, y, z, &px, &py, &pz);
     const float persp = VIEW_DISTANCE / (VIEW_DISTANCE - pz);
     const float height = py - case_floor;
-    PlatVertex q = {cx + px * scale * persp, cy - (mirror ? case_floor - height : py) * scale * persp, u, v, argb};
+    PlatVertex q = {cx + px * scale * persp + EYE_DX(scale, persp), cy - (mirror ? case_floor - height : py) * scale * persp, u, v, argb};
     if (mirror)
         fade_vertex(&q, mirror, height);
     return q;
@@ -1159,7 +1167,7 @@ static void draw_plastic(uint32_t tint, float cx, float cy, float scale, float a
             float px, py, pz;
             turn_point(corner[i][0], corner[i][1], z, &px, &py, &pz);
             const float persp = VIEW_DISTANCE / (VIEW_DISTANCE - pz);
-            q[i] = (PlatVertex){cx + px * scale * persp, cy - py * scale * persp, uv[i][0], uv[i][1],
+            q[i] = (PlatVertex){cx + px * scale * persp + EYE_DX(scale, persp), cy - py * scale * persp, uv[i][0], uv[i][1],
                                 (uint32_t)(255.0f * alpha) << 24 | 0xffffffu};
         }
         const PlatVertex tri[6] = {q[0], q[1], q[2], q[0], q[2], q[3]};
@@ -1218,7 +1226,7 @@ static void draw_disc_cover(PlatTexture *cover, uint32_t tint, float cx, float c
             }
             const uint32_t lit = alpha_mask | (uint32_t)(255.0f * kk * tr) << 16 |
                                  (uint32_t)(255.0f * kk * tg) << 8 | (uint32_t)(255.0f * kk * tb);
-            ring[r][i] = (PlatVertex){cx + px * scale * persp, cy - mirrored_y * scale * persp,
+            ring[r][i] = (PlatVertex){cx + px * scale * persp + EYE_DX(scale, persp), cy - mirrored_y * scale * persp,
                                       0.5f + (x - DISC_CX) / DISC_R * 0.5f * ux, 0.5f - (y - DISC_CY) / DISC_R * 0.5f * uy,
                                       lit};
         }
@@ -1278,7 +1286,8 @@ static void draw_disc_gloss(uint32_t tint, float cx, float cy, float scale)
             float k = powf(nh, 14.0f) * along * GLOSS_ALPHA;
             k = k > GLOSS_ALPHA ? GLOSS_ALPHA : k;
             const uint32_t ca = (uint32_t)(255.0f * k * tint_a / 255.0f);
-            ring[r][i] = (PlatVertex){cx + px * scale * persp, cy - py * scale * persp, 0.0f, 0.0f, ca << 24 | 0xffffffu};
+            ring[r][i] = (PlatVertex){cx + px * scale * persp + EYE_DX(scale, persp), cy - py * scale * persp, 0.0f, 0.0f,
+                                      ca << 24 | 0xffffffu};
         }
     }
     int n = 0;
@@ -1358,7 +1367,8 @@ static void draw_disc_sheen(uint32_t tint, float cx, float cy, float scale)
             float k = SHEEN_ALPHA * spoke * radial[r] * facing;
             k = k > SHEEN_ALPHA ? SHEEN_ALPHA : k;
             const uint32_t ca = (uint32_t)(255.0f * k * tint_a / 255.0f);
-            ring[r][i] = (PlatVertex){cx + px * scale * persp, cy - py * scale * persp, 0.0f, 0.0f, ca << 24 | rgb};
+            ring[r][i] = (PlatVertex){cx + px * scale * persp + EYE_DX(scale, persp), cy - py * scale * persp, 0.0f, 0.0f,
+                                      ca << 24 | rgb};
         }
     }
     int n = 0;
@@ -2368,8 +2378,8 @@ void case3d_launch(float open, float spin, bool in_tray)
     launch_spin = spin;
 }
 
-void case3d_draw(PlatTexture *cover, float cx, float cy, float h, float yaw, float pitch, uint32_t tint,
-                 bool reflection)
+static void draw_view(PlatTexture *cover, float cx, float cy, float h, float yaw, float pitch, uint32_t tint,
+                      bool reflection)
 {
     if (!case3d_available() || ((tint >> 24) & 0xff) == 0)
         return;
@@ -2537,7 +2547,7 @@ void case3d_draw(PlatTexture *cover, float cx, float cy, float h, float yaw, flo
         turn_point(mx, my, mz, &o->x, &o->y, &o->z);
         o->h = o->y - case_floor;
         float persp = VIEW_DISTANCE / (VIEW_DISTANCE - o->z);
-        o->sx = cx + o->x * scale * persp;
+        o->sx = cx + o->x * scale * persp + EYE_DX(scale, persp);
         o->sy = cy - o->y * scale * persp;
         /* the same point turned over the table's plane */
         Pt *m = &mirrored[i];
@@ -2613,4 +2623,46 @@ void case3d_draw(PlatTexture *cover, float cx, float cy, float h, float yaw, flo
     launch_on = false;
     launch_open = launch_spin = 0.0f;
     view_distance = VIEW_DISTANCE_BASE;
+}
+
+void case3d_stereo_push(float pixels)
+{
+    push_next = pixels;
+}
+
+void case3d_draw(PlatTexture *cover, float cx, float cy, float h, float yaw, float pitch, uint32_t tint,
+                 bool reflection)
+{
+    const float push = push_next;
+    push_next = 0.0f;
+    if (!plat_draw_eyes())
+    {
+        eye_shift = eye_push = 0.0f;
+        draw_view(cover, cx, cy, h, yaw, pitch, tint, reflection);
+        return;
+    }
+    /* the TV's case, then each eye's: what the draw takes for this case alone (the *_next settings, the launch) is
+     * put back before each */
+    PlatTexture *const disc_art_was = disc_art_next, *const back_art_was = back_art_next,
+                       *const spine_art_was = spine_art_next, *const top_art_was = top_art_next;
+    const bool disc_wait_was = disc_wait_next, back_was = back_next, hucard_was = hucard_next, matte_was = matte_next;
+    const int box_was = box_next, cart_was = cart_next;
+    const bool launch_on_was = launch_on, launch_tray_was = launch_tray;
+    const float launch_open_was = launch_open, launch_spin_was = launch_spin;
+    static const int views[3] = {PLAT_VIEW_TV, PLAT_VIEW_LEFT, PLAT_VIEW_RIGHT};
+    for (int i = 0; i < 3; ++i)
+    {
+        disc_art_next = disc_art_was, back_art_next = back_art_was, spine_art_next = spine_art_was;
+        top_art_next = top_art_was, disc_wait_next = disc_wait_was, back_next = back_was, hucard_next = hucard_was;
+        matte_next = matte_was, box_next = box_was, cart_next = cart_was;
+        launch_on = launch_on_was, launch_tray = launch_tray_was, launch_open = launch_open_was;
+        launch_spin = launch_spin_was;
+        const float side = i == 0 ? 0.0f : i == 1 ? -0.5f : 0.5f;
+        eye_shift = side * EYE_SEPARATION;
+        eye_push = side * push; /* further back: the left eye's picture to the left, the right eye's to the right */
+        plat_draw_view(views[i]);
+        draw_view(cover, cx, cy, h, yaw, pitch, tint, reflection);
+    }
+    plat_draw_view(PLAT_VIEW_ALL);
+    eye_shift = eye_push = 0.0f;
 }

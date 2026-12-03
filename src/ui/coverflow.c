@@ -899,12 +899,17 @@ static float details_grow(const Game *g, PlatTexture *tex, float det)
 #endif
 }
 
+/* The PS VR2 headset's 3D shelf (RedStation): how far behind the middle case one that has shrunk to nothing would stand,
+ * as the eyes' pictures' difference in canvas pixels (the cases' own depth is case3d.c's) */
+#define SHELF_DEPTH_PX 60.0f
+
 /* `h`: the height of the case's place on the shelf (COVER_H at the front), `cy` its middle */
 static void draw_case(PlatTexture *tex, const Game *g, float cx, float cy, float h, float yaw, float pitch,
                       uint32_t tint, bool selected)
 {
     if (!tex && no_cover_icon())
         tex = no_cover_icon();
+    const float place_h = h; /* (smaller: further along the shelf) */
     case3d_style(station_case_style());
     case3d_size_mode(app.global.case_size);
 #if defined(STATION_BOXES)
@@ -969,6 +974,8 @@ static void draw_case(PlatTexture *tex, const Game *g, float cx, float cy, float
             yaw += S.flip_dir * 3.14159265f * S.round;
         }
     }
+    /* in the PS VR2 headset's 3D shelf, the cases beside the middle one stand further back */
+    case3d_stereo_push(SHELF_DEPTH_PX * fmaxf(0.0f, 1.0f - place_h / COVER_H));
     case3d_draw(tex, cx, cy, h, yaw, pitch, tint, reflections_on());
     if (selected)
     {
