@@ -674,6 +674,21 @@ void shelf_backdrop(void)
     if (app.global.background == 2)
         tint = 0xff000000u; /* Background: Black, for OLED screens: nothing lit behind the shelf */
 #endif
+#if defined(STATION_VR_UI)
+    /* the PS VR2 headset's 3D shelf: its eyes on black (Settings > PS VR2 > Background), the covers standing out in
+     * the dark; the TV keeps the theme's */
+    if (plat_draw_eyes() && !app.global.vr_theme_bg)
+    {
+        plat_draw_view(PLAT_VIEW_TV);
+        plat_draw_backdrop(grey, W, H, tint);
+        plat_draw_view(PLAT_VIEW_LEFT);
+        draw_rect(0, 0, plat_width(), plat_height(), 0xff000000u);
+        plat_draw_view(PLAT_VIEW_RIGHT);
+        draw_rect(0, 0, plat_width(), plat_height(), 0xff000000u);
+        plat_draw_view(PLAT_VIEW_ALL);
+        return;
+    }
+#endif
     plat_draw_backdrop(grey, W, H, tint);
 }
 

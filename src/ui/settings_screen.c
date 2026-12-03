@@ -470,6 +470,7 @@ static const Row ABOUT[] = {
 static const char *const VR_SIZES[] = {"Small", "Medium", "Large", "Huge"};
 static const char *const VR_DISTANCES[] = {"Near (1 m)", "Middle (2 m)", "Far (4 m)"};
 static const char *const VR_PLACES[] = {"Fixed in the room", "Follows your head"};
+static const char *const VR_BACKGROUNDS[] = {"Black", "As on the TV"};
 static const Row VR_ROWS[] = {
     {"PS VR2", "Use PS VR2", "On: whenever a PS VR2 headset is plugged in and switched on, the game is in it, each eye on its own screen in the dark; the TV goes on showing it too. Switching the headset off (or this) goes back to the TV alone; the game never stops. The shelf and the menus are in it too." VR_HELP_EXTRA,
      K_TOGGLE, APPLY_NOW, SP_NONE, true, BOOL_FIELD(vr_enabled), OFF_ON, 2, 0, NULL},
@@ -481,6 +482,8 @@ static const Row VR_ROWS[] = {
      K_CHOICE, APPLY_NOW, SP_NONE, true, BOOL_FIELD(vr_follow), VR_PLACES, 2, 0, NULL},
     {NULL, "3D shelf", "On: in the headset, the shelf's boxes are in 3D, each eye seeing them from where it is, and the boxes beside the middle one stand further back. Off: the shelf is flat, as on the TV. The menus and the text are flat either way.",
      K_TOGGLE, APPLY_NOW, SP_NONE, true, BOOL_FIELD(vr_shelf3d), OFF_ON, 2, 0, NULL},
+    {NULL, "Background", "With the 3D shelf: black behind the shelf in the headset, so the covers stand out in the dark (the TV keeps the theme's background), or the theme's background as on the TV.",
+     K_CHOICE, APPLY_NOW, SP_NONE, true, BOOL_FIELD(vr_theme_bg), VR_BACKGROUNDS, 2, 0, NULL},
 };
 #endif
 
@@ -1370,7 +1373,8 @@ static bool vr_waiting(const Row *r)
 #if defined(STATION_VR_UI)
     return !app.global.vr_enabled &&
            (r->offset == (int)offsetof(Settings, vr_size) || r->offset == (int)offsetof(Settings, vr_distance) ||
-            r->offset == (int)offsetof(Settings, vr_follow) || r->offset == (int)offsetof(Settings, vr_shelf3d));
+            r->offset == (int)offsetof(Settings, vr_follow) || r->offset == (int)offsetof(Settings, vr_shelf3d) ||
+            r->offset == (int)offsetof(Settings, vr_theme_bg));
 #else
     (void)r;
     return false;

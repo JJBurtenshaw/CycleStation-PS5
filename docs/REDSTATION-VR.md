@@ -56,6 +56,8 @@ Since the first working test:
   `shift * scale * (1 - persp)`), plus the shelf's depth: the cases beside the middle one up to 60 canvas pixels
   further back as they shrink (`SHELF_DEPTH_PX`, coverflow.c). Text, menus and the background are drawn once, seen by
   everyone, at the screen's plane. The TV's picture is unchanged.
+  The eyes' background is black by default (Settings > PS VR2 > Background: `shelf_backdrop` draws the theme's
+  background for the TV alone and black for each eye), so the covers stand out in the dark; As on the TV keeps it.
 - The screen fixed in the room (Settings > PS VR2 > Screen, the default): a flat, upright rectangle in the room, at the
   chosen distance in front of where the head was, facing where it faced (its heading only). Each frame both eyes are
   drawn as they see it from where they are (the pose hmd2 predicted, the one the frame is submitted with): per pixel, the

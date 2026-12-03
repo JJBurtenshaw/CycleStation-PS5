@@ -452,6 +452,8 @@ static bool config_apply(Settings *s, const char *path)
             s->vr_follow = as_bool(value);
         else if (strcmp(key, "vr_shelf3d") == 0)
             s->vr_shelf3d = as_bool(value);
+        else if (strcmp(key, "vr_theme_bg") == 0)
+            s->vr_theme_bg = as_bool(value);
         else if (strcmp(key, "vr_distance") == 0)
             s->vr_distance = clamp_int(atoi(value), 0, 2);
         else if (strcmp(key, "case_lighting") == 0)
@@ -743,8 +745,8 @@ bool config_save(const Settings *s, const char *path)
             s->vb_ab);
 #endif
 #if defined(STATION_VR_UI)
-    fprintf(f, "vr_enabled=%d\nvr_size=%d\nvr_distance=%d\nvr_follow=%d\nvr_shelf3d=%d\n", s->vr_enabled, s->vr_size,
-            s->vr_distance, s->vr_follow, s->vr_shelf3d);
+    fprintf(f, "vr_enabled=%d\nvr_size=%d\nvr_distance=%d\nvr_follow=%d\nvr_shelf3d=%d\nvr_theme_bg=%d\n", s->vr_enabled,
+            s->vr_size, s->vr_distance, s->vr_follow, s->vr_shelf3d, s->vr_theme_bg);
 #endif
     fprintf(f, "cart_animation=%d\ncart_in_case=%d\n", s->cart_animation, s->cart_in_case);
     fprintf(f, "crosshair=%d\ncrosshair_colour=%d\ncrosshair_size=%d\n", s->crosshair, s->crosshair_colour,

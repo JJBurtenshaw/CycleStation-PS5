@@ -257,6 +257,7 @@ typedef struct
     bool vr_follow;         /* the screen moves with the head; off (the default): fixed in the room (Options held
                              * puts it in front again) */
     bool vr_shelf3d;        /* the shelf's cases in 3D in the headset (each eye's view of them); on by default */
+    bool vr_theme_bg;       /* the headset's shelf on the theme's background; off (the default): on black */
     bool negcon;          /* racing games that take a NeGcon: analog gas and brake on R2 / L2 */
     bool touch_mouse;     /* mouse games: the touchpad moves the pointer */
     int run_ahead;        /* 0 off, 1 to 10 frames less input lag */

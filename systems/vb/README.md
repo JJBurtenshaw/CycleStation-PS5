@@ -44,7 +44,7 @@ stays put in the room, in front of where you faced when the headset came on, so 
 it; hold Options for a second to bring it in front of you again, as in the headset's own games. Screen size (36 to 72 degrees wide), Distance (1, 2 or 4 m: the
 game's own 3D sits in front of and behind it) and Screen (Fixed in the room, or Follows your head, staying in front of
 your eyes wherever you look) are beside it. Switch the headset off and the game carries on on the TV. The shelf and the
-menus are in the headset too, the shelf's boxes in 3D (Settings > PS VR2 > 3D shelf). It needs a firmware whose VR libraries the headset code knows
+menus are in the headset too, the shelf's boxes in 3D on black (Settings > PS VR2 > 3D shelf, Background). It needs a firmware whose VR libraries the headset code knows
 (5.50 to 13.60).
 
 **Colour**: the LEDs' red as on the Virtual Boy, or white, green, amber or blue (the anaglyph views use the glasses'
