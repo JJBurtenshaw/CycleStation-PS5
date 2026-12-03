@@ -1691,7 +1691,10 @@ void app_draw_game(uint8_t dim)
     int w, h, fmt;
     size_t pitch;
     bool fresh;
-#if defined(STATION_VB)
+#if defined(STATION_VB) && defined(STATION_VR)
+    /* with PS VR2 on, the 3D is the headset's: the TV in 2D (Settings locks the 3D view meanwhile) */
+    host_vb_view(app.global.vr_enabled ? 0 /* STEREO_VIEW_2D */ : app.settings.vb_view, app.settings.vb_colour);
+#elif defined(STATION_VB)
     host_vb_view(app.settings.vb_view, app.settings.vb_colour);
 #endif
     const void *pixels = host_frame(&w, &h, &pitch, &fmt, &fresh);

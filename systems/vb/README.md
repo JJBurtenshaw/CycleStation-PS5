@@ -35,6 +35,9 @@ The Virtual Boy shows depth through parallax: each eye's picture is drawn a litt
 | **3D TV** | a 3D TV or monitor in its side-by-side mode | both eyes side by side, each in its half of the screen |
 | **Cross-eyed** | your own eyes | both side by side, the right eye's on the left: cross your eyes until they meet |
 
+With Use PS VR2 on, the 3D is the headset's: 3D view is locked and the TV shows the one-eye 2D picture. Turn Use PS VR2
+off to choose a TV view again.
+
 **PS VR2**: turn on Settings > PS VR2 > Use PS VR2 (or on the first start's PS VR2 page). Whenever a headset is plugged
 in and switched on, the game is in it, each eye on its own screen in the dark; the TV keeps showing the game. The screen
 stays put in the room, in front of where you faced when the headset came on, so you can turn your head and look around

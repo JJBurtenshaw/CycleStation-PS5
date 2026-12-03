@@ -1377,6 +1377,18 @@ static bool vr_waiting(const Row *r)
 #endif
 }
 
+/* RedStation's 3D view (2D, red/cyan, ... on the TV): locked while PS VR2 is on, the 3D being in the headset (the TV
+ * shows 2D then: app_draw_game) */
+static bool vr_owns(const Row *r)
+{
+#if defined(STATION_VR) && defined(STATION_VB)
+    return app.global.vr_enabled && r->offset == (int)offsetof(Settings, vb_view);
+#else
+    (void)r;
+    return false;
+#endif
+}
+
 static bool bulk_reset; /* every row is being put back to default: the running game is told once, at the end */
 
 static void write_value(const Row *r, int v)
@@ -1386,6 +1398,11 @@ static void write_value(const Row *r, int v)
     if (vr_waiting(r) && !bulk_reset)
     {
         app_toast("Turn on Use PS VR2 first");
+        return;
+    }
+    if (vr_owns(r) && !bulk_reset)
+    {
+        app_toast("PS VR2 is on: the 3D is in the headset, the TV shows 2D. Turn off Use PS VR2 to choose a 3D view.");
         return;
     }
     if (needs_120_missing(r) && !bulk_reset && (v || r->offset == (int)offsetof(Settings, black_frame_intensity)))
@@ -2602,15 +2619,15 @@ static void draw_rows(void)
         bool sel = i == S.cursor;
         bool dimmed = r->global_only && S.game_scope && scope_game();
         const bool locked = row_locked(r);
-        const bool no_120 = needs_120_missing(r), no_vr = vr_waiting(r);
-        text_draw(x + 30, ry + 21, 28, FONT_REGULAR, ((dimmed && (locked || !sel)) || no_120 || no_vr) ? TH_TEXT_DIM : TH_TEXT,
+        const bool no_120 = needs_120_missing(r), no_vr = vr_waiting(r), vr_on = vr_owns(r);
+        text_draw(x + 30, ry + 21, 28, FONT_REGULAR, ((dimmed && (locked || !sel)) || no_120 || no_vr || vr_on) ? TH_TEXT_DIM : TH_TEXT,
                   ALIGN_LEFT, tr(row_name(r)));
         if (dimmed)
             icon_draw(ICON_WORLD, x + 40 + text_width(28, FONT_REGULAR, tr(row_name(r))), ry + 24, 24,
                       TH_TEXT_DIM);
         float right = x + w - 28;
         char buf[SwanStationPS5_PATH_MAX + 64];
-        if (locked || no_120 || no_vr)
+        if (locked || no_120 || no_vr || vr_on)
         {
             /* greyed out, with a lock: not editable here */
             /* 120 Hz chosen since the start (Video output applies the next time the app starts): say so */
@@ -2619,7 +2636,8 @@ static void draw_rows(void)
                 str_copy(needs, sizeof(needs), tr("Needs the -120hz package"));
             else if (no_120)
                 snprintf(needs, sizeof(needs), "%s (%.0f Hz)", tr("Needs 120 Hz"), plat_display_hz());
-            const char *label = no_vr     ? tr("Turn on Use PS VR2 first")
+            const char *label = vr_on     ? tr("PS VR2 is on")
+                                : no_vr     ? tr("Turn on Use PS VR2 first")
                                 : !no_120 ? tr("Global setting.")
                                 : app.global.video_out != 0 && video_out_at_start == 0 ? tr("Needs a restart for 120 Hz")
                                                                                         : needs;
