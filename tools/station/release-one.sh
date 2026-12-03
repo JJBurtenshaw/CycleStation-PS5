@@ -11,7 +11,7 @@
 # branch <app>, lower case) so this checkout stays as it is.
 #
 # Settings (environment variables, all optional):
-#   SYSTEM    stub (default), saturn, pce, md or snes
+#   SYSTEM    stub (default), saturn, pce, md, snes or vb
 #   TS_DIR    the worktree of the app's branch                            (default: ../<App>-repo)
 #   TS_REPO   the GitHub repository                                       (default: JJBurtenshaw/<App>-PS5)
 #   PUBLIC=1  create the repository public (it is created private otherwise; change it later on GitHub)
@@ -52,7 +52,13 @@ remote=$branch # the app's GitHub repository, as a remote of this checkout
 TS_DIR=${TS_DIR:-$(dirname "$YS_DIR")/$app-repo}
 TS_REPO=${TS_REPO:-JJBurtenshaw/$app-PS5}
 zip=$YS_DIR/dist/$app-PS5-v$version.zip
+[[ -z ${RC:-} ]] || die "RC is set: release candidates go on the console (tools/station/upload.sh), not on GitHub"
 [[ -f $zip ]] || die "no $zip: build it first (tools/station/build.sh $SYSTEM)"
+# the last build must be this one: after a release candidate (RC=N), dist/ still holds an older X.Y.Z zip
+last=$YS_DIR/dist/$title_id.zip
+if [[ -f $last ]] && ! cmp -s <(unzip -p "$zip" "$title_id/eboot.bin") <(unzip -p "$last" "$title_id/eboot.bin"); then
+    die "$(basename "$zip") isn't the last build (a release candidate came after it?): build it again (tools/station/build.sh $SYSTEM)"
+fi
 unzip -l "$zip" | grep -q "$title_id/eboot.bin" || die "$zip doesn't hold $title_id/eboot.bin"
 echo "$app $version, $(basename "$zip") ($(du -h "$zip" | cut -f1)) -> $TS_REPO"
 
