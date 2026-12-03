@@ -16,7 +16,8 @@ PS VR2 headset, a 3D TV, anaglyph glasses, or one eye in 2D.
   <img src="systems/vb/docs/screenshots/game-menu.jpg" width="49%" alt="The game menu over Virtual Boy Wario Land, with its save state slots">
 </p>
 
-> **In development.** The PS VR2 view is in, and being tested: Settings > PS VR2 > Use PS VR2.
+> **With a PS VR2 headset:** turn on Settings > PS VR2 > Use PS VR2, then plug the headset in and switch it on. The game,
+> the shelf and the menus are all in it, and holding Options recentres the screen in front of you.
 
 ## Accuracy first
 
