@@ -2126,6 +2126,23 @@ static void nfs_put(int index, const char *text)
     settings_nfs_shares_set(list);
 }
 
+/* What a new share starts as, typed or on the phone page (remote.html): the last share's address up to its last folder
+ * (nfs://server/path/), or with none the Synology NAS's first volume */
+static void nfs_new_start(char *out, size_t size)
+{
+    static char shares[NFS_MAX_SHARES][NFS_PATH_MAX];
+    const int have = nfs_list(shares);
+    str_copy(out, size, have ? shares[have - 1] : "");
+    size_t n = strlen(out);
+    while (n && out[n - 1] == '/')
+        out[--n] = '\0';
+    char *slash = strrchr(out, '/');
+    if (slash && slash - out > 6) /* past nfs:// */
+        slash[1] = '\0';
+    else
+        str_copy(out, size, "nfs://192.168.1.171/volume1/STORAGE/"); /* a Synology NAS's first volume */
+}
+
 static void nfs_edited(const char *text)
 {
     nfs_put(S.nfs_editing, text);
@@ -2160,18 +2177,7 @@ static void nfs_page(uint32_t pressed)
         if (S.nfs_cursor < have)
             str_copy(start, sizeof(start), shares[S.nfs_cursor]);
         else
-        {
-            /* the last share's address up to its last folder: nfs://server/path/ */
-            str_copy(start, sizeof(start), have ? shares[have - 1] : "");
-            size_t n = strlen(start);
-            while (n && start[n - 1] == '/')
-                start[--n] = '\0';
-            char *slash = strrchr(start, '/');
-            if (slash && slash - start > 6) /* past nfs:// */
-                slash[1] = '\0';
-            else
-                str_copy(start, sizeof(start), "nfs://192.168.1.171/volume1/STORAGE/"); /* a Synology NAS's first volume */
-        }
+            nfs_new_start(start, sizeof(start));
         sfx_play(SFX_SELECT);
         textinput_open(SCREEN_SETTINGS, S.nfs_cursor < have ? "NFS shares" : "Add an NFS share",
                        "Type the share's nfs:// address. Example: nfs://192.168.1.85/" STATION_USB_FOLDER, start, nfs_edited);
@@ -3406,6 +3412,12 @@ int settings_json(char *out, size_t size)
             nfs_tab = t;
     PUT("],\"nfs\":{\"tab\":%d,\"shares\":", nfs_tab);
     at = json_text(out, size, at, app.global.nfs_shares);
+    {
+        char start[NFS_PATH_MAX];
+        nfs_new_start(start, sizeof(start)); /* the phone's "Add a share" box starts with it, as the console's does */
+        PUT(",\"start\":");
+        at = json_text(out, size, at, start);
+    }
     PUT("},\"ra\":{\"tab\":%d,\"signed_in\":%s,\"user\":", ra_tab, ra_signed_in() ? "true" : "false");
     at = json_text(out, size, at, ra_user());
     PUT(",\"profile\":");
