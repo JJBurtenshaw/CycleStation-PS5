@@ -472,7 +472,7 @@ void case3d_size_mode(int mode)
 #define FDS_CASE_H 58.6f     /* (the depth's reference: about 10 mm) */
 #define FDS_CASE_DEPTH 0.075f
 #define FDS_DISK_RATIO (76.0f / 90.0f) /* the disk, 76 x 90 mm: as large as the case holds (fds_dw, fds_dh) */
-#define FDS_DISK_FLOOR 0.0f  /* its bottom on the case's floor */
+#define FDS_DISK_FLOOR -0.5f /* its bottom on the case's floor (its band down to the case's bottom edge) */
 #define FDS_BAND 0.13f       /* the disk's raised band, NINTENDO embossed on it: its bottom 13% (Skraper's scans: 12%) */
 #define FDS_OPEN_GROW 1.5f   /* opened: the disk this much larger, out in front */
 #define FDS_SCAN_MARGIN 0.015f /* the clear border round a disk's scan (Skraper's: 1.5% of its width) */
@@ -2695,10 +2695,15 @@ static void draw_view(PlatTexture *cover, float cx, float cy, float h, float yaw
             /* the Disk System's case, as the real ones: the insert (the cover, as high as its shape makes it) over the
              * disk, as wide as the case holds, and its band below the insert, the case's height the two together */
             bx_w = FDS_CASE_W;
-            const float insert = FDS_CASE_W / fminf(fmaxf(ratio, 0.62f), 1.25f);
-            fds_dw = bx_w - 0.6f, fds_dh = fds_dw / FDS_DISK_RATIO;
-            if (fds_dh * (1.0f - FDS_BAND) > insert - 0.8f) /* (a low insert: a smaller disk, its top hidden too) */
-                fds_dh = (insert - 0.8f) / (1.0f - FDS_BAND), fds_dw = fds_dh * FDS_DISK_RATIO;
+            float insert = FDS_CASE_W / fminf(fmaxf(ratio, 0.62f), 1.25f);
+            fds_dw = bx_w - 0.4f, fds_dh = fds_dw / FDS_DISK_RATIO;
+            /* the disk's top hidden behind the insert: a low one (a wide cover) a little taller, its cover stretched
+             * up to 12%; lower still, a smaller disk */
+            const float need = fds_dh * (1.0f - FDS_BAND) + FDS_DISK_FLOOR + 0.6f;
+            if (need > insert)
+                insert = fminf(need, insert * 1.12f);
+            if (fds_dh * (1.0f - FDS_BAND) + FDS_DISK_FLOOR + 0.6f > insert)
+                fds_dh = (insert - FDS_DISK_FLOOR - 0.6f) / (1.0f - FDS_BAND), fds_dw = fds_dh * FDS_DISK_RATIO;
             bx_h = insert + FDS_DISK_FLOOR + fds_dh * FDS_BAND;
             bx_depth = FDS_CASE_DEPTH * FDS_CASE_H / bx_h;
         }
