@@ -69,8 +69,9 @@
 #define SIDE_GAP 400.0f  /* centre to the first neighbour */
 #define STACK_GAP 120.0f /* between further neighbours */
 #define SIDE_SCALE 0.74f
-#if defined(STATION_MD) || defined(SwanStationPS5_CORE_YMIR)
-#define CASE_SIDE_GAP 440.0f  /* MegaStation's snap cases and YmirStation's Saturn cases: the first neighbours closer in */
+#if defined(STATION_MD) || defined(SwanStationPS5_CORE_YMIR) || defined(STATION_STEREO)
+#define CASE_SIDE_GAP 440.0f  /* MegaStation's and StereoStation's snap cases (and its boxes, no wider), YmirStation's Saturn
+                               * cases: the first neighbours closer in */
 #elif defined(STATION_VB)
 #define CASE_SIDE_GAP 480.0f  /* RedStation's boxes, narrower than CycleStation's: closer in, as near the selected one */
 #else

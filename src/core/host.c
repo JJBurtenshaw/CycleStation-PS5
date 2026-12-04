@@ -1794,6 +1794,9 @@ static void apply_stereo_options(const Settings *s)
     (void)s;
     set_option("gearsystem_glasses", "Side by Side (Full)");
     set_option("gearsystem_glasses_swap", "Disabled");
+    set_option("gearsystem_aspect_ratio", "4:3 DAR"); /* each eye's picture as on a TV, whatever the game's width */
+    set_option("gearsystem_hide_left_bar", "Auto"); /* the blank column a game keeps at its left (to hide its
+                                                    * scrolling) cut off: the picture clean to its edges, in 3D */
     set_option("mesen_fdsautoinsertdisk", "enabled"); /* Disk System games: the side the game asks for, put in for you */
 }
 #elif defined(STATION_VB)
@@ -3531,13 +3534,28 @@ bool host_load(const char *game_path, const char *serial, const Paths *paths, co
 #define STEP(s) (SwanStationPS5_log("host: %s", s), ps5_crash_step(s))
     STEP("retro_set_environment");
     core->set_environment(environment);
+#if defined(STATION_STEREO)
+    /* Mesen makes its video, sound and input handlers in retro_init and hands the callbacks to them as they're set: it
+     * wants retro_init first, as RetroArch calls them (set before it, they reached nothing: a crash) */
+    const bool init_first = core == &MESEN;
+    if (init_first)
+    {
+        STEP("retro_init");
+        core->init();
+    }
+#else
+    const bool init_first = false;
+#endif
     core->set_video_refresh(video_cb);
     core->set_audio_sample(audio_cb);
     core->set_audio_sample_batch(audio_batch_cb);
     core->set_input_poll(input_poll_cb);
     core->set_input_state(input_state_cb);
-    STEP("retro_init");
-    core->init();
+    if (!init_first)
+    {
+        STEP("retro_init");
+        core->init();
+    }
 
     /* the controllers go in before the game boots: it asks what is plugged in only at the start, so a
      * NeGcon put in afterwards isn't noticed until the pad is changed again */
@@ -4163,6 +4181,13 @@ float host_aspect(void)
 {
 #if defined(STATION_VB)
     return stereo_aspect(); /* the view's shape, not the core's frame's (both eyes) */
+#elif defined(STATION_STEREO)
+    /* the TV's view's shape: one eye's (Gearsystem's frame holds both side by side, its aspect ratio theirs), or both
+     * side by side for cross-eyed */
+    float eye = av_info.geometry.aspect_ratio > 0.0f ? av_info.geometry.aspect_ratio : 4.0f / 3.0f;
+    if (core == &GEARSYSTEM)
+        eye *= 0.5f;
+    return stereo_rgb_view() == 4 ? eye * 2.0f : eye;
 #endif
     return av_info.geometry.aspect_ratio > 0.0f ? av_info.geometry.aspect_ratio : 4.0f / 3.0f;
 }

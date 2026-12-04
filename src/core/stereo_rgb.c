@@ -242,6 +242,11 @@ bool stereo_rgb_set_view(int v)
     return true;
 }
 
+int stereo_rgb_view(void)
+{
+    return view;
+}
+
 const uint32_t *stereo_rgb_picture(unsigned *out_w, unsigned *out_h, size_t *out_pitch)
 {
     if (!have)

@@ -31,6 +31,8 @@ const uint32_t *stereo_rgb_frame(const void *pixels, unsigned width, unsigned he
                                  unsigned *out_w, unsigned *out_h, size_t *out_pitch);
 /* The TV's view (Settings.vb_view: 0 2D, 1 red/cyan, 2 red/blue, 3 3D TV, 4 cross-eyed): true when it changed */
 bool stereo_rgb_set_view(int view);
+/* The TV's view now (stereo_rgb_set_view's) */
+int stereo_rgb_view(void);
 /* What the TV shows now, made again from the eyes (a new view, paused or not); NULL before a frame */
 const uint32_t *stereo_rgb_picture(unsigned *out_w, unsigned *out_h, size_t *out_pitch);
 /* Pulfrich: the right eye this many frames behind the left (0: off; at most STEREO_RGB_MAX_DELAY) */

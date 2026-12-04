@@ -54,7 +54,8 @@ static bool env(unsigned cmd, void *data)
     case RETRO_ENVIRONMENT_GET_VARIABLE: {
         struct retro_variable *v = data;
         v->value = !strcmp(v->key, "gearsystem_glasses") ? (getenv("STEREO_GLASSES") ? getenv("STEREO_GLASSES") : "Side by Side (Full)")
-                   : !strcmp(v->key, "mesen_fdsautoinsertdisk") ? "enabled" : NULL;
+                   : !strcmp(v->key, "mesen_fdsautoinsertdisk") ? "enabled"
+                   : !strcmp(v->key, "gearsystem_hide_left_bar") ? "Auto" : NULL;
         return v->value != NULL;
     }
     case RETRO_ENVIRONMENT_GET_CAN_DUPE: *(bool *)data = true; return true;
