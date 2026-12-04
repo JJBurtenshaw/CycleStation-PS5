@@ -3720,6 +3720,13 @@ bool host_load(const char *game_path, const char *serial, const Paths *paths, co
     core = APP_CORE;
 #if defined(STATION_STEREO)
     core = stereo_core_for(game_path);
+    SwanStationPS5_log("host: %s with %s (arcade games: %s)", game_path, core->name,
+#if defined(STATION_STEREO_ARCADE)
+                       "built in"
+#else
+                       "not in this build"
+#endif
+    );
     /* a 3D game that starts in 2D: its 3D switched on (STEREO_GAMES), by the name on the shelf (the zip's, or the file's) */
     stereo_game = stereo_game_for(loading_path);
     stereo_frames = 0;
