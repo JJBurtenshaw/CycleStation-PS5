@@ -1444,7 +1444,7 @@ static void scan_root(Library *lib, const char *root)
         {
 #if defined(STATION_STEREO)
             if (!str_icmp(entries[i], "samples"))
-                continue; /* the arcade games' samples (FinalBurn Neo's, beside them: subroc3d.zip), not games */
+                continue; /* the arcade games' samples (MAME's, beside them: subroc3d.zip), not games */
 #endif
             if (scan_game_folder(lib, full, entries[i]) && depth < 3)
             {

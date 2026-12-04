@@ -88,43 +88,53 @@ Each byte was found on the PC with `tests/stereo_cores_test.c`: `STEREO_RAM` dum
 own button, `STEREO_POKE` (`F:ADDR=V?IF=W`) holds a byte from frame F to check it, `STEREO_PRESS` presses buttons on
 given frames, `STEREO_TRACE` prints each frame's eye.
 
-## The arcade's shutter glasses games (your own builds only)
+## The arcade's stereoscopic games
 
-`make SYSTEM=stereo STEREO_ARCADE=1` adds a third core, FinalBurn Neo, for the arcade's three games with LCD shutter
-glasses, and Wyvern F-0:
+A third core, MAME (a subset of it: just these games' drivers), plays the arcade's three games with shutter glasses,
+and Wyvern F-0:
 
-| Zip | Game | Shutter line (from MAME) | Driver |
+| Zip | Game | Eye (MAME's output) | Driver |
 |---|---|---|---|
-| `subroc3d.zip` | SubRoc-3D (Sega, 1982) | 8255 PPI 0 port B bit 4 | `burn/drv/sega/d_turbo.cpp` |
-| `tceptor2.zip` (+ `tceptor.zip`) | 3-D Thunder Ceptor II (Namco, 1986) | write to `$4800`, bit 0 | `burn/drv/pre90s/d_tceptor.cpp` |
-| `contcirc.zip`, `contcircu.zip`, `contcircua.zip`, `contcircj.zip` | Continental Circus (Taito, 1987) | write to `$090000`, bits 4 and 5 (on, and flip at each vblank) | `burn/drv/taito/d_taitoz.cpp` |
-| `wyvernf0.zip`, `wyvernf0a.zip` | Wyvern F-0 (Taito, 1985) | none: two monitors mixed by a half-silvered mirror | `burn/drv/taito/d_wyvernf0.cpp` |
+| `subroc3d.zip` | SubRoc-3D (Sega, 1982) | `shutter` (8255 PPI 0 port B bit 4) | `src/mame/sega/turbo.cpp` |
+| `tceptor2.zip` (+ `tceptor.zip`) | 3-D Thunder Ceptor II (Namco, 1986) | `shutter` (write to `$4800`, bit 0) | `src/mame/namco/tceptor.cpp` |
+| `contcirc.zip`, `contcircu.zip`, `contcircua.zip`, `contcircj.zip` | Continental Circus (Taito, 1987) | `shutter0`, `shutter1` | `src/mame/taito/taito_z.cpp` |
+| `wyvernf0.zip`, `wyvernf0a.zip` | Wyvern F-0 (Taito, 1985) | none: two monitors mixed by a half-silvered mirror | `src/mame/taito/wyvernf0.cpp` |
 
-- Not in a normal build, and a build with it isn't to be shared: FinalBurn Neo's licence forbids selling it and asking
-  for donations, which can't be added to the GPL that StereoStation, Gearsystem and Mesen are under.
-- `tools/build-fbneo.sh` builds `cores/fbneo/Makefile.stereo`'s subset (those three drivers, their CPUs and sound
-  chips) from libretro's FBNeo, as `fb_retro_*`. `FBNEO_SOURCE` points at the checkout (default `third_party/fbneo`).
-- `cores/fbneo/patches`: `BurnGlassesShutter` (`burn.h`) gives `retro_glasses_frame_eye` each frame's eye from the
-  game's shutter line (both, in 2D, once it hasn't changed for 8 frames); each game's 3D switch on by default (its DIP
-  switch: SubRoc-3D's "Screen", Thunder Ceptor II's "3D", Continental Circus's "3D Effects").
-- Wyvern F-0's cabinet showed the ground (the background and the ground's sprites) on one monitor and the air (your
-  jet, the air's sprites, the score) on another, seen floating over it in a half-silvered mirror. Its driver now draws
-  the two apart and makes both eyes from them, the air's layer 4 pixels each way (nearer), into one frame twice as
-  tall (448 rows), which turned upright puts the eyes side by side. FinalBurn Neo leaves turning a vertical game
-  upright to the frontend (`RETRO_ENVIRONMENT_SET_ROTATION`): `stereo_turn` in `src/core/host.c` does it.
-- The zips are passed to FinalBurn Neo as they are (`stereo_arcade` in `src/core/host.c`). SubRoc-3D's sounds are
-  all samples (MAME's `subroc3d.zip` samples set): in a `samples` folder beside the game's zip (looked in first:
-  `cores/fbneo/patches`, libretro.cpp), or `/data/StereoStation/bios/fbneo/samples/subroc3d.zip`. Without them it
-  plays in silence (checked on the PC: `tests/fbneo_stereo_test.c` prints how loud the sound was).
+- MAME is under the GPL (version 2 or later; most of its files BSD-3-Clause), as StereoStation, Gearsystem and Mesen
+  are, so the games are in the released app.
+- `tools/build-mame.sh` builds those four drivers and what they use from libretro's MAME (MAME 0.289, `MAME_SOURCE`,
+  default `third_party/mame`; `tools/station/build-one.sh` checks out `~/MAME` at the commit the patches are made for)
+  with MAME's own makefile and the PS5's compiler, then links it into one object, as `ma_retro_*`. It takes a while:
+  about 1000 files.
+- `cores/mame/patches`:
+  - `0001`: `retro_glasses_frame_eye` (libretro.cpp) gives each frame's eye from the driver's shutter outputs (both,
+    in 2D, once SubRoc-3D's or Thunder Ceptor II's hasn't changed for 8 frames; both when Continental Circus's are
+    both shut); each game's 3D switch on by default (its DIP switch: SubRoc-3D's "Screen", Thunder Ceptor II's
+    "Mode", Continental Circus's "3D Effect"); samples looked for in a `samples` folder beside the game's zip first
+    (retro_init.cpp).
+  - `0002`: Wyvern F-0's cabinet showed the ground (the background and the ground's sprites) on one monitor and the
+    air (your jet, the air's sprites, the score) on another, seen floating over it in a half-silvered mirror. Its
+    driver now draws the two apart and makes both eyes from them, the air's layer 4 pixels each way (nearer), into one
+    frame twice as tall (448 rows), which turned upright puts the eyes side by side (eye -2: both, side by side). Its
+    68705's bootstrap ROM (`m68705p5.zip`) is optional: the game runs without it.
+  - `0003`: no ptys on the PS5 (MAME's serial ports through one).
+- MAME leaves turning a vertical game upright to the frontend (`RETRO_ENVIRONMENT_SET_ROTATION`): `stereo_turn` in
+  `src/core/host.c` does it. Its options are set by `apply_stereo_options`: the zip's game straight away, no
+  softlists, no .ini or .cfg files, its own threads off.
+- The zips are passed to MAME as they are (`stereo_arcade` in `src/core/host.c`); they must be MAME 0.289's sets.
+  SubRoc-3D's sounds are all samples (MAME's `subroc3d.zip` samples set): in a `samples` folder beside the game's zip,
+  or `/data/StereoStation/bios/mame/samples/subroc3d.zip`. Without them it plays in silence (checked on the PC:
+  `tests/mame_stereo_test.c` prints how loud the sound was).
 - On the shelf: an Arcade tab, and each game as a flat poster in a black frame (`draw_poster`, `src/ui/coverflow.c`):
   its flyer when the art beside the game has one, else a poster made from its name, maker and year.
 - A game's ROM sets (Continental Circus's World, USA and Japanese ones; Wyvern F-0's two) are one game on the shelf, its
   best set beside it (`stereo_arcade_set`, `src/core/stereo_titles.h`); as it starts, a menu offers the others, on the
   best one or the one picked last. No quick resume for those games: a state of one set doesn't fit another.
-- Controls: FinalBurn Neo's "Classic" pad. Create is the coin, Options is start; Continental Circus steers with the
-  left stick, with the accelerator on R2.
-- Checked on the PC (`tests/fbneo_stereo_test.c`): all three alternate eyes, frame by frame (Continental Circus once a
-  race starts). Which eye is which is not checked yet.
+- Controls: MAME's own pad. Create is the coin, Options is start; Continental Circus steers with the left stick, with
+  the accelerator on R2 and the brake on L2.
+- Checked on the PC (`tests/mame_stereo_test.c`, with MAME's libretro core built for the PC): SubRoc-3D and Thunder
+  Ceptor II alternate eyes frame by frame, Continental Circus once a race starts; Wyvern F-0's two eyes side by side,
+  turned upright.
 
 ## Checking
 

@@ -26,7 +26,7 @@ cartridges).
     python tools/make-art-index.py --md
 
 StereoStation: --stereo writes sms-*-index.txt (Master System), nes-*-index.txt (NES and Famicom cartridges),
-fds-*-index.txt (Famicom Disk System) and fbneo-*-index.txt (FinalBurn Neo's arcade games): covers, title screens and
+fds-*-index.txt (Famicom Disk System) and fbneo-*-index.txt (the arcade games, from its FBNeo folder: MAME's set names): covers, title screens and
 gameplay pictures, no bezels.
 
     python tools/make-art-index.py --stereo

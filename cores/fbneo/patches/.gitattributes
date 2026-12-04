@@ -1,2 +1,0 @@
-# some of FinalBurn Neo's drivers have CRLF line ends, kept in these patches: passed whole, never as text
-*.patch binary

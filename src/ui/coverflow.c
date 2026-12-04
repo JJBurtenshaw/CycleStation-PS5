@@ -142,7 +142,7 @@ static int stereo_case_kind(const Game *g)
     if (!g)
         return 1;
     {
-        /* 5: an arcade game (STEREO_ARCADE=1): a poster, not a case (draw_poster) */
+        /* 5: an arcade game: a poster, not a case (draw_poster) */
         const StereoTitleInfo *info = stereo_title_info(g->path);
         if (info && !strcmp(info->platform, "Arcade"))
             return 5;

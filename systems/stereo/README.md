@@ -119,12 +119,10 @@ These are all the 3D games released for these consoles:
 - **What StereoStation does**: the same without the dark lens. The right eye sees the picture from two frames earlier
   (1/30 of a second), and both eyes get the full, bright picture.
 
-### Arcade: shutter glasses and a mirror (your own builds only)
+### Arcade: shutter glasses and a mirror
 
-Four arcade games were made in 3D. They play through a third emulator,
-[FinalBurn Neo](https://github.com/libretro/FBNeo), whose licence forbids selling it or asking for donations. That
-can't be added to the GPL that StereoStation is under, so **the released app doesn't include them**: build
-StereoStation yourself with `STEREO_ARCADE=1` (see *Building from source*), for your own use only.
+Four arcade games were made in 3D. They play through a third emulator, [MAME](https://www.mamedev.org/) (0.289), built
+with just these four games.
 
 | Game | Zip | Its 3D | What StereoStation does |
 |---|---|---|---|
@@ -133,14 +131,15 @@ StereoStation yourself with `STEREO_ARCADE=1` (see *Building from source*), for 
 | Continental Circus (Taito, 1987) | `contcirc.zip`, `contcircu.zip`, `contcircua.zip`, `contcircj.zip` | LCD shutter glasses on the cabinet | The same, once a race starts |
 | Wyvern F-0 (Taito, 1985) | `wyvernf0.zip`, `wyvernf0a.zip` | Two monitors mixed by a half-silvered mirror: the ground on one, your jet and the air's enemies floating over it on the other | Draws the two monitors apart and puts the air's layer nearer, as in the cabinet |
 
-- **The zips' names**: keep FinalBurn Neo's, as above.
+- **The zips**: MAME 0.289's sets, with MAME's names, as above.
 - **One game per title**: a game's other ROM sets (Continental Circus's World, USA and Japan sets) are one game on the
   shelf. As it starts, a menu asks which version, on the World or USA set.
 - **SubRoc-3D's sounds are samples**: put MAME's `subroc3d.zip` samples set in a `samples` folder beside the game's zip
-  (or in `/data/StereoStation/bios/fbneo/samples/`). Without it the game is silent.
+  (or in `/data/StereoStation/bios/mame/samples/`). Without it the game is silent.
 - **On the shelf**: an Arcade tab, each game on a poster (its flyer), and its cabinet when you start it, if your scraped
   art has one.
-- **Controls**: Create inserts a coin, Options is Start. Continental Circus steers with the left stick, R2 accelerates.
+- **Controls**: Create inserts a coin, Options is Start. Continental Circus steers with the left stick, R2 accelerates
+  and L2 brakes.
 
 ## Highlights
 
@@ -228,7 +227,7 @@ Put it in `/data/StereoStation/bios/`:
 /data/StereoStation/
 ├── games/                    your games, all together or in folders of your own
 ├── bios/                     disksys.rom, for Disk System games
-│   └── fbneo/samples/        (arcade games) subroc3d.zip, SubRoc-3D's samples, if not beside the game
+│   └── mame/samples/         (arcade games) subroc3d.zip, SubRoc-3D's samples, if not beside the game
 ├── saves/                    Disk System games' writes to their disks: <game>.ips
 ├── states/                   save states
 ├── covers/                   your own cover images
@@ -272,7 +271,7 @@ most StereoStation uses, and smaller pictures stay as they are on ScreenScraper 
 ES-DE's folders (`covers`, `backcovers`, `physicalmedia`, `screenshots`, `titlescreens`, `marquees`) and RetroArch's
 (`Named_Boxarts`, `Named_Snaps`, `Named_Titles`) work too. Anything missing is downloaded from libretro-thumbnails when
 Settings > Library > Download missing covers is on: the Master System's, the NES's (the Famicom's cartridges too), the
-Disk System's, and FinalBurn Neo's arcade flyers.
+Disk System's, and the arcade flyers.
 
 ## Controls
 
@@ -311,7 +310,6 @@ you.
 - The headset needs a firmware from 5.50 to 13.60 (tested on 13.40). On other firmware, the game plays on the TV.
 - The 3D games are found by their file names: a game renamed without its title isn't listed (the arcade games: by
   their zips' names).
-- The arcade games aren't in the released app (FinalBurn Neo's licence): build it yourself for them.
 - No cheats, rewind or run-ahead yet.
 - Save states belong to the emulator version that made them: states from another StereoStation version may not load.
   Saves always carry over.
@@ -327,9 +325,10 @@ git clone <this repository> StereoStation && cd StereoStation
 SYSTEM=stereo tools/station/build-one.sh                 # -> dist/PPSA98648/ and StereoStation-PS5-v<version>.zip
 ```
 
-The build clones Gearsystem (`~/Gearsystem`) and Mesen (`~/Mesen`) beside the repository at the commits this release was
-tested on. For the arcade games, for your own use only, add `STEREO_ARCADE=1`: the build then clones FinalBurn Neo
-(`~/FBNeo`) too and builds just the drivers of those four games (`tools/build-fbneo.sh`). `tests/stereo_cores_test.c` runs both emulators on a PC and counts each eye's frames.
+The build clones Gearsystem (`~/Gearsystem`), Mesen (`~/Mesen`) and MAME (`~/MAME`, libretro's) beside the repository
+at the commits this release was tested on, and builds just the drivers of the four arcade games from MAME
+(`tools/build-mame.sh`, about 1000 files: it takes a while). `tests/stereo_cores_test.c` runs Gearsystem and Mesen on a
+PC and counts each eye's frames; `tests/mame_stereo_test.c` does the same for the arcade games.
 [`docs/STEREOSTATION-3D.md`](docs/STEREOSTATION-3D.md) explains how each kind of 3D works in the code.
 
 ## Credits
@@ -338,8 +337,8 @@ tested on. For the arcade games, for your own use only, add `STEREO_ARCADE=1`: t
 - **[Gearsystem](https://github.com/drhelius/Gearsystem)**, the Master System emulator, with its SegaScope 3-D Glasses
   support: Ignacio Sanchez (drhelius).
 - **[Mesen](https://github.com/SourMesen/Mesen)**, the NES and Famicom emulator: Sour.
-- **[FinalBurn Neo](https://github.com/libretro/FBNeo)**, the arcade emulator of your own builds (not in the released
-  app): the FinalBurn Neo team, under its own non-commercial licence.
+- **[MAME](https://www.mamedev.org/)** ([libretro's](https://github.com/libretro/mame)), the arcade emulator: the MAME
+  team, under the GPL (version 2 or later).
 - **[SwanStationPS5](https://github.com/darkxex/SwanStationPS5)**, the interface: AngelXex.
 - **PS VR2**: the headset library, hmd2, from [Photo Splat VR](https://github.com/Papyszoo/photo-splat-vr) by Papyszoo.
   In it: the headset's setup and frame submission from [PS5VR](https://github.com/theghostonline/PS5VR) (Husam Osman);

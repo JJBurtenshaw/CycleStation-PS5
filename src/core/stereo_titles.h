@@ -1,7 +1,7 @@
 /*
  * StereoStation: the 3D games it plays, by their file names (src/library.c lists these and no other games). Every 3D game
  * released for the SegaScope 3-D Glasses, the Famicom 3D System, the American NES's red and blue glasses and Orb-3D's
- * Pulfrich glasses, and (STEREO_ARCADE=1) the arcade's shutter glasses games. A name is matched with its letters and
+ * Pulfrich glasses, and the arcade's stereoscopic games. A name is matched with its letters and
  * digits only, lower case ("Out Run 3-D (USA).sms" as "outrun3dusasms"), so No-Intro's, TOSEC's and other spellings all
  * match.
  * SPDX-License-Identifier: GPL-3.0-or-later
@@ -23,10 +23,8 @@ static inline bool stereo_title_known(const char *path)
         "attackanimal", "cosmicepsilon", "falsion", "highwaystar", "tobidase", "hotrally", "ankokunomaou",
         /* NES: red and blue glasses; Orb-3D's Pulfrich glasses */
         "worldrunner", "radracer", "orb3d",
-#if defined(STATION_STEREO_ARCADE)
-        /* the arcade's, by FinalBurn Neo's names for their zips (a build with STEREO_ARCADE=1 only: Makefile) */
+        /* the arcade's, by MAME's names for their zips */
         "subroc3d", "tceptor2", "contcirc", "wyvernf0",
-#endif
     };
     const char *base = strrchr(path, '/');
     base = base ? base + 1 : path;
@@ -115,7 +113,6 @@ static inline const StereoTitleInfo *stereo_title_info(const char *path)
         {"orb3d", "Software Toolworks", 1990, "NES", "Pulfrich glasses",
          "A space game like Pong with puzzles: bounce your ship between paddles and fly it into fuel bays, to stop a "
          "growing black hole.", NULL},
-#if defined(STATION_STEREO_ARCADE)
         {"subroc3d", "Sega", 1982, "Arcade", "Shutter viewer (cabinet)",
          "A submarine shooter, the first video game in stereoscopic 3D: torpedo the ships and planes in sight of your "
          "periscope.",
@@ -131,7 +128,6 @@ static inline const StereoTitleInfo *stereo_title_info(const char *path)
          "A vertically scrolling shooter. Its cabinet mixed two monitors in a half-silvered mirror: the ground below, "
          "your jet and the air's enemies floating over it.",
          "Wyvern F-0"},
-#endif
     };
 #undef SEGASCOPE
 #undef FAMICOM_3D
@@ -161,7 +157,7 @@ static inline const StereoTitleInfo *stereo_title_info(const char *path)
     return NULL;
 }
 
-/* An arcade game's ROM sets (FinalBurn Neo's zip names): one game on the shelf (its best set beside it there: the
+/* An arcade game's ROM sets (MAME's zip names): one game on the shelf (its best set beside it there: the
  * World's, else the USA's, else the latest revision), and the others offered as it starts. */
 typedef struct
 {
@@ -173,7 +169,6 @@ typedef struct
 
 static inline const StereoArcadeSet *stereo_arcade_set(const char *path)
 {
-#if defined(STATION_STEREO_ARCADE)
     static const StereoArcadeSet SETS[] = {
         {"subroc3d", "subroc3d", "World", 0},
         {"tceptor2", "tceptor2", "World", 0},
@@ -199,9 +194,6 @@ static inline const StereoArcadeSet *stereo_arcade_set(const char *path)
             if (k == len)
                 return &SETS[i];
         }
-#else
-    (void)path;
-#endif
     return NULL;
 }
 

@@ -849,8 +849,8 @@ static const char *const BOXARTS_INDEXES[LIBRARY_MEDIA_COUNT] = {"md-boxarts-ind
 #define BOXARTS_INDEX BOXARTS_INDEXES[job->media]
 #elif defined(STATION_STEREO)
 /* StereoStation: libretro-thumbnails' folders by the game's media (library_media): Master System, NES (the Famicom's
- * cartridges are in it), Famicom Disk System, and FinalBurn Neo's arcade games (their flyers); lists written by
- * tools/make-art-index.py --stereo */
+ * cartridges are in it), Famicom Disk System, and the arcade games (their flyers, in its FBNeo folder: the sets' names
+ * are MAME's too); lists written by tools/make-art-index.py --stereo */
 #define ART_BY_NAME 1
 #define THUMBS "https://raw.githubusercontent.com/libretro-thumbnails/"
 static const char *const BOXARTS_BASES[LIBRARY_MEDIA_COUNT] = {
