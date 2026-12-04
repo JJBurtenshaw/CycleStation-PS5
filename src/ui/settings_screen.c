@@ -91,6 +91,7 @@ enum Special
     SP_CREDITS_PAGE, /* Station: opens the page of credits and licences (CREDITS_PAGE), Circle back */
     SP_DRIVES_PAGE,  /* opens the Drives page: each drive, its free space and size, its games (drives_page_fill) */
     SP_SETUP,        /* the first start's setup again (ui/setup_screen.c) */
+    SP_FACTORY,      /* every setting the factory's, once confirmed (main.c, app_factory_reset_ask) */
     SP_COVERS_ALL,   /* looks for every game's missing cover now, in the background (covers_fetch_all) */
     SP_COVERS_CLEAR, /* deletes the covers kept on the console (covers_clear_local, art_clear_local): {Cross} twice */
     SP_CREDIT,       /* Station: one line of that page: who (its labels[0]); the help says the rest */
@@ -434,6 +435,8 @@ static const Row SYSTEM[] = {
      K_TOGGLE, APPLY_NEXT_LAUNCH, SP_UNLOCK, true, NO_FIELD, OFF_ON, 2, 0},
     {NULL, "Allow " SwanStationPS5_TITLE " in PS5SX2 Helper", "PS5SX2 Helper only unlocks the apps listed in /data/whitelist.txt. This adds " SwanStationPS5_TITLE "; reload the helper (or restart the console) afterwards.",
      K_ACTION, APPLY_NOW, SP_WHITELIST, true, NO_FIELD, NULL, 0, 0},
+    {NULL, "Reset to Factory Settings", "Every setting back to how it was when " SwanStationPS5_TITLE " was first installed, and every game's own settings removed: a fresh start if something goes wrong after an update. Your games, saves and save states are kept. Asks first.",
+     K_ACTION, APPLY_NOW, SP_FACTORY, true, NO_FIELD, NULL, 0, 0},
 };
 
 static const Row ABOUT[] = {
@@ -2896,6 +2899,9 @@ static void activate(const Row *r)
         first_selectable();
         S.scroll = 0;
         S.sel_y = -1;
+        return;
+    case SP_FACTORY:
+        app_factory_reset_ask();
         return;
     case SP_SETUP:
         if (app.game)
