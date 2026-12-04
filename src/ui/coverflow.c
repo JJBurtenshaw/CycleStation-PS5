@@ -268,15 +268,18 @@ static struct
 
 static const char *const CATEGORY_NAMES[CAT_COUNT] = {
     "All games", "Recently played", "Favorites", "Multi-disc", "USA", "Europe", "Japan", "2+ players",
-    "SuperGrafx", "Cart", "Disc", "32X", "32X Disc"};
+    "SuperGrafx", "Cart", "Disc", "32X", "32X Disc", "Sega", "Nintendo"};
 /* the order the chips come in (a category with no games isn't shown) */
 static const int CATEGORY_ORDER[CAT_COUNT] = {
 #if defined(STATION_MD)
     CAT_ALL, CAT_RECENT, CAT_FAVORITES, CAT_USA, CAT_EUROPE, CAT_JAPAN, CAT_CART, CAT_DISC, CAT_32X, CAT_32X_DISC,
-    CAT_MULTI_DISC, CAT_MULTIPLAYER, CAT_SUPERGRAFX,
+    CAT_MULTI_DISC, CAT_MULTIPLAYER, CAT_SUPERGRAFX, CAT_SEGA, CAT_NINTENDO,
+#elif defined(STATION_STEREO)
+    CAT_ALL, CAT_RECENT, CAT_FAVORITES, CAT_SEGA, CAT_NINTENDO, CAT_USA, CAT_EUROPE, CAT_JAPAN, CAT_MULTI_DISC,
+    CAT_MULTIPLAYER, CAT_SUPERGRAFX, CAT_CART, CAT_DISC, CAT_32X, CAT_32X_DISC,
 #else
     CAT_ALL, CAT_RECENT, CAT_FAVORITES, CAT_MULTI_DISC, CAT_USA, CAT_EUROPE, CAT_JAPAN, CAT_MULTIPLAYER,
-    CAT_SUPERGRAFX, CAT_CART, CAT_DISC, CAT_32X, CAT_32X_DISC,
+    CAT_SUPERGRAFX, CAT_CART, CAT_DISC, CAT_32X, CAT_32X_DISC, CAT_SEGA, CAT_NINTENDO,
 #endif
 };
 static const char *const SORT_NAMES[SORT_COUNT] = {"Title", "Recently played", "Most played",
@@ -357,6 +360,12 @@ static bool in_category(const Game *g, int category)
     case CAT_32X_DISC: return library_media(g) == LIBRARY_MD_32X_CD;
 #else
     case CAT_CART: case CAT_DISC: case CAT_32X: case CAT_32X_DISC: return false;
+#endif
+#if defined(STATION_STEREO)
+    case CAT_SEGA: return stereo_case_kind(g) == 1;     /* the Master System's */
+    case CAT_NINTENDO: return stereo_case_kind(g) >= 2; /* the NES's, the Famicom's, the Disk System's */
+#else
+    case CAT_SEGA: case CAT_NINTENDO: return false;
 #endif
     default: return true;
     }
@@ -521,9 +530,65 @@ static float flow_y(void)
 }
 
 /* DuckStation's name for the disc when its database knows it, else the file or folder name */
+#if defined(STATION_STEREO)
+/* StereoStation: a TOSEC name's date and publisher left out of the title shown ("Rad Racer (1987-10)(Nintendo)(US)":
+ * "Rad Racer (US)"), and its language and dump tags ("(en)", "[!]", "[h1]"); its region kept, as No-Intro's is */
+static const char *tosec_title(const char *title)
+{
+    static char out[4][160];
+    static int next;
+    char *o = out[next];
+    next = (next + 1) % 4;
+    size_t n = 0;
+    bool after_date = false; /* the group after the date: the publisher */
+    for (const char *p = title; *p && n + 1 < sizeof(out[0]);)
+    {
+        if (*p == '(' || *p == '[')
+        {
+            const char close = *p == '(' ? ')' : ']';
+            const char *end = strchr(p, close);
+            if (end)
+            {
+                const size_t len = (size_t)(end - p - 1);
+                const bool date = *p == '(' && len >= 4 && isdigit((unsigned char)p[1]) && isdigit((unsigned char)p[2]) &&
+                                  isdigit((unsigned char)p[3]) && isdigit((unsigned char)p[4]);
+                const bool lang = *p == '(' && len == 2 && islower((unsigned char)p[1]) && islower((unsigned char)p[2]);
+                if (*p == '[' || date || lang || after_date)
+                {
+                    after_date = date;
+                    p = end + 1; /* (the spaces round it kept: doubled ones closed below) */
+                    continue;
+                }
+                after_date = false;
+            }
+        }
+        o[n++] = *p++;
+    }
+    o[n] = '\0';
+    /* doubled spaces (a group left out between two words) made one, the end's trimmed */
+    for (char *d = o; (d = strstr(d, "  ")) != NULL;)
+        memmove(d, d + 1, strlen(d)), --n;
+    while (n > 0 && o[n - 1] == ' ')
+        o[--n] = '\0';
+    /* "Rad Racer(US)" (the date's group left a gap closed): a space before a group */
+    char *q = o;
+    while ((q = strchr(q + 1, '(')) != NULL)
+        if (q[-1] != ' ' && n + 1 < sizeof(out[0]))
+        {
+            memmove(q + 1, q, strlen(q) + 1);
+            *q = ' ';
+            ++n;
+        }
+    return o[0] ? o : title;
+}
+#endif
+
 static const char *display_title(const Game *g)
 {
     const GameInfo *info = gamedb_get(g->serial);
+#if defined(STATION_STEREO)
+    return tosec_title(g->title);
+#endif
     return info && info->name[0] ? info->name : g->title;
 }
 
@@ -1411,6 +1476,13 @@ static void draw_info(const Game *g, float alpha)
     /* TurboStation: a card says so */
     if (library_media(g) != 1)
         str_copy(discs, sizeof(discs), tr(library_media(g) == 2 ? "SuperGrafx card" : "HuCard"));
+#elif defined(STATION_STEREO)
+    {
+        /* StereoStation: what the game comes on */
+        static const char *const MEDIA[] = {"", "Master System cartridge", "NES cartridge", "Famicom cartridge",
+                                            "Disk System disk"};
+        str_copy(discs, sizeof(discs), tr(MEDIA[stereo_case_kind(g)]));
+    }
 #elif defined(STATION_BOXES)
     str_copy(discs, sizeof(discs), tr("Cartridge")); /* CycleStation: every game */
 #elif defined(STATION_MD)
