@@ -468,18 +468,16 @@ void case3d_size_mode(int mode)
 #define BOX_DEPTH 0.14f      /* its depth over its height */
 #define BOX_RATIO_MIN 0.62f
 #define BOX_RATIO_MAX 0.85f
-#define FDS_CASE_W 44.0f     /* the case: about 99 x 132 x 10 mm, the disk filling most of it */
-#define FDS_CASE_H 58.6f
+#define FDS_CASE_W 44.0f     /* the case: about 99 mm wide, as high as its cover's shape makes it (the insert, uncropped) */
+#define FDS_CASE_H 58.6f     /* (the depth's reference: about 10 mm) */
 #define FDS_CASE_DEPTH 0.075f
-#define FDS_DISK_W 43.4f     /* the disk, 76 x 90 mm, its picture's shape: filling the case's width */
-#define FDS_DISK_H 51.4f
+#define FDS_DISK_RATIO (76.0f / 90.0f) /* the disk, 76 x 90 mm: as large as the case holds (fds_dw, fds_dh) */
 #define FDS_DISK_FLOOR 0.0f  /* its bottom on the case's floor */
+#define FDS_BAND 0.13f       /* the disk's raised band, NINTENDO embossed on it: its bottom 13% (Skraper's scans: 12%) */
 #define FDS_OPEN_GROW 1.5f   /* opened: the disk this much larger, out in front */
 #define FDS_SCAN_MARGIN 0.015f /* the clear border round a disk's scan (Skraper's: 1.5% of its width) */
 #define FDS_CLEAR 0x58       /* the clear plastic's opacity (of 255) */
-/* the insert's share of the front, from its top: below it, the disk's raised band (its bottom eighth, the embossed
- * lettering) fills the clear plastic */
-#define FDS_INSERT (1.0f - (FDS_DISK_FLOOR + FDS_DISK_H * 0.11f) / FDS_CASE_H)
+
 #define FDS_LID_OPEN 1.62f   /* the front, flipped down (a little past level): radians */
 #else
 /* CycleStation: a Super Nintendo game's cardboard box (case3d_box), 184 x 133 x 38 mm for a North American one */
@@ -2316,6 +2314,7 @@ static void box_cartridge(PlatTexture *cover, uint32_t tint, float mx, float my,
  * label the cover). */
 static PlatTexture *fds_disk_tex;
 static int fds_disk_state;
+static float fds_dw = 43.4f, fds_dh = 51.4f; /* the disk in the case drawn: as large as it holds (draw_view) */
 
 /* the case's clear plastic: the tint's colour, mostly see-through */
 static uint32_t fds_clear(uint32_t tint)
@@ -2330,7 +2329,7 @@ static void fds_disk(PlatTexture *cover, uint32_t tint, float mx, float my, floa
         return;
     const float up[3] = {0, 0, 1};
     const uint32_t argb = tinted(tint, dvd_light(up, false), 0xffffffu);
-    const float w = FDS_DISK_W * grow, h = FDS_DISK_H * grow;
+    const float w = fds_dw * grow, h = fds_dh * grow;
     if (disc_art)
     {
         /* the disk's scan, as wide as the disk, its bottom edge (the band) at the disk's bottom, however its shape; a
@@ -2389,10 +2388,12 @@ static void fds_faces(PlatTexture *cover, uint32_t tint, const Mirror *mirror, f
         dvd_poly(q, 4, n, false, clear, glass, mirror, cx, cy, scale);
         if (back_art && !mirror)
         {
-            const float o[3] = {x1, y1, z0 - 0.03f}, eu[3] = {-w, 0, 0}, ev[3] = {0, -h, 0};
-            float uv[4];
-            fill_uv(back_art, w, h, uv);
-            dvd_picture(back_art, o, eu, ev, uv[0], uv[1], uv[2], uv[3], n, false,
+            /* the game's own back, over the whole back: a Disk System back is scanned lying down and upside down, so
+             * turned a quarter (its top to the left, as the case is seen from behind), and scaled to fill it */
+            const float hw = w * 0.5f, hh = h * 0.5f, ym = y0 + h * 0.5f;
+            /* (the picture's u down the back, its v across it towards the case's left: seen from behind, the right) */
+            const float o[3] = {-hw, ym + hh, z0 - 0.03f}, eu[3] = {0, -hh * 2.0f, 0}, ev[3] = {hw * 2.0f, 0, 0};
+            dvd_picture(back_art, o, eu, ev, 0.0f, 0.0f, 1.0f, 1.0f, n, false,
                         tinted(tint, dvd_light(n, false), 0xffffffu), NULL, cx, cy, scale);
         }
         /* inside: the back wall, seen once the front is down */
@@ -2407,7 +2408,8 @@ static void fds_faces(PlatTexture *cover, uint32_t tint, const Mirror *mirror, f
     dvd_poly(l, 4, nl, false, 0xf4f4f1u, tint, mirror, cx, cy, scale);
     if (spine_art && !mirror)
     {
-        const float o[3] = {x0 - 0.03f, y1, z0}, eu[3] = {0, 0, z1 - z0}, ev[3] = {0, -h, 0};
+        /* the game's own side strip (scanned lying down, upside down): along the side, read from the top down */
+        const float o[3] = {x0 - 0.03f, y0, z1}, eu[3] = {0, h, 0}, ev[3] = {0, 0, z0 - z1};
         dvd_picture(spine_art, o, eu, ev, 0.0f, 0.0f, 1.0f, 1.0f, nl, false, tinted(tint, dvd_light(nl, false), 0xffffffu),
                     NULL, cx, cy, scale);
     }
@@ -2429,30 +2431,22 @@ static void fds_lid(PlatTexture *cover, uint32_t tint, const Mirror *mirror, flo
         const float q[4][3] = {{o[0] + w, o[1], o[2]}, {o[0] + w, y0, z1}, {o[0], y0, z1}, {o[0], o[1], o[2]}};
         dvd_poly(q, 4, back, false, 0xd8dde3u, fds_clear(tint), mirror, cx, cy, scale);
     }
-    /* the insert's bottom edge on the front, and the clear plastic below it, over the disk's band */
-    const float ib[3] = {o[0], o[1] + ev[1] * FDS_INSERT, o[2] + ev[2] * FDS_INSERT};
-    {
-        const float q[4][3] = {{ib[0], ib[1], ib[2]}, {o[0], y0, z1}, {o[0] + w, y0, z1}, {ib[0] + w, ib[1], ib[2]}};
-        /* (fainter than the rest: the band seen through it in its own yellow) */
-        dvd_poly(q, 4, n, false, 0xeef2f6u, (tint & 0x00ffffffu) | (((tint >> 24) & 0xffu) * 0x20u / 255u) << 24, mirror, cx,
-                 cy, scale);
-    }
+    /* the front: clear plastic, faint (the disk seen through it in its own yellow), the cover over it whole (the case
+     * is its shape): its blank bottom strip made clear as it loaded (src/covers.c, fds_clear_bottom), the disk's band
+     * showing there */
+    const float q[4][3] = {{o[0], o[1], o[2]}, {o[0], y0, z1}, {o[0] + w, y0, z1}, {o[0] + w, o[1], o[2]}};
+    dvd_poly(q, 4, n, false, 0xeef2f6u, (tint & 0x00ffffffu) | (((tint >> 24) & 0xffu) * 0x20u / 255u) << 24, mirror, cx, cy,
+             scale);
     if (!cover)
     {
-        const float q[4][3] = {{o[0], o[1], o[2]}, {ib[0], ib[1], ib[2]}, {ib[0] + w, ib[1], ib[2]}, {o[0] + w, o[1], o[2]}};
         dvd_poly(q, 4, n, false, part_colors[PART_PROMO] & 0xffffffu, tint, mirror, cx, cy, scale);
         return;
     }
-    /* the insert: white paper, the cover on it whole, at its top (a square cover leaves a band below it) */
-    {
-        const float q[4][3] = {{o[0], o[1], o[2]}, {ib[0], ib[1], ib[2]}, {ib[0] + w, ib[1], ib[2]}, {o[0] + w, o[1], o[2]}};
-        dvd_poly(q, 4, n, false, 0xf2f2eeu, tint, mirror, cx, cy, scale);
-    }
-    float hw, hh;
-    fit_in(cover, w, h * FDS_INSERT, &hw, &hh);
-    const float f = hh * 2.0f / h; /* the cover's share of the front's height, from its top */
-    const float po[3] = {o[0] + w * 0.5f - hw + n[0] * 0.03f, o[1] + n[1] * 0.03f, o[2] + n[2] * 0.03f},
-                peu[3] = {hw * 2.0f, 0, 0}, pev[3] = {ev[0] * f, ev[1] * f, ev[2] * f};
+    /* the insert: the cover, whole (its blank bottom strip cut off as it loaded: src/covers.c, fds_crop_bottom), down
+     * to the top of the disk's band (FDS_BAND of it, its embossed lettering), the band in the clear strip below it */
+    const float keep = 1.0f - (FDS_DISK_FLOOR + fds_dh * FDS_BAND) / h;
+    const float po[3] = {o[0] + n[0] * 0.03f, o[1] + n[1] * 0.03f, o[2] + n[2] * 0.03f}, peu[3] = {w, 0, 0},
+                pev[3] = {ev[0] * keep, ev[1] * keep, ev[2] * keep};
     dvd_picture(cover, po, peu, pev, 0.0f, 0.0f, 1.0f, 1.0f, n, false,
                 tinted(tint, !lighting_on ? 1.0f : 0.80f + 0.20f * dvd_light(n, false), 0xffffffu), mirror, cx, cy,
                 scale);
@@ -2482,12 +2476,23 @@ static void draw_fds(PlatTexture *cover, uint32_t tint, float cx, float cy, floa
      * it comes on towards the screen */
     float out = fminf(fmaxf((open - 0.6f) / 0.4f, 0.0f), 1.0f); /* (once the front is mostly down) */
     out = out * out * (3.0f - 2.0f * out);
-    const float d = bx_h * bx_depth, grow = (1.0f + (FDS_OPEN_GROW - 1.0f) * out) * (1.0f + 0.25f * fwd);
-    /* (in the case, on its floor; out, its middle at the middle of the screen's height, where Details shows it) */
+    const float d = bx_h * bx_depth;
     const float dz = -d * 0.5f + 1.2f + out * (d + 3.0f) + fwd * 18.0f;
-    const float persp = VIEW_DISTANCE / (VIEW_DISTANCE - dz);
-    const float in_y = case_floor + FDS_DISK_FLOOR + FDS_DISK_H * 0.5f,
-                out_y = (cy - (float)plat_height() * 0.5f) / (scale * persp); /* (model y 0 is on the screen at cy) */
+    /* out of the case: FDS_OPEN_GROW larger, but all of it on the screen (Details grows the case too), and its middle at
+     * the middle of the screen's height, the case's turn and tilt and the perspective allowed for */
+    const float screen_h = (float)plat_height(), near = VIEW_DISTANCE / (VIEW_DISTANCE - dz);
+    const float fit = 0.9f * screen_h / (fds_dh * scale * near);
+    const float big = fmaxf(1.0f, fminf(FDS_OPEN_GROW, fit));
+    const float grow = (1.0f + (big - 1.0f) * out) * (1.0f + 0.25f * fwd);
+    const float in_y = case_floor + FDS_DISK_FLOOR + fds_dh * 0.5f;
+    float out_y = (cy - screen_h * 0.5f) / (scale * near);
+    for (int i = 0; i < 3; ++i)
+    {
+        float px, py, pz;
+        turn_point(0.0f, out_y, dz, &px, &py, &pz);
+        const float persp = VIEW_DISTANCE / (VIEW_DISTANCE - pz), sy = cy - py * scale * persp;
+        out_y += (sy - screen_h * 0.5f) / (scale * persp);
+    }
     const float my = in_y + (out_y - in_y) * out;
     fds_faces(cover, tint, NULL, open, cx, cy, scale);
     if (out <= 0.0f)
@@ -2685,8 +2690,18 @@ static void draw_view(PlatTexture *cover, float cx, float cy, float h, float yaw
         bx_w = BOX_W, bx_depth = BOX_DEPTH;
         bx_h = BOX_W / fminf(fmaxf(ratio, BOX_RATIO_MIN), BOX_RATIO_MAX);
 #if defined(STATION_STEREO)
-        if (box == 3) /* the Disk System's case: one size (the cover fits on its insert, whatever its shape) */
-            bx_w = FDS_CASE_W, bx_h = FDS_CASE_H, bx_depth = FDS_CASE_DEPTH;
+        if (box == 3)
+        {
+            /* the Disk System's case, as the real ones: the insert (the cover, as high as its shape makes it) over the
+             * disk, as wide as the case holds, and its band below the insert, the case's height the two together */
+            bx_w = FDS_CASE_W;
+            const float insert = FDS_CASE_W / fminf(fmaxf(ratio, 0.62f), 1.25f);
+            fds_dw = bx_w - 0.6f, fds_dh = fds_dw / FDS_DISK_RATIO;
+            if (fds_dh * (1.0f - FDS_BAND) > insert - 0.8f) /* (a low insert: a smaller disk, its top hidden too) */
+                fds_dh = (insert - 0.8f) / (1.0f - FDS_BAND), fds_dw = fds_dh * FDS_DISK_RATIO;
+            bx_h = insert + FDS_DISK_FLOOR + fds_dh * FDS_BAND;
+            bx_depth = FDS_CASE_DEPTH * FDS_CASE_H / bx_h;
+        }
 #endif
         view_distance = VIEW_DISTANCE_BASE * 1.25f;
         matte = matte_next;
