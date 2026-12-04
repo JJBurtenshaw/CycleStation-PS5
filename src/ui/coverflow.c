@@ -1599,7 +1599,7 @@ static void draw_header(void)
         shown[c] = c == CAT_ALL || n > 0;
         if (!shown[c])
             continue;
-        if (c == CAT_ALL)
+        if (c == app.global.shelf_category) /* the chosen tab says how many games it has */
             snprintf(labels[c], sizeof(labels[c]), "%s  %d", tr(CATEGORY_NAMES[c]), n);
         else
             str_copy(labels[c], sizeof(labels[c]), tr(CATEGORY_NAMES[c]));
