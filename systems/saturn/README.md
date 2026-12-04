@@ -57,8 +57,8 @@ YmirStation is built to play Saturn games as the console does:
   Use scraped art beside games) (see *Covers: scrape your games with Skraper*).
 - **Settings from your phone**: every setting is also on a page in your phone's or computer's browser, on the same
   network (turn it on in Settings > System > Settings from your phone, and scan its QR code); the first start's setup
-  can be done from there too, a page at a time (each ends with Continue). A new NFS share starts with your last one's
-  server and folder, as on the console.
+  can be done from there too, a page at a time (each ends with Continue, the last with Done). A new NFS share
+  starts with your last one's server and folder, as on the console.
 - **Eight themes**: the Saturn's own four (Saturn, Saturn Grey, Dusk and Granite) and Arcade, Bubblegum, Midnight and
   Terminal, each with its own colours, fonts and shelf.
 

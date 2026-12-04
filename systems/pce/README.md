@@ -55,8 +55,8 @@ TurboStation is built to play games as the consoles do:
   the files in it.
 - **Settings from your phone**: every setting is also on a page in your phone's or computer's browser, on the same
   network (turn it on in Settings > System > Settings from your phone, and scan its QR code); the first start's setup
-  can be done from there too, a page at a time (each ends with Continue). A new NFS share starts with your last one's
-  server and folder, as on the console.
+  can be done from there too, a page at a time (each ends with Continue, the last with Done). A new NFS share
+  starts with your last one's server and folder, as on the console.
 - **Eight themes**: TurboStation's own four (TurboGrafx, from the TurboGrafx-16 and TurboGrafx-CD boxes; PC Engine,
   from the PC Engine's white box; Dawn and Slate) and Arcade, Bubblegum, Midnight and Terminal, each with its own
   colours, fonts and shelf.

@@ -170,8 +170,8 @@ with just these four games.
   a file named without one, it's the region the game came out in.
 - **Settings from your phone**: every setting is also on a page in your phone's or computer's browser, on the same
   network (turn it on in Settings > System > Settings from your phone, and scan its QR code); the first start's setup
-  can be done from there too, a page at a time (each ends with Continue). A new NFS share starts with your last one's
-  server and folder, as on the console.
+  can be done from there too, a page at a time (each ends with Continue, the last with Done). A new NFS share
+  starts with your last one's server and folder, as on the console.
 - **Eight themes**: StereoStation's own four (Stereo, deep space and the logo's blue; Anaglyph, light, red and cyan;
   SegaScope, black and red on a glowing grid; Famicom 3D, deep red and gold, on stone) and Arcade, Bubblegum, Midnight
   and Terminal, each with its own colours, fonts and shelf.

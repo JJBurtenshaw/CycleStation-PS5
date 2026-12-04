@@ -3416,6 +3416,11 @@ int settings_json(char *out, size_t size)
     for (int t = 0; t < TAB_COUNT; ++t)
         if (TABS[t].base == SYSTEM)
             nfs_tab = t;
+#if defined(STATION_NO_SAVES_SCREEN)
+    const char *saves_json = "\"saves\":false,"; /* no Saves tab on the phone either */
+#else
+    const char *saves_json = "";
+#endif
     PUT("],\"nfs\":{\"tab\":%d,\"shares\":", nfs_tab);
     at = json_text(out, size, at, app.global.nfs_shares);
     {
@@ -3424,7 +3429,7 @@ int settings_json(char *out, size_t size)
         PUT(",\"start\":");
         at = json_text(out, size, at, start);
     }
-    PUT("},\"ra\":{\"tab\":%d,\"signed_in\":%s,\"user\":", ra_tab, ra_signed_in() ? "true" : "false");
+    PUT("},%s\"ra\":{\"tab\":%d,\"signed_in\":%s,\"user\":", saves_json, ra_tab, ra_signed_in() ? "true" : "false");
     at = json_text(out, size, at, ra_user());
     PUT(",\"profile\":");
     at = json_text(out, size, at, profiles_name(profiles_current()));

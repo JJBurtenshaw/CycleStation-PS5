@@ -73,8 +73,8 @@ Low, High): all 9 runs pass.
   in it.
 - **Settings from your phone**: every setting is also on a page in your phone's or computer's browser, on the same
   network (turn it on in Settings > System > Settings from your phone, and scan its QR code); the first start's setup
-  can be done from there too, a page at a time (each ends with Continue). A new NFS share starts with your last one's
-  server and folder, as on the console.
+  can be done from there too, a page at a time (each ends with Continue, the last with Done). A new NFS share
+  starts with your last one's server and folder, as on the console.
 - **Eight themes**: CycleStation's own four (Super Nintendo, from the American console's purple; Super Famicom; Mode 7
   and Satellaview) and Arcade, Bubblegum, Midnight and Terminal, each with its own colours, fonts and shelf.
 

@@ -65,8 +65,8 @@ RedStation was designed around the PS VR2 and tested with it (firmware 13.40):
   (Settings > Library > Use scraped art beside games) (see *Covers: scrape your games with Skraper*).
 - **Settings from your phone**: every setting is also on a page in your phone's or computer's browser, on the same
   network (turn it on in Settings > System > Settings from your phone, and scan its QR code); the first start's setup
-  can be done from there too, a page at a time (each ends with Continue). A new NFS share starts with your last one's
-  server and folder, as on the console.
+  can be done from there too, a page at a time (each ends with Continue, the last with Done). A new NFS share
+  starts with your last one's server and folder, as on the console.
 - **Eight themes**: RedStation's own four (Virtual Boy, the console's black and red; Booklet, light, like an
   instruction booklet; Mirror Scan, a red glow with the boxes' spines under a lamp; Tripod, matte black and grey, on
   stone) and Arcade, Bubblegum, Midnight and Terminal, each with its own colours, fonts and shelf.

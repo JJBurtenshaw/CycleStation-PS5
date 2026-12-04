@@ -45,6 +45,7 @@
   button.action { border:0; border-radius:999px; padding:9px 16px; background:var(--on); color:#fff;
                   font:inherit; margin-top:10px; align-self:flex-start; }
   button.continue { display:block; width:100%; margin:18px 0 8px; padding:12px 16px; font-weight:600; }
+  .done { margin:18px 0 8px; padding:12px 16px; text-align:center; font-weight:600; }
   input[type=search], input.note { width:100%; border:0; border-radius:10px; padding:10px 12px;
            background:var(--row); color:var(--text); font:inherit; }
   details { background:var(--card); border-radius:16px; margin-top:10px; }
@@ -71,6 +72,8 @@
 <script>
 let data = null, tab = 0, busy = false, saves = null, filter = '', openGame = null;
 let editingSlider = false;
+/* the Saves tab: in every app but those without a Saves screen (StereoStation: settings_json's "saves":false) */
+function hasSaves() { return !data || data.saves !== false; }
 
 function el(tag, cls, text) {
   const e = document.createElement(tag);
@@ -92,12 +95,13 @@ function dirtyOnInput(box) { box.addEventListener('input', () => { box.dataset.d
 
 async function load() {
   if (busy || editingSlider || typing()) return;
-  if (data && tab === data.tabs.length) return; /* the Saves tab refreshes itself */
+  if (data && hasSaves() && tab === data.tabs.length) return; /* the Saves tab refreshes itself */
   try {
     const r = await fetch('/api/settings', {cache: 'no-store'});
     const next = await r.json();
     if (busy || editingSlider || typing()) return;
     data = next;
+    if (!hasSaves() && tab >= data.tabs.length) tab = 0;
     render();
     document.getElementById('status').textContent = '';
   } catch (e) {
@@ -119,12 +123,14 @@ function render() {
   tabs.replaceChildren();
   data.tabs.forEach((t, i) => {
     const b = el('button', i === tab ? 'on' : '', t.name);
-    b.onclick = () => { tab = i; render(); };
+    b.onclick = () => { tab = i; finished = false; render(); };
     tabs.appendChild(b);
   });
-  const sb = el('button', tab === data.tabs.length ? 'on' : '', 'Saves');
-  sb.onclick = () => { tab = data.tabs.length; render(); loadSaves(); };
-  tabs.appendChild(sb);
+  if (hasSaves()) {
+    const sb = el('button', tab === data.tabs.length ? 'on' : '', 'Saves');
+    sb.onclick = () => { tab = data.tabs.length; finished = false; render(); loadSaves(); };
+    tabs.appendChild(sb);
+  }
   const rows = document.getElementById('rows');
   rows.replaceChildren();
   if (tab === data.tabs.length) { renderSaves(rows); return; }
@@ -181,8 +187,9 @@ function render() {
     }
     card.appendChild(row);
   }
-  /* Continue: on to the next tab (the Saves last), so a setup from the phone goes through them in turn */
+  /* Continue: on to the next tab (the Saves last), so a setup from the phone goes through them in turn; Done on the last */
   const next = tab + 1;
+  if (next >= data.tabs.length && !hasSaves()) { rows.appendChild(doneButton()); return; }
   const go = el('button', 'action continue', 'Continue: ' + (next < data.tabs.length ? data.tabs[next].name : 'Saves'));
   go.onclick = () => {
     tab = next;
@@ -369,6 +376,17 @@ function renderSaves(rows) {
   rows.appendChild(search);
   rows.appendChild(list);
   fillSaves(list);
+  rows.appendChild(doneButton());
+}
+
+/* Done, at the end of the last tab: every change is on the console already (each one is sent as it's made) */
+let finished = false; /* Done pressed (kept as the page is drawn again, until another tab is chosen) */
+function doneButton() {
+  const note = () => el('div', 'done', 'All set: your settings are on the PS5. You can close this page.');
+  if (finished) return note();
+  const b = el('button', 'action continue', 'Done');
+  b.onclick = () => { finished = true; b.replaceWith(note()); };
+  return b;
 }
 
 function fillSaves(rows) {
