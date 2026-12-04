@@ -53,7 +53,8 @@ StereoStation was designed around the PS VR2 and tested with it (firmware 13.40)
 </p>
 
 - **Two pictures, one screen**: a 3D game draws each scene twice, once for each eye, from slightly different angles,
-  and shows them one after the other: left, right, left, right, 60 pictures a second.
+  and shows them one after the other: left, right, left, right, one per television field, 60 fields a second (50 on
+  European TVs).
 - **Lenses that turn dark**: each lens of the glasses is a small LCD panel. Sent a voltage, it goes black; without one,
   it's clear.
 - **In step with the game**: the game tells the glasses which picture is on screen. The SegaScope plugs into the
@@ -61,7 +62,7 @@ StereoStation was designed around the PS VR2 and tested with it (firmware 13.40)
   showing, the right lens is dark, and the other way round.
 - **The brain does the rest**: each eye only ever sees its own picture, and the brain joins the two into one picture
   with depth.
-- **The catch**: each eye sees only 30 pictures a second, with black in between, so the picture flickers.
+- **The catch**: each eye sees only 30 fields a second (25 in Europe), with black in between, so the picture flickers.
   In a PS VR2 headset, StereoStation shows both pictures at once, one to each eye, so there's no flicker.
 
 ## Supported 3D games
