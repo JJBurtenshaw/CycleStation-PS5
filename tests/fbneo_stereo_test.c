@@ -78,8 +78,13 @@ static void video(const void *data, unsigned w, unsigned h, size_t pitch)
     }
     if (e >= 0 && memcmp(eye[0], eye[1], (size_t)w * h * 4)) ++differ;
 }
-static void audio(int16_t l, int16_t r) { (void)l; (void)r; }
-static size_t audio_batch(const int16_t *d, size_t n) { (void)d; return n; }
+static unsigned long long loudness; /* the sound's, summed: 0 for silence (SubRoc-3D without its samples) */
+static void audio(int16_t l, int16_t r) { loudness += (unsigned)abs(l) + (unsigned)abs(r); }
+static size_t audio_batch(const int16_t *d, size_t n)
+{
+    for (size_t i = 0; i < n * 2; ++i) loudness += (unsigned)abs(d[i]);
+    return n;
+}
 static void poll(void) {}
 
 static int16_t input(unsigned p, unsigned d, unsigned i, unsigned id)
@@ -141,5 +146,6 @@ int main(int argc, char **argv)
     }
     printf("%s, %ux%u: %d frames for both eyes, %d left, %d right; the eyes differed in %d\n", argv[1], eye_w, eye_h,
            counts[0], counts[1], counts[2], differ);
+    printf("sound: %llu (0: silent)\n", loudness);
     return 0;
 }

@@ -113,7 +113,9 @@ glasses, and Wyvern F-0:
   tall (448 rows), which turned upright puts the eyes side by side. FinalBurn Neo leaves turning a vertical game
   upright to the frontend (`RETRO_ENVIRONMENT_SET_ROTATION`): `stereo_turn` in `src/core/host.c` does it.
 - The zips are passed to FinalBurn Neo as they are (`stereo_arcade` in `src/core/host.c`). SubRoc-3D's sounds are
-  samples: `/data/StereoStation/bios/fbneo/samples/subroc3d.zip`.
+  all samples (MAME's `subroc3d.zip` samples set): in a `samples` folder beside the game's zip (looked in first:
+  `cores/fbneo/patches`, libretro.cpp), or `/data/StereoStation/bios/fbneo/samples/subroc3d.zip`. Without them it
+  plays in silence (checked on the PC: `tests/fbneo_stereo_test.c` prints how loud the sound was).
 - On the shelf: an Arcade tab, and each game as a flat poster in a black frame (`draw_poster`, `src/ui/coverflow.c`):
   its flyer when the art beside the game has one, else a poster made from its name, maker and year.
 - A game's ROM sets (Continental Circus's World, USA and Japanese ones; Wyvern F-0's two) are one game on the shelf, its

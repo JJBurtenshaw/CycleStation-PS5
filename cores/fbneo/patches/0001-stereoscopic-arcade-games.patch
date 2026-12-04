@@ -52,6 +52,23 @@
  void retro_run()
  {
  	bool bEnableVideo  = true;
+@@ -2166,6 +2172,16 @@
+ 
+ 	// Initialize Samples path
+ 	snprintf_nowarn (szAppSamplesPath, sizeof(szAppSamplesPath), "%s%cfbneo%csamples%c", g_system_dir, PATH_DEFAULT_SLASH_C(), PATH_DEFAULT_SLASH_C(), PATH_DEFAULT_SLASH_C());
++	// StereoStation: a "samples" folder beside the game's zip first (SubRoc-3D's sounds, subroc3d.zip, kept with the games)
++	{
++		char beside[MAX_PATH];
++		snprintf_nowarn(beside, sizeof(beside), "%s%csamples%c", g_rom_dir, PATH_DEFAULT_SLASH_C(), PATH_DEFAULT_SLASH_C());
++		if (path_is_directory(beside)) {
++			strncpy(szAppSamplesPath, beside, sizeof(szAppSamplesPath) - 1);
++			szAppSamplesPath[sizeof(szAppSamplesPath) - 1] = 0;
++		}
++		HandleMessage(RETRO_LOG_INFO, "[FBNeo] samples from %s\n", szAppSamplesPath);
++	}
+ 
+ #ifdef BUILD_SNES
+ 	// Initialize SNES MSU1 path
 --- a/src/burn/drv/sega/d_turbo.cpp
 +++ b/src/burn/drv/sega/d_turbo.cpp
 @@ -208,7 +208,7 @@
