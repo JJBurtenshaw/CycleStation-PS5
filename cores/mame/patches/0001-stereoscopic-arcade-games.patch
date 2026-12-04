@@ -38,7 +38,7 @@ index 365a33ee..56bbe1c9 100644
  	PORT_DIPSETTING(    0x20, DEF_STR( On ) )
  	PORT_DIPUNUSED_DIPLOC( 0x40, 0x40, "SW B:7" )
 diff --git a/src/osd/libretro/libretro-internal/libretro.cpp b/src/osd/libretro/libretro-internal/libretro.cpp
-index 94d4feca..e55a6fdf 100644
+index 94d4feca..31a2b107 100644
 --- a/src/osd/libretro/libretro-internal/libretro.cpp
 +++ b/src/osd/libretro/libretro-internal/libretro.cpp
 @@ -887,6 +887,49 @@ void retro_reset(void)
@@ -73,29 +73,46 @@ index 94d4feca..e55a6fdf 100644
 +   if (!strncmp(name, "contcirc", 8))
 +   {
 +      /* Continental Circus: its two shutters, each the other's opposite while the 3D is on, both shut when it's off;
-+       * the left eye's frame while shutter0 is shut (as seen on the PS5) */
-+      return !shutter0 && !shutter1 ? -1 : shutter0 ? 1 : 0;
++       * the left eye's frame while shutter0 is shut (shutter1 is the left eye's: MAME's contcirc.lay) */
++      return !shutter0 && !shutter1 ? -1 : shutter0 ? 0 : 1;
 +   }
 +   if (strcmp(name, "subroc3d") && strcmp(name, "tceptor2"))
 +      return -1;
-+   /* SubRoc-3D, 3-D Thunder Ceptor II: one line, switching every frame while the 3D is on (held, it's 2D). Thunder
-+    * Ceptor II's left eye is the line's 1 (as seen on the PS5, and as MAME's tceptor2.lay shows it) */
++   /* SubRoc-3D, 3-D Thunder Ceptor II: one line, switching every frame while the 3D is on (held, it's 2D); the left
++    * eye's frame while it's 1 (as MAME's subroc3d.lay and tceptor2.lay show them) */
 +   const s32 line = shutter;
 +   still = line == last ? still + 1 : 0;
 +   last = line;
 +   if (still >= 8)
 +      return -1;
-+   return !strcmp(name, "tceptor2") ? (int)!line : (int)line;
++   return line ? 0 : 1;
 +}
 +
  void retro_run(void)
  {
     bool updated = false;
 diff --git a/src/osd/libretro/libretro-internal/retro_init.cpp b/src/osd/libretro/libretro-internal/retro_init.cpp
-index 855bb7d4..890309aa 100755
+index 855bb7d4..aa0dcfe7 100755
 --- a/src/osd/libretro/libretro-internal/retro_init.cpp
 +++ b/src/osd/libretro/libretro-internal/retro_init.cpp
-@@ -574,6 +574,14 @@ static void Set_Path_Option(void)
+@@ -474,10 +474,12 @@ static void Set_Rotation_Option(int gameRot)
+ 
+    if (norotate)
+    {
+-      if (gameRot & ORIENTATION_FLIP_X)
+-         Add_Option((char*)"-flipx");
+-      else if (gameRot & ORIENTATION_FLIP_Y)
+-         Add_Option((char*)"-flipy");
++      /* StereoStation: each said either way, as MAME's options outlast a game (SubRoc-3D's flip mirrored the game
++       * played after it) */
++      const bool flipx = gameRot & ORIENTATION_FLIP_X;
++      const bool flipy = !flipx && (gameRot & ORIENTATION_FLIP_Y);
++      Add_Option((char*)(flipx ? "-flipx" : "-noflipx"));
++      Add_Option((char*)(flipy ? "-flipy" : "-noflipy"));
+    }
+ }
+ 
+@@ -574,6 +576,14 @@ static void Set_Path_Option(void)
                 slash, CORE_NAME, slash, dir_name[i]);
        }
  

@@ -110,8 +110,10 @@ and Wyvern F-0:
   - `0001`: `retro_glasses_frame_eye` (libretro.cpp) gives each frame's eye from the driver's shutter outputs (both,
     in 2D, once SubRoc-3D's or Thunder Ceptor II's hasn't changed for 8 frames; both when Continental Circus's are
     both shut); each game's 3D switch on by default (its DIP switch: SubRoc-3D's "Screen", Thunder Ceptor II's
-    "Mode", Continental Circus's "3D Effect"); samples looked for in a `samples` folder beside the game's zip first
-    (retro_init.cpp).
+    "Mode", Continental Circus's "3D Effect"); which eye is which as MAME's own layouts for the games show them
+    (`subroc3d.lay`, `tceptor2.lay`, `contcirc.lay`); samples looked for in a `samples` folder beside the game's zip
+    first, and a game's flip said either way, as MAME's options outlast a game (SubRoc-3D's flip mirrored the game
+    played after it) (retro_init.cpp).
   - `0002`: Wyvern F-0's cabinet showed the ground (the background and the ground's sprites) on one monitor and the
     air (your jet, the air's sprites, the score) on another, seen floating over it in a half-silvered mirror. Its
     driver now draws the two apart and makes both eyes from them, the air's layer 4 pixels each way (nearer), into one
