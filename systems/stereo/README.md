@@ -1,6 +1,6 @@
 <!-- StereoStation's README: the README.md of the StereoStation repository (release-station.sh copies it there; its paths
      are from the repository's root). -->
-<p align="center"><img src="systems/stereo/art/station-logo.png" width="240" alt="StereoStation logo"></p>
+<p align="center"><img src="systems/stereo/art/stereostation-logo.png" width="240" alt="StereoStation logo"></p>
 
 # StereoStation-PS5
 

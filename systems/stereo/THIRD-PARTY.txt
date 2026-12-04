@@ -48,7 +48,8 @@ SDL 2 - zlib License - https://www.libsdl.org
 Fonts in assets/fonts - SIL Open Font License 1.1 (notices beside them): Montserrat, Fira Sans, DM Sans,
   Roboto, Noto Sans JP, IBM Plex Mono;
   Tabler Icons - MIT License
-StereoStation's placeholder logo, icon and backgrounds: made by tools/make-station-art.py
+StereoStation's logo (sce_sys/icon0.png, systems/stereo/art/): made with AI image generation (put together by
+  tools/make-station-art.py); its home screen background (pic0.dds, pic1.dds): drawn by tools/make-station-art.py
 3D case model: "Hypnagogia Boundless Dreams Jewel Case" by sodaraptor, CC BY 4.0
   (https://sketchfab.com/3d-models/hypnagogia-boundless-dreams-jewel-case-20e4780167b6441fb364060c79870378),
   its printing replaced with StereoStation's own art
