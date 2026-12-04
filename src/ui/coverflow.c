@@ -69,9 +69,10 @@
 #define SIDE_GAP 400.0f  /* centre to the first neighbour */
 #define STACK_GAP 120.0f /* between further neighbours */
 #define SIDE_SCALE 0.74f
-#if defined(STATION_MD) || defined(SwanStationPS5_CORE_YMIR) || defined(STATION_STEREO)
-#define CASE_SIDE_GAP 440.0f  /* MegaStation's and StereoStation's snap cases (and its boxes, no wider), YmirStation's Saturn
-                               * cases: the first neighbours closer in */
+#if defined(STATION_STEREO)
+#define CASE_SIDE_GAP 390.0f  /* StereoStation's: its cases and boxes, the Disk System's small ones among them, closer in */
+#elif defined(STATION_MD) || defined(SwanStationPS5_CORE_YMIR)
+#define CASE_SIDE_GAP 440.0f  /* MegaStation's snap cases and YmirStation's Saturn cases: the first neighbours closer in */
 #elif defined(STATION_VB)
 #define CASE_SIDE_GAP 480.0f  /* RedStation's boxes, narrower than CycleStation's: closer in, as near the selected one */
 #else
@@ -79,6 +80,8 @@
 #endif
 #if defined(STATION_VB)
 #define CASE_STACK_GAP 110.0f
+#elif defined(STATION_STEREO)
+#define CASE_STACK_GAP 105.0f
 #else
 #define CASE_STACK_GAP 125.0f
 #endif
@@ -916,6 +919,11 @@ static float case_base(void)
     return BOX_SHELF_H * case3d_box_base();
 #endif
     case3d_style(station_case_style()); /* the sizes below are the kind's */
+#if defined(STATION_STEREO)
+    /* StereoStation: no tall jewel cases to leave room for; its snap cases and boxes larger, the tallest (a snap case)
+     * still clear of the title and its tags */
+    return 1.15f; /* (a square case's height over COVER_H: 1 on the other apps' shelves of jewel cases) */
+#endif
     if (station_case_style() != 0)
         return TALL_CASE_H / case3d_max_stretch(); /* DVD cases: the tallest case as tall as a tall case */
 #if defined(STATION_JEWEL_ONLY)
