@@ -553,6 +553,7 @@ static const CoreApi FBNEO = CORE_API("FinalBurn Neo", fb_);
 #endif
 #define APP_CORE (&GEARSYSTEM)
 #include "stereo_rgb.h"
+#include "stereo_titles.h"
 static int stereo_format = RETRO_PIXEL_FORMAT_0RGB1555; /* the core's own: the frames reach the rest as XRGB8888 */
 /* how far the core asks its frames turned (RETRO_ENVIRONMENT_SET_ROTATION: quarter turns anticlockwise): FinalBurn Neo
  * for a vertical arcade game (Wyvern F-0); turned in stereo_frame, before the eyes */
@@ -561,21 +562,7 @@ static unsigned stereo_rotation;
  * and their parent's, tceptor.zip for 3-D Thunder Ceptor II, from the zips themselves) */
 static bool stereo_arcade(const char *path)
 {
-#if !defined(STATION_STEREO_ARCADE)
-    (void)path;
-    return false;
-#endif
-    static const char *const sets[] = {"subroc3d", "tceptor2", "contcirc", "contcircu", "contcircua", "contcircj",
-                                       "wyvernf0", "wyvernf0a"};
-    if (str_icmp(path_ext(path), "zip"))
-        return false;
-    const char *slash = strrchr(path, '/');
-    const char *name = slash ? slash + 1 : path;
-    const size_t len = strlen(name) - 4; /* without ".zip" */
-    for (size_t i = 0; i < sizeof(sets) / sizeof(sets[0]); ++i)
-        if (strlen(sets[i]) == len && !strncasecmp(name, sets[i], len))
-            return true;
-    return false;
+    return stereo_arcade_set(path) != NULL; /* (src/core/stereo_titles.h: only in a STEREO_ARCADE=1 build) */
 }
 
 /* the core for a game: FinalBurn Neo for the arcade's, Mesen for the NES's and the Famicom Disk System's files,
@@ -3684,11 +3671,35 @@ static bool zip_game_unpack(const char *zip, char *out, size_t out_size, char *e
 }
 #endif
 
+#if defined(STATION_STEREO)
+static char stereo_set_path[SwanStationPS5_PATH_MAX]; /* host_set_arcade_set's, for the next host_load */
+
+void host_set_arcade_set(const char *path)
+{
+    str_copy(stereo_set_path, sizeof(stereo_set_path), path ? path : "");
+}
+#endif
+
 bool host_load(const char *game_path, const char *serial, const Paths *paths, const Settings *settings,
                char *error, size_t error_size)
 {
     host_unload();
     host_paths = paths;
+#if defined(STATION_STEREO)
+    /* an arcade game's other ROM set, chosen as it started: played as its own game (its saves its own); kept for a
+     * restart of the same game, never given to another */
+    if (stereo_set_path[0] && game_path && game_path[0])
+    {
+        const StereoArcadeSet *own = stereo_arcade_set(game_path), *chosen = stereo_arcade_set(stereo_set_path);
+        if (own && chosen && !strcmp(own->key, chosen->key))
+        {
+            static char chosen_set[SwanStationPS5_PATH_MAX];
+            str_copy(chosen_set, sizeof(chosen_set), stereo_set_path);
+            SwanStationPS5_log("host: %s: playing its ROM set %s", game_path, chosen_set);
+            game_path = chosen_set;
+        }
+    }
+#endif
 #if defined(STATION_PCE) || defined(STATION_MD) || defined(SwanStationPS5_CORE_YMIR) || defined(STATION_SNES)
     bios_unzip(paths->bios); /* a BIOS zip added since: the core (Ymir looks itself) finds its files */
 #endif

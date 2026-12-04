@@ -2430,6 +2430,60 @@ static void draw_launch_disc(int game, float d, float t)
 
 static bool start_black; /* the frame in which the game starts: all black, with the loading text */
 
+#if defined(STATION_STEREO)
+/* StereoStation: an arcade game's ROM sets beside it (its World, USA, Japanese... releases: one game on the shelf), a
+ * menu of them as it starts, on the best one (the World's, else the USA's) or the one picked last time */
+#define MAX_SETS 8
+static struct
+{
+    bool open;
+    float t;
+    int game, count, choice;
+    int picked_game, picked; /* the last pick: the game's index + 1 (0 none), the set's place */
+    char path[MAX_SETS][SwanStationPS5_PATH_MAX];
+    const char *label[MAX_SETS];
+} V;
+
+/* the game's sets in its folder, best first; how many */
+static int arcade_sets_of(const Game *g)
+{
+    const StereoArcadeSet *own = stereo_arcade_set(g->path);
+    V.count = 0;
+    if (!own)
+        return 0;
+    char dir[SwanStationPS5_PATH_MAX];
+    str_copy(dir, sizeof(dir), g->path);
+    char *slash = strrchr(dir, '/');
+    if (!slash)
+        return 0;
+    *slash = '\0';
+    DIR *d = opendir(dir);
+    if (!d)
+        return 0;
+    const StereoArcadeSet *found[MAX_SETS];
+    struct dirent *e;
+    while ((e = readdir(d)) && V.count < MAX_SETS)
+    {
+        const StereoArcadeSet *set = stereo_arcade_set(e->d_name);
+        if (!set || strcmp(set->key, own->key))
+            continue;
+        int at = V.count++; /* in order of rank */
+        while (at > 0 && found[at - 1]->rank > set->rank)
+        {
+            found[at] = found[at - 1];
+            str_copy(V.path[at], sizeof(V.path[at]), V.path[at - 1]);
+            --at;
+        }
+        found[at] = set;
+        snprintf(V.path[at], sizeof(V.path[at]), "%s/%s", dir, e->d_name);
+    }
+    closedir(d);
+    for (int i = 0; i < V.count; ++i)
+        V.label[i] = found[i]->label;
+    return V.count;
+}
+#endif
+
 /* X on a game: offers Continue when it has a quick-resume save, else starts it. `ask` false: it starts from the
  * beginning, with no Continue box. `silent`: without the click of the button press. */
 static void play_game(int game, bool ask, bool silent)
@@ -2438,6 +2492,20 @@ static void play_game(int game, bool ask, bool silent)
         return;
     const Game *g = &app.library.games[game];
     S.details = false;
+#if defined(STATION_STEREO)
+    host_set_arcade_set(NULL);
+    if (ask && arcade_sets_of(g) >= 2)
+    {
+        /* which release: the one picked last time for this game, else the best (its quick resume isn't offered: a
+         * state of one set doesn't fit another) */
+        V.choice = V.picked_game == game + 1 && V.picked < V.count ? V.picked : 0;
+        V.game = game;
+        V.open = true;
+        if (!silent)
+            sfx_play(SFX_SELECT);
+        return;
+    }
+#endif
     if (ask && app.global.quick_resume && !ra_hardcore() && play_has_resume(g, &S.resume_age))
     {
         /* offer to continue */
@@ -2647,6 +2715,10 @@ static void filter_draw(void)
 
 bool shelf_idle(void)
 {
+#if defined(STATION_STEREO)
+    if (V.open)
+        return false;
+#endif
     return !S.dialog && S.launch_t <= 0.0f && !S.starting && !P.open && !F.open;
 }
 
@@ -2715,7 +2787,11 @@ void shelf_screen(uint32_t pressed)
     }
     /* O pressed with the shelf free: only such a press can start the hold-to-exit */
     const bool circle_on_shelf =
-        (pressed & BIT(BTN_CIRCLE)) && !(S.dialog || S.details || P.open || F.open || S.launch_t > 0.0f);
+        (pressed & BIT(BTN_CIRCLE)) && !(S.dialog || S.details || P.open || F.open || S.launch_t > 0.0f
+#if defined(STATION_STEREO)
+                                         || V.open
+#endif
+                                        );
 
     /* ------------------------------------------------ input */
     if (P.open)
@@ -2728,6 +2804,32 @@ void shelf_screen(uint32_t pressed)
         filter_input(pressed);
         pressed = 0;
     }
+#if defined(STATION_STEREO)
+    if (V.open)
+    {
+        if (pressed & (BIT(BTN_UP) | BIT(BTN_DOWN)))
+        {
+            V.choice = (V.choice + ((pressed & BIT(BTN_DOWN)) ? 1 : V.count - 1)) % V.count;
+            sfx_play(SFX_CLICK);
+        }
+        if (pressed & BIT(BTN_CROSS))
+        {
+            V.open = false;
+            V.picked_game = V.game + 1;
+            V.picked = V.choice;
+            const int game = V.game;
+            play_game(game, false, true); /* (clears the set: it's given after) */
+            host_set_arcade_set(V.choice > 0 ? V.path[V.choice] : NULL);
+            sfx_play(SFX_SELECT);
+        }
+        if (pressed & BIT(BTN_CIRCLE))
+        {
+            V.open = false;
+            sfx_play(SFX_BACK);
+        }
+        pressed = 0;
+    }
+#endif
     if (S.dialog)
     {
         if (pressed & (BIT(BTN_LEFT) | BIT(BTN_RIGHT) | BIT(BTN_UP) | BIT(BTN_DOWN)))
@@ -3373,6 +3475,33 @@ void shelf_screen(uint32_t pressed)
         }
     }
 
+#if defined(STATION_STEREO)
+    /* an arcade game's releases (V) */
+    V.t = fminf(fmaxf(V.t + (V.open ? app.dt : -app.dt) * 8.0f, 0.0f), 1.0f);
+    if (V.t > 0.0f && V.count > 0 && V.game >= 0 && V.game < app.library.count)
+    {
+        const float t = V.t, e = 1.0f - (1.0f - t) * (1.0f - t);
+        draw_rect(0, 0, plat_width(), plat_height(), argb_alpha(0xc0000000u, t));
+        const float w = 760, row = 64, h = 130 + V.count * row + 30, x = CENTER_X - w * 0.5f,
+                    y = plat_height() * 0.5f - h * 0.5f + (1.0f - e) * 40;
+        draw_rrect(x, y, w, h, TH_RADIUS, argb_alpha(TH_CARD, t));
+        text_draw_fit(x + 40, y + 30, 32, FONT_BOLD, argb_alpha(TH_TEXT, t), ALIGN_LEFT, w - 80,
+                      shelf_game_title(&app.library.games[V.game]));
+        text_draw(x + 40, y + 78, 22, FONT_REGULAR, argb_alpha(TH_TEXT_DIM, t), ALIGN_LEFT, tr("Which version?"));
+        for (int i = 0; i < V.count; ++i)
+        {
+            const float ry = y + 120 + i * row;
+            const bool on = i == V.choice;
+            draw_rrect(x + 30, ry, w - 60, row - 10, TH_RADIUS_SMALL, argb_alpha(on ? TH_ROW_SELECTED : TH_PILL, t));
+            if (on)
+                draw_rrect_outline(x + 30, ry, w - 60, row - 10, TH_RADIUS_SMALL, 3, argb_alpha(TH_FOCUS, t));
+            text_draw(x + 56, ry + 13, 26, FONT_BOLD, argb_alpha(TH_TEXT, t), ALIGN_LEFT, tr(V.label[i]));
+            const char *slash = strrchr(V.path[i], '/');
+            text_draw(x + w - 56, ry + 16, 20, FONT_REGULAR, argb_alpha(TH_TEXT_DIM, t), ALIGN_RIGHT,
+                      slash ? slash + 1 : V.path[i]);
+        }
+    }
+#endif
     picker_draw();
     filter_draw();
     if (start_black)

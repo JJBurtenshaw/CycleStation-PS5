@@ -241,6 +241,15 @@ elif [[ $SYSTEM == md ]] && grep -q -- '--md' tools/make-art-index.py 2>/dev/nul
         python3 tools/make-art-index.py --md ||
             echo "warning: the lists couldn't be written; covers still come by exact name (run again later to add them)"
     fi
+elif [[ $SYSTEM == stereo ]] && grep -q -- '--stereo' tools/make-art-index.py 2>/dev/null; then
+    step "StereoStation picture lists (Master System, NES, Disk System, arcade)"
+    if [[ -s assets/sms-boxarts-index.txt && -s assets/nes-boxarts-index.txt && -s assets/fds-boxarts-index.txt &&
+          -s assets/fbneo-boxarts-index.txt ]]; then
+        echo "already there"
+    else
+        python3 tools/make-art-index.py --stereo ||
+            echo "warning: the lists couldn't be written; covers still come by exact name (run again later to add them)"
+    fi
 elif [[ $SYSTEM == saturn ]] && grep -q -- '--saturn' tools/make-art-index.py 2>/dev/null; then
     step "Saturn picture lists"
     if [[ -s assets/saturn-boxarts-index.txt ]]; then

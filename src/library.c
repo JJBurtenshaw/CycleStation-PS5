@@ -136,6 +136,17 @@ static void extract_serial(const char *name, char *serial, size_t size)
  * "Chrono Cross (USA) (Disc 1)"      -> "Chrono Cross (USA)" */
 static void clean_title(const char *raw, char *out, size_t size)
 {
+#if defined(STATION_STEREO)
+    {
+        /* an arcade game: its name, not its zip's short code */
+        const StereoTitleInfo *info = stereo_title_info(raw);
+        if (info && info->name)
+        {
+            str_copy(out, size, info->name);
+            return;
+        }
+    }
+#endif
     char buf[256];
     str_copy(buf, sizeof(buf), raw);
     char *dot = strrchr(buf, '.');
@@ -387,6 +398,20 @@ int library_media(const Game *g)
     return 1; /* .cue, .chd, .m3u...: a CD */
 #elif defined(STATION_MD)
     return g && g->path[0] ? library_media_of_path(g->path) : LIBRARY_MD_CART;
+#elif defined(STATION_STEREO)
+    /* by what the game is (src/core/stereo_titles.h: every game the shelf shows is there), else by its file */
+    if (!g)
+        return LIBRARY_STEREO_SMS;
+    const StereoTitleInfo *info = stereo_title_info(g->path);
+    if (info)
+        return !strcmp(info->platform, "Arcade")                ? LIBRARY_STEREO_ARCADE
+               : !strcmp(info->platform, "Famicom Disk System") ? LIBRARY_STEREO_FDS
+               : !strcmp(info->platform, "Master System")       ? LIBRARY_STEREO_SMS
+                                                                : LIBRARY_STEREO_NES;
+    const char *ext = path_ext(g->path);
+    return !str_icmp(ext, "fds")                                                     ? LIBRARY_STEREO_FDS
+           : !str_icmp(ext, "nes") || !str_icmp(ext, "unf") || !str_icmp(ext, "unif") ? LIBRARY_STEREO_NES
+                                                                                     : LIBRARY_STEREO_SMS;
 #else
     (void)g;
     return 0;
@@ -1424,6 +1449,20 @@ static void scan_root(Library *lib, const char *root)
         int rank = image_rank(entries[i]);
         if (rank == 0 || (rank == 1 && root_has_sheet))
             continue;
+#if defined(STATION_STEREO)
+        {
+            /* an arcade game's other ROM sets: one game, its best set beside it (the others are offered as it starts) */
+            const StereoArcadeSet *set = stereo_arcade_set(entries[i]);
+            bool better = false;
+            for (int k = 0; set && k < n && !better; ++k)
+            {
+                const StereoArcadeSet *other = k != i ? stereo_arcade_set(entries[k]) : NULL;
+                better = other && !strcmp(other->key, set->key) && other->rank < set->rank;
+            }
+            if (better)
+                continue;
+        }
+#endif
         Game *g = add_game(lib);
         if (!g)
             break; /* the library is full */

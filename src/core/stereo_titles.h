@@ -57,6 +57,7 @@ typedef struct
     const char *platform;
     const char *tech;
     const char *about;
+    const char *name; /* an arcade game's name (its zip's is a short code); NULL: the file's name is the name */
 } StereoTitleInfo;
 
 static inline const StereoTitleInfo *stereo_title_info(const char *path)
@@ -117,15 +118,19 @@ static inline const StereoTitleInfo *stereo_title_info(const char *path)
 #if defined(STATION_STEREO_ARCADE)
         {"subroc3d", "Sega", 1982, "Arcade", "Shutter viewer (cabinet)",
          "A submarine shooter, the first video game in stereoscopic 3D: torpedo the ships and planes in sight of your "
-         "periscope."},
+         "periscope.",
+         "SubRoc-3D"},
         {"tceptor2", "Namco", 1986, "Arcade", "LCD shutter goggles",
-         "Thunder Ceptor's 3D sequel: fly low over the land and on into space, shooting the waves of enemies."},
+         "Thunder Ceptor's 3D sequel: fly low over the land and on into space, shooting the waves of enemies.",
+         "3-D Thunder Ceptor II"},
         {"contcirc", "Taito", 1987, "Arcade", "LCD shutter glasses",
          "A Formula One racer: overtake enough cars before each checkpoint to stay in the race, around the season's "
-         "tracks."},
+         "tracks.",
+         "Continental Circus"},
         {"wyvernf0", "Taito", 1985, "Arcade", "Two monitors and a mirror",
          "A vertically scrolling shooter. Its cabinet mixed two monitors in a half-silvered mirror: the ground below, "
-         "your jet and the air's enemies floating over it."},
+         "your jet and the air's enemies floating over it.",
+         "Wyvern F-0"},
 #endif
     };
 #undef SEGASCOPE
@@ -153,6 +158,50 @@ static inline const StereoTitleInfo *stereo_title_info(const char *path)
         if (strstr(flat, INFO[i].key))
             return &INFO[i];
     }
+    return NULL;
+}
+
+/* An arcade game's ROM sets (FinalBurn Neo's zip names): one game on the shelf (its best set beside it there: the
+ * World's, else the USA's, else the latest revision), and the others offered as it starts. */
+typedef struct
+{
+    const char *set;   /* the zip's name, without .zip */
+    const char *key;   /* its game's (StereoTitleInfo's key) */
+    const char *label; /* in the menu that offers them */
+    int rank;          /* 0 first: the one the shelf shows and the menu starts on */
+} StereoArcadeSet;
+
+static inline const StereoArcadeSet *stereo_arcade_set(const char *path)
+{
+#if defined(STATION_STEREO_ARCADE)
+    static const StereoArcadeSet SETS[] = {
+        {"subroc3d", "subroc3d", "World", 0},
+        {"tceptor2", "tceptor2", "World", 0},
+        {"contcirc", "contcirc", "World", 0},
+        {"contcircu", "contcirc", "USA", 1},
+        {"contcircua", "contcirc", "USA (alternate)", 2},
+        {"contcircj", "contcirc", "Japan", 3},
+        {"wyvernf0", "wyvernf0", "Rev 1", 0},
+        {"wyvernf0a", "wyvernf0", "First release", 1},
+    };
+    const char *base = strrchr(path, '/');
+    base = base ? base + 1 : path;
+    const char *dot = strrchr(base, '.');
+    if (!dot || (strcmp(dot, ".zip") && strcmp(dot, ".ZIP")))
+        return NULL;
+    const size_t len = (size_t)(dot - base);
+    for (size_t i = 0; i < sizeof(SETS) / sizeof(SETS[0]); ++i)
+        if (strlen(SETS[i].set) == len)
+        {
+            size_t k = 0;
+            while (k < len && tolower((unsigned char)base[k]) == SETS[i].set[k])
+                ++k;
+            if (k == len)
+                return &SETS[i];
+        }
+#else
+    (void)path;
+#endif
     return NULL;
 }
 
