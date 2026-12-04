@@ -541,8 +541,9 @@ static float flow_y(void)
 
 /* DuckStation's name for the disc when its database knows it, else the file or folder name */
 #if defined(STATION_STEREO)
-/* StereoStation: a TOSEC name's date and publisher left out of the title shown ("Rad Racer (1987-10)(Nintendo)(US)":
- * "Rad Racer (US)"), and its language and dump tags ("(en)", "[!]", "[h1]"); its region kept, as No-Intro's is */
+/* StereoStation: a game's name without its file name's tags: No-Intro's and TOSEC's "(Japan)", "(En)", "(Rev 1)",
+ * "(Famicom 3D System)", "(1987-10)(Nintendo)(US)", GoodTools' "[!]"... ("Highway Star (Japan) (En) (Famicom 3D System)":
+ * "Highway Star"). The region is the pill under it */
 static const char *tosec_title(const char *title)
 {
     static char out[4][160];
@@ -550,46 +551,29 @@ static const char *tosec_title(const char *title)
     char *o = out[next];
     next = (next + 1) % 4;
     size_t n = 0;
-    bool after_date = false; /* the group after the date: the publisher */
     for (const char *p = title; *p && n + 1 < sizeof(out[0]);)
     {
         if (*p == '(' || *p == '[')
         {
-            const char close = *p == '(' ? ')' : ']';
-            const char *end = strchr(p, close);
+            const char *end = strchr(p, *p == '(' ? ')' : ']');
             if (end)
             {
-                const size_t len = (size_t)(end - p - 1);
-                const bool date = *p == '(' && len >= 4 && isdigit((unsigned char)p[1]) && isdigit((unsigned char)p[2]) &&
-                                  isdigit((unsigned char)p[3]) && isdigit((unsigned char)p[4]);
-                const bool lang = *p == '(' && len == 2 && islower((unsigned char)p[1]) && islower((unsigned char)p[2]);
-                if (*p == '[' || date || lang || after_date)
-                {
-                    after_date = date;
-                    p = end + 1; /* (the spaces round it kept: doubled ones closed below) */
-                    continue;
-                }
-                after_date = false;
+                p = end + 1; /* (the spaces round it kept: doubled ones closed below) */
+                continue;
             }
         }
         o[n++] = *p++;
     }
     o[n] = '\0';
-    /* doubled spaces (a group left out between two words) made one, the end's trimmed */
+    /* doubled spaces made one, the ends trimmed (and a dash or comma left dangling at the end) */
     for (char *d = o; (d = strstr(d, "  ")) != NULL;)
         memmove(d, d + 1, strlen(d)), --n;
-    while (n > 0 && o[n - 1] == ' ')
+    while (n > 0 && (o[n - 1] == ' ' || o[n - 1] == '-' || o[n - 1] == ','))
         o[--n] = '\0';
-    /* "Rad Racer(US)" (the date's group left a gap closed): a space before a group */
-    char *q = o;
-    while ((q = strchr(q + 1, '(')) != NULL)
-        if (q[-1] != ' ' && n + 1 < sizeof(out[0]))
-        {
-            memmove(q + 1, q, strlen(q) + 1);
-            *q = ' ';
-            ++n;
-        }
-    return o[0] ? o : title;
+    char *start = o;
+    while (*start == ' ')
+        ++start;
+    return start[0] ? start : title;
 }
 #endif
 
