@@ -55,6 +55,11 @@ void plat_draw_view(int view)
     (void)view;
 }
 
+int plat_height(void)
+{
+    return 720; /* the picture's (H) */
+}
+
 void plat_asset_path(char *out, size_t size, const char *relative)
 {
     snprintf(out, size, "%s/%s", assets, relative);

@@ -158,7 +158,7 @@ checkout() {
             git -C "$dir" -c advice.detachedHead=false checkout --quiet --detach "$commit"
         fi
     fi
-    echo "using $(git -C "$dir" log -1 --format='%%h %%s')"
+    echo "using $(git -C "$dir" log -1 --format='%h %s')"
 }
 checkout Gearsystem "$GEARSYSTEM_SOURCE" https://github.com/drhelius/Gearsystem.git "$GEARSYSTEM_COMMIT"
 checkout Mesen "$MESEN_SOURCE" https://github.com/SourMesen/Mesen.git "$MESEN_COMMIT"
