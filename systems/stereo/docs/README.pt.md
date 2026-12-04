@@ -66,7 +66,7 @@ liga o 3D por você, mantendo a própria opção de 3D do jogo ativada na memór
 | Attack Animal Gakuen | Famicom | nada mais: em 3D desde o início |
 | Cosmic Epsilon | Famicom | nada mais: em 3D desde o início |
 | Falsion | Famicom Disk System | nada mais: "3 Dimension Play" já vem escolhido na tela de título |
-| Highway Star (o Rad Racer japonês) | Famicom | o 3D do jogo é ligado com Select durante uma corrida: o StereoStation mantém a opção de 3D (`$E0`) ligada enquanto há uma corrida (`$33` vale 1) e desligada entre as corridas, onde os menus e o mapa da pista sairiam com defeito com ela ligada |
+| Highway Star (o Rad Racer japonês) | Famicom | o 3D do jogo é ligado com Select durante uma corrida: o StereoStation mantém a opção de 3D (`$E0`) ligada enquanto há uma corrida (`$33` diferente de 0: 1 na largada, 2 durante a corrida) e desligada entre as corridas, onde os menus e o mapa da pista sairiam com defeito com ela ligada |
 | JJ (Tobidase Daisakusen Part II) | Famicom | o 3D do jogo é ligado com Select: o StereoStation mantém a opção de 3D (`$2A`) ligada desde o início; a tela de título e a demonstração não mudam |
 | Famicom Grand Prix II: 3D Hot Rally | Famicom Disk System | o 3D do jogo é ligado com Select durante uma corrida: o StereoStation mantém as duas opções de 3D (`$32`, `$33`) ligadas |
 | Fuuun Shourin Ken: Ankoku no Maou | Famicom Disk System | o 3D é escolhido segurando A ao apertar Start na tela de título: o StereoStation mantém a opção de 3D (`$C6`) ligada desde o início; a introdução, a tela de título e as telas da história não mudam |
@@ -87,7 +87,7 @@ quadros depois de o jogo sair do modo 3D, a imagem volta para os dois olhos, em 
 | Jogo | Sistema | O que o StereoStation faz |
 |---|---|---|
 | 3-D WorldRunner | NES | o 3D do jogo é ligado com Select: o StereoStation mantém a opção de 3D (`$2A`) ligada desde o início; os quadros vermelhos e azuis vão cada um para o seu olho, em cinza |
-| Rad Racer | NES | o 3D do jogo é ligado com Select durante uma corrida: o StereoStation o mantém ligado durante as corridas (`$E0` enquanto `$33` vale 1), como no Highway Star; os quadros vermelhos e azuis vão cada um para o seu olho, em cinza. O Rad Racer II não tem 3D e fica como está |
+| Rad Racer | NES | o 3D do jogo é ligado com Select durante uma corrida: o StereoStation o mantém ligado durante as corridas (`$E0` enquanto `$33` for diferente de 0), como no Highway Star; os quadros vermelhos e azuis vão cada um para o seu olho, em cinza. O Rad Racer II não tem 3D e fica como está |
 | Tobidase Daisakusen | Famicom Disk System | como o 3-D WorldRunner, que ele é: `$2A` mantido ligado, os quadros vermelhos e azuis para cada olho, em cinza |
 
 ### Orb-3D: o efeito Pulfrich
@@ -108,7 +108,8 @@ headset, numa TV 3D e com as vistas anáglifas.
 
 Todos os outros jogos de Master System, NES, Famicom e Famicom Disk System rodam como sempre, em 2D (a mesma imagem nos
 dois olhos no headset). Os jogos de Disk System pedem um lado do disquete de vez em quando: o Mesen coloca o lado que o
-jogo pede.
+jogo pede. O carregamento e as trocas de disquete ficam dez vezes mais rápidos: as telas de carregamento passam num
+instante (Configurações > Sistema > Carregamento rápido do disquete).
 
 ## As vistas 3D
 
@@ -121,6 +122,11 @@ Configurações > Imagem > Vista 3D escolhe como os dois olhos chegam até você
 | **Óculos vermelho/ciano**, **Óculos vermelho/azul** | óculos anáglifos | os dois olhos ao mesmo tempo, em 3D |
 | **TV 3D** | uma TV ou monitor 3D no modo lado a lado | os dois olhos lado a lado, cada um na sua metade da tela |
 | **Olhos cruzados** | os seus próprios olhos | os dois lado a lado, a imagem do olho direito à esquerda: cruze os olhos até elas se juntarem. Não recomendado, pois cansa a vista |
+
+**Alinhamento dos olhos** (Configurações > Imagem) afasta (+) ou aproxima (−) as imagens dos dois olhos, um pixel por
+vez, no headset e na TV. O 3D de um jogo foi feito para uma TV pequena do outro lado da sala; no headset ou numa tela
+grande, o cenário pode parecer duplicado. Ajuste pelo menu do jogo, com o jogo rodando, até o cenário se alinhar: cada
+jogo guarda o seu.
 
 Com Usar o PS VR2 ligado, o 3D é o do headset: a Vista 3D fica bloqueada e a TV mostra a imagem 2D. Desligue Usar o PS
 VR2 para escolher de novo uma vista para a TV.
@@ -168,7 +174,7 @@ Estante em 3D, Fundo). Desligue o headset e o jogo continua na TV.
 /data/StereoStation/
 ├── games/                    os seus jogos, todos juntos ou em pastas suas
 ├── bios/                     disksys.rom, para os jogos de Famicom Disk System
-├── saves/                    saves de bateria: <jogo>.sav
+├── saves/                    saves de bateria: <jogo>.sav; o que um jogo de Disk System grava no disquete: <jogo>.ips
 ├── saves-export/             saves exportados pela tela Saves (.sav)
 ├── import/                   saves .sav para importar
 ├── states/                   save states
@@ -218,12 +224,18 @@ Cada um tem a sua fonte: Space Grotesk, Outfit, Tomorrow e Jura.
 |---|---|---|
 | Direcional (ou o analógico esquerdo) | direcional | direcional |
 | X, Círculo | 1, 2 | B, A |
-| Create | | Select |
-| Options | Pause (no console) | Start |
+| Create | Pause (no console) | Select |
+| Options | 1 (os jogos começam com ele) | Start |
 
 **Durante um jogo**, segure o touchpad e aperte: R2 avanço rápido, Quadrado captura de tela, Triângulo iniciar/pausar o
 cronômetro, Círculo zerá-lo. O menu do jogo (save states, configurações) abre com os botões escolhidos em Configurações >
 Controles > Menu do jogo. No headset, segure Options por um segundo para trazer a tela à sua frente.
+
+## Saves
+
+Nenhum dos jogos 3D tem save de bateria, mas um jogo de Disk System pode gravar no próprio disquete: os recordes e
+pontuações que alguns guardam. O Mesen guarda essas gravações ao lado dos saves, como `<jogo>.ips` (as mudanças no
+disquete), e as coloca de volta no disquete na próxima vez que o jogo começa. Os save states funcionam em todos os jogos.
 
 ## Também no app
 

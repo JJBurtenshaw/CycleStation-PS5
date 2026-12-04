@@ -535,8 +535,8 @@ static const CoreApi *stereo_core_for(const char *path)
 /* The 3D games that start in 2D, put in 3D as soon as they can be (Settings has no switch: StereoStation is for their
  * 3D). Found by the game's file name, as the shelf shows it; each game's RAM flag found on the PC
  * (tests/stereo_cores_test.c: STEREO_RAM before and after the game's own switch, STEREO_POKE to check it):
- *  - Rad Racer and Highway Star: Select during a race; $E0 ($FF: 3D), only while $33 is 1 (a race: the menus and the
- *    course map draw garbage with it set)
+ *  - Rad Racer and Highway Star: Select during a race; $E0 ($FF: 3D), only while $33 isn't 0 (a race: 1 as it starts,
+ *    2 while driving; 0 for the menus and the course map, which draw garbage with it set)
  *  - 3-D WorldRunner, Tobidase Daisakusen and JJ (Tobidase Daisakusen Part II): Select during play; $2A 1 (the title
  *    and the demo are unaffected)
  *  - Famicom Grand Prix II: 3D Hot Rally: Select during a race; $32 and $33 1
@@ -548,13 +548,14 @@ typedef struct
 {
     const char *name, *except; /* in the file's name (lower case, '_' as ' '), and not with `except` */
     int addr, value, addr2;    /* the RAM kept at `value` (and addr2 too, if not -1); addr -1: none */
-    int if_addr, if_value;     /* only while the RAM at if_addr is if_value (else 0); -1: always */
+    int if_addr, if_value;     /* only while the RAM at if_addr is if_value, or isn't 0 if if_value is -1 (else 0);
+                                * if_addr -1: always */
     int hold_frames;           /* buttons 1 and 2 held this many frames from the start */
     int delay;                 /* Pulfrich: the right eye this many frames behind */
 } StereoGame;
 static const StereoGame STEREO_GAMES[] = {
-    {"rad racer", " ii", 0xE0, 0xFF, -1, 0x33, 1, 0, 0},
-    {"highway star", NULL, 0xE0, 0xFF, -1, 0x33, 1, 0, 0},
+    {"rad racer", " ii", 0xE0, 0xFF, -1, 0x33, -1, 0, 0},
+    {"highway star", NULL, 0xE0, 0xFF, -1, 0x33, -1, 0, 0},
     {"worldrunner", NULL, 0x2A, 1, -1, -1, 0, 0, 0},
     {"world runner", NULL, 0x2A, 1, -1, -1, 0, 0, 0},
     {"tobidase daisakusen", NULL, 0x2A, 1, -1, -1, 0, 0, 0}, /* (Part II, JJ, too) */
@@ -628,7 +629,8 @@ static void stereo_game_frame(void)
     if (!ram || (size_t)g->addr >= size || (g->addr2 >= 0 && (size_t)g->addr2 >= size) ||
         (g->if_addr >= 0 && (size_t)g->if_addr >= size))
         return;
-    const uint8_t v = g->if_addr >= 0 && ram[g->if_addr] != g->if_value ? 0 : (uint8_t)g->value;
+    const bool off = g->if_addr >= 0 && (g->if_value < 0 ? !ram[g->if_addr] : ram[g->if_addr] != g->if_value);
+    const uint8_t v = off ? 0 : (uint8_t)g->value;
     ram[g->addr] = v;
     if (g->addr2 >= 0)
         ram[g->addr2] = v;
@@ -1789,15 +1791,19 @@ static void apply_snes_options(const Settings *s)
 #elif defined(STATION_STEREO)
 /* StereoStation: Gearsystem's SegaScope 3-D Glasses always give both eyes, side by side, untouched (the TV's view and
  * the headset are src/core/stereo_rgb.c's); Mesen's own defaults (its Famicom 3D System's eye: cores/mesen/patches) */
+static void stereo_refresh(void);
 static void apply_stereo_options(const Settings *s)
 {
-    (void)s;
     set_option("gearsystem_glasses", "Side by Side (Full)");
     set_option("gearsystem_glasses_swap", "Disabled");
     set_option("gearsystem_aspect_ratio", "4:3 DAR"); /* each eye's picture as on a TV, whatever the game's width */
     set_option("gearsystem_hide_left_bar", "Auto"); /* the blank column a game keeps at its left (to hide its
                                                     * scrolling) cut off: the picture clean to its edges, in 3D */
     set_option("mesen_fdsautoinsertdisk", "enabled"); /* Disk System games: the side the game asks for, put in for you */
+    /* their loading and disk changes at ten times the speed (Mesen runs 10 frames for each one shown meanwhile) */
+    set_option("mesen_fdsfastforwardload", s->fds_fast_load ? "enabled" : "disabled");
+    if (stereo_rgb_set_shift(s->stereo_shift))
+        stereo_refresh(); /* the eyes moved: shown at once, paused too */
 }
 #elif defined(STATION_VB)
 /* RedStation: Beetle VB's options (libretro.cpp, check_variables). The accurate CPU (its pipeline timed instruction by
@@ -2709,9 +2715,10 @@ static const void *stereo_frame(const void *data, unsigned *width, unsigned *hei
     return tv;
 }
 
-void host_stereo_view(int view)
+/* the TV's picture made again from the eyes (a new view, or the eyes moved), paused or not */
+static void stereo_refresh(void)
 {
-    if (!stereo_rgb_set_view(view) || !loaded || !frame_data)
+    if (!loaded || !frame_data)
         return;
     unsigned w, h;
     size_t p;
@@ -2723,6 +2730,12 @@ void host_stereo_view(int view)
     frame_h = h;
     frame_pitch = p;
     frame_fresh = true;
+}
+
+void host_stereo_view(int view)
+{
+    if (stereo_rgb_set_view(view))
+        stereo_refresh();
 }
 
 #if defined(STATION_VR)
@@ -3000,6 +3013,23 @@ static int16_t RETRO_CALLCONV input_state_cb(unsigned port, unsigned device, uns
             return (int16_t)(b & 0xffff);
         return id < 16 ? (int16_t)((b >> id) & 1) : 0;
     }
+#endif
+#if defined(STATION_STEREO)
+        if (core == &GEARSYSTEM)
+        {
+            /* The Master System's pad has no Start: its games start with button 1. Options is button 1, Create the
+             * console's Pause button (Gearsystem's Start). Gearsystem's Select is the console's Reset: never sent */
+            const uint32_t start = 1u << RETRO_DEVICE_ID_JOYPAD_START, select = 1u << RETRO_DEVICE_ID_JOYPAD_SELECT;
+            const uint32_t in = p->buttons & 0xffff;
+            uint32_t b = in & ~(start | select);
+            if (in & start)
+                b |= 1u << RETRO_DEVICE_ID_JOYPAD_B;
+            if (in & select)
+                b |= start;
+            if (id == RETRO_DEVICE_ID_JOYPAD_MASK)
+                return (int16_t)b;
+            return id < 16 ? (int16_t)((b >> id) & 1) : 0;
+        }
 #endif
         if (id == RETRO_DEVICE_ID_JOYPAD_MASK)
             return (int16_t)(p->buttons & 0xffff);
@@ -4103,6 +4133,14 @@ static void apply_devices_for(bool analog)
                                gun_device == 2 ? "Justifier" : "Menacer");
         return;
     }
+#elif defined(STATION_STEREO)
+    /* the console's own pad in both ports, for both cores: Gearsystem's Master System pad (its joypad subclass 0) and
+     * Mesen's standard controller (the same number). Not the analog default below: to Gearsystem, analog subclass 1 is
+     * the Sports Pad, a trackball (the D-pad did nothing) */
+    (void)analog;
+    for (unsigned port = 0; port < 2u; ++port)
+        core->set_controller_port_device(port, RETRO_DEVICE_SUBCLASS(RETRO_DEVICE_JOYPAD, 0));
+    return;
 #elif defined(STATION_VB)
     if (core == &BEETLE_VB)
     {

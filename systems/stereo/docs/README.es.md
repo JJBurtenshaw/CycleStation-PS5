@@ -67,7 +67,7 @@ todos se juegan en 3D.
 | Attack Animal Gakuen | Famicom | nada más: en 3D desde el principio |
 | Cosmic Epsilon | Famicom | nada más: en 3D desde el principio |
 | Falsion | Famicom Disk System | nada más: "3 Dimension Play" ya está elegido en su pantalla de título |
-| Highway Star (el Rad Racer japonés) | Famicom | el 3D del juego se activa con Select durante una carrera: StereoStation mantiene su opción de 3D (`$E0`) activada mientras hay una carrera (`$33` vale 1) y desactivada entre carreras, donde los menús y el mapa del circuito se verían mal con ella |
+| Highway Star (el Rad Racer japonés) | Famicom | el 3D del juego se activa con Select durante una carrera: StereoStation mantiene su opción de 3D (`$E0`) activada mientras hay una carrera (`$33` distinto de 0: 1 en la salida, 2 durante la carrera) y desactivada entre carreras, donde los menús y el mapa del circuito se verían mal con ella |
 | JJ (Tobidase Daisakusen Part II) | Famicom | el 3D del juego se activa con Select: StereoStation mantiene su opción de 3D (`$2A`) activada desde el principio; el título y la demo no cambian |
 | Famicom Grand Prix II: 3D Hot Rally | Famicom Disk System | el 3D del juego se activa con Select durante una carrera: StereoStation mantiene activadas sus dos opciones de 3D (`$32`, `$33`) |
 | Fuuun Shourin Ken: Ankoku no Maou | Famicom Disk System | su 3D se elige manteniendo A al pulsar Start en la pantalla de título: StereoStation mantiene su opción de 3D (`$C6`) activada desde el principio; la introducción, el título y las pantallas de la historia no cambian |
@@ -88,7 +88,7 @@ anaglifo. Unos fotogramas después de que el juego salga de su modo 3D, la image
 | Juego | Sistema | Qué hace StereoStation |
 |---|---|---|
 | 3-D WorldRunner | NES | el 3D del juego se activa con Select: StereoStation mantiene su opción de 3D (`$2A`) activada desde el principio; los fotogramas rojos y azules van cada uno a su ojo, en gris |
-| Rad Racer | NES | el 3D del juego se activa con Select durante una carrera: StereoStation lo mantiene activado durante las carreras (`$E0` mientras `$33` vale 1), como en Highway Star; los fotogramas rojos y azules van cada uno a su ojo, en gris. Rad Racer II no tiene 3D y se deja como está |
+| Rad Racer | NES | el 3D del juego se activa con Select durante una carrera: StereoStation lo mantiene activado durante las carreras (`$E0` mientras `$33` sea distinto de 0), como en Highway Star; los fotogramas rojos y azules van cada uno a su ojo, en gris. Rad Racer II no tiene 3D y se deja como está |
 | Tobidase Daisakusen | Famicom Disk System | como 3-D WorldRunner, que es lo que es: `$2A` mantenido activado, los fotogramas rojos y azules a cada ojo, en gris |
 
 ### Orb-3D: el efecto Pulfrich
@@ -109,7 +109,8 @@ funciona en el visor, en una TV 3D y con las vistas anaglifo.
 
 Todos los demás juegos de Master System, NES, Famicom y Famicom Disk System funcionan como siempre, en 2D (la misma imagen
 en los dos ojos en el visor). Los juegos de Disk System piden de vez en cuando una cara del disquete: Mesen pone la que
-el juego pide.
+el juego pide. Sus cargas y sus cambios de disquete van diez veces más rápido: las pantallas de carga pasan en un momento
+(Configuración > Sistema > Carga rápida del disquete).
 
 ## Las vistas 3D
 
@@ -122,6 +123,11 @@ Configuración > Pantalla > Vista 3D elige cómo te llegan los dos ojos:
 | **Gafas rojo/cian**, **Gafas rojo/azul** | gafas anaglifo | los dos ojos a la vez, en 3D |
 | **TV 3D** | una TV o monitor 3D en modo lado a lado | los dos ojos lado a lado, cada uno en su mitad de la pantalla |
 | **Ojos cruzados** | tus propios ojos | los dos lado a lado, la imagen del ojo derecho a la izquierda: cruza los ojos hasta que se junten. No recomendado, porque cansa la vista |
+
+**Alineación de los ojos** (Configuración > Pantalla) separa (+) o junta (−) las imágenes de los dos ojos, píxel a
+píxel, en el visor y en la TV. El 3D de un juego está hecho para una TV pequeña al otro lado de la habitación; en el visor
+o en una pantalla grande, su fondo puede verse doble. Ajústalo desde el menú del juego mientras juegas, hasta que el fondo
+se alinee: cada juego guarda el suyo.
 
 Con Usar PS VR2 activado, el 3D es el del visor: Vista 3D se bloquea y la TV muestra la imagen 2D. Desactiva Usar PS VR2
 para volver a elegir una vista para la TV.
@@ -169,7 +175,7 @@ en la TV.
 /data/StereoStation/
 ├── games/                    tus juegos, todos juntos o en carpetas tuyas
 ├── bios/                     disksys.rom, para los juegos de Famicom Disk System
-├── saves/                    partidas guardadas con pila: <juego>.sav
+├── saves/                    partidas guardadas con pila: <juego>.sav; lo que un juego de Disk System escribe en su disquete: <juego>.ips
 ├── saves-export/             partidas exportadas desde la pantalla Partidas guardadas (.sav)
 ├── import/                   partidas .sav para importar
 ├── states/                   estados guardados
@@ -219,13 +225,20 @@ Cada uno tiene su propia fuente: Space Grotesk, Outfit, Tomorrow y Jura.
 |---|---|---|
 | Cruceta (o el stick izquierdo) | cruceta | cruceta |
 | Equis, Círculo | 1, 2 | B, A |
-| Create | | Select |
-| Options | Pausa (en la consola) | Start |
+| Create | Pausa (en la consola) | Select |
+| Options | 1 (los juegos empiezan con él) | Start |
 
 **Durante una partida**, mantén el panel táctil y pulsa: R2 avance rápido, Cuadrado captura, Triángulo iniciar/pausar el
 cronómetro, Círculo ponerlo a cero. El menú del juego (estados guardados, configuración) se abre con los botones elegidos
 en Configuración > Controles > Menú del juego. En el visor, mantén Options un segundo para traer la pantalla delante de
 ti.
+
+## Partidas guardadas
+
+Ninguno de los juegos 3D tiene partida guardada con pila, pero un juego de Disk System puede escribir en su propio
+disquete: las puntuaciones y récords que algunos guardan. Mesen guarda esas escrituras junto a las partidas, como
+`<juego>.ips` (los cambios del disquete), y las vuelve a poner en el disquete la próxima vez que empieza el juego. Los
+estados guardados funcionan en todos los juegos.
 
 ## También en la app
 

@@ -68,7 +68,7 @@ switches it on for you, by keeping the game's own 3D setting set in its memory, 
 | Attack Animal Gakuen | Famicom | nothing more: in 3D from the start |
 | Cosmic Epsilon | Famicom | nothing more: in 3D from the start |
 | Falsion | Famicom Disk System | nothing more: "3 Dimension Play" is already chosen on its title screen |
-| Highway Star (Japan's Rad Racer) | Famicom | the game's 3D is switched with Select during a race: StereoStation keeps its 3D setting (`$E0`) on while a race runs (`$33` is 1) and off between races, where the menus and the course map would draw garbage with it on |
+| Highway Star (Japan's Rad Racer) | Famicom | the game's 3D is switched with Select during a race: StereoStation keeps its 3D setting (`$E0`) on while a race runs (`$33` isn't 0: 1 as it starts, 2 while driving) and off between races, where the menus and the course map would draw garbage with it on |
 | JJ (Tobidase Daisakusen Part II) | Famicom | the game's 3D is switched with Select: StereoStation keeps its 3D setting (`$2A`) on from the start; the title and the demo are unaffected |
 | Famicom Grand Prix II: 3D Hot Rally | Famicom Disk System | the game's 3D is switched with Select during a race: StereoStation keeps both its 3D settings (`$32`, `$33`) on |
 | Fuuun Shourin Ken: Ankoku no Maou | Famicom Disk System | its 3D is chosen by holding A while pressing Start on the title screen: StereoStation keeps its 3D setting (`$C6`) on from the start; the intro, title and story screens are unaffected |
@@ -89,7 +89,7 @@ after the game leaves its 3D mode, the picture goes back to both eyes, in colour
 | Game | System | What StereoStation does |
 |---|---|---|
 | 3-D WorldRunner | NES | the game's 3D is switched with Select: StereoStation keeps its 3D setting (`$2A`) on from the start; the red and blue frames go to each eye, in grey |
-| Rad Racer | NES | the game's 3D is switched with Select during a race: StereoStation keeps it on during races (`$E0` while `$33` is 1), as for Highway Star; the red and blue frames go to each eye, in grey. Rad Racer II has no 3D and is left alone |
+| Rad Racer | NES | the game's 3D is switched with Select during a race: StereoStation keeps it on during races (`$E0` while `$33` isn't 0), as for Highway Star; the red and blue frames go to each eye, in grey. Rad Racer II has no 3D and is left alone |
 | Tobidase Daisakusen | Famicom Disk System | as 3-D WorldRunner, which it is: `$2A` kept on, the red and blue frames to each eye, in grey |
 
 ### Orb-3D: the Pulfrich effect
@@ -110,6 +110,8 @@ it works in the headset, on a 3D TV and with the anaglyph views.
 
 Every other Master System, NES, Famicom and Famicom Disk System game runs as it always did, in 2D (the same picture in
 both eyes in the headset). Disk System games ask for a disk side now and then: Mesen puts in the side the game asks for.
+Their loading and their disk changes run ten times as fast, so the loading screens go by in a moment (Settings > System
+> Fast disk loading).
 
 ## The 3D views
 
@@ -122,6 +124,11 @@ Settings > Display > 3D view chooses how both eyes reach you:
 | **Red/cyan glasses**, **Red/blue glasses** | anaglyph glasses | both eyes at once, in 3D |
 | **3D TV** | a 3D TV or monitor in its side-by-side mode | both eyes side by side, each in its half of the screen |
 | **Cross-eyed** | your own eyes | both side by side, the right eye's on the left: cross your eyes until they meet. Not recommended, as it strains the eyes |
+
+**Eye alignment** (Settings > Display) moves the two eyes' pictures apart (+) or together (−), a pixel at a time, in the
+headset and on the TV. A game's 3D is made for a small TV across the room; in the headset or on a large screen, its
+background can look doubled. Set it from the game menu while the game is running, until the background lines up: each
+game keeps its own.
 
 With Use PS VR2 on, the 3D is the headset's: 3D view is locked and the TV shows the 2D picture. Turn Use PS VR2 off to
 choose a TV view again.
@@ -167,7 +174,7 @@ Background). Switch the headset off and the game carries on on the TV.
 /data/StereoStation/
 ├── games/                    your games, all together or in folders of your own
 ├── bios/                     disksys.rom, for Famicom Disk System games
-├── saves/                    battery saves: <game>.sav
+├── saves/                    battery saves: <game>.sav; what a Disk System game writes to its disk: <game>.ips
 ├── saves-export/             saves exported from the Saves screen (.sav)
 ├── import/                   .sav saves to import
 ├── states/                   save states
@@ -216,12 +223,18 @@ Each has its own font: Space Grotesk, Outfit, Tomorrow and Jura.
 |---|---|---|
 | D-pad (or the left stick) | D-pad | D-pad |
 | Cross, Circle | 1, 2 | B, A |
-| Create | | Select |
-| Options | Pause (on the console) | Start |
+| Create | Pause (on the console) | Select |
+| Options | 1 (the games start with it) | Start |
 
 **During a game**, hold the touchpad and press: R2 fast forward, Square screenshot, Triangle start/pause the timer,
 Circle reset it. The game menu (save states, settings) opens with the buttons chosen in Settings > Controls > Game menu.
 In the headset, hold Options for a second to bring the screen in front of you.
+
+## Saves
+
+None of the 3D games has a battery save, but a Disk System game can write to its own disk: the high scores and records
+some of them keep. Mesen keeps those writes beside the saves, as `<game>.ips` (the changes to the disk), and puts them
+back on the disk the next time the game starts. Save states work in every game.
 
 ## Also in the app
 

@@ -67,7 +67,7 @@ en 3D.
 | Attack Animal Gakuen | Famicom | rien de plus : en 3D dès le départ |
 | Cosmic Epsilon | Famicom | rien de plus : en 3D dès le départ |
 | Falsion | Famicom Disk System | rien de plus : « 3 Dimension Play » est déjà choisi sur son écran titre |
-| Highway Star (le Rad Racer japonais) | Famicom | la 3D du jeu s'active avec Select pendant une course : StereoStation garde son réglage 3D (`$E0`) activé tant qu'une course a lieu (`$33` vaut 1) et désactivé entre les courses, où les menus et la carte du circuit s'afficheraient mal avec lui |
+| Highway Star (le Rad Racer japonais) | Famicom | la 3D du jeu s'active avec Select pendant une course : StereoStation garde son réglage 3D (`$E0`) activé tant qu'une course a lieu (`$33` n'est pas à 0 : 1 au départ, 2 pendant la course) et désactivé entre les courses, où les menus et la carte du circuit s'afficheraient mal avec lui |
 | JJ (Tobidase Daisakusen Part II) | Famicom | la 3D du jeu s'active avec Select : StereoStation garde son réglage 3D (`$2A`) activé dès le départ ; l'écran titre et la démo n'en sont pas affectés |
 | Famicom Grand Prix II: 3D Hot Rally | Famicom Disk System | la 3D du jeu s'active avec Select pendant une course : StereoStation garde ses deux réglages 3D (`$32`, `$33`) activés |
 | Fuuun Shourin Ken: Ankoku no Maou | Famicom Disk System | sa 3D se choisit en maintenant A en appuyant sur Start à l'écran titre : StereoStation garde son réglage 3D (`$C6`) activé dès le départ ; l'introduction, l'écran titre et les écrans d'histoire n'en sont pas affectés |
@@ -89,7 +89,7 @@ yeux, en couleur.
 | Jeu | Système | Ce que fait StereoStation |
 |---|---|---|
 | 3-D WorldRunner | NES | la 3D du jeu s'active avec Select : StereoStation garde son réglage 3D (`$2A`) activé dès le départ ; les images rouges et bleues vont chacune à son œil, en gris |
-| Rad Racer | NES | la 3D du jeu s'active avec Select pendant une course : StereoStation la garde activée pendant les courses (`$E0` tant que `$33` vaut 1), comme pour Highway Star ; les images rouges et bleues vont chacune à son œil, en gris. Rad Racer II n'a pas de 3D et n'est pas touché |
+| Rad Racer | NES | la 3D du jeu s'active avec Select pendant une course : StereoStation la garde activée pendant les courses (`$E0` tant que `$33` n'est pas à 0), comme pour Highway Star ; les images rouges et bleues vont chacune à son œil, en gris. Rad Racer II n'a pas de 3D et n'est pas touché |
 | Tobidase Daisakusen | Famicom Disk System | comme 3-D WorldRunner, qu'il est : `$2A` gardé activé, les images rouges et bleues à chaque œil, en gris |
 
 ### Orb-3D : l'effet Pulfrich
@@ -111,6 +111,8 @@ l'éclairage de la pièce), et cela fonctionne dans le casque, sur une TV 3D et 
 Tous les autres jeux Master System, NES, Famicom et Famicom Disk System tournent comme ils l'ont toujours fait, en 2D (la
 même image pour les deux yeux dans le casque). Les jeux Disk System demandent de temps en temps une face de disquette :
 Mesen insère celle que le jeu demande.
+Leurs chargements et leurs changements de disquette vont dix fois plus vite : les écrans de chargement passent en un
+instant (Paramètres > Système > Chargement rapide des disquettes).
 
 ## Les vues 3D
 
@@ -123,6 +125,11 @@ Paramètres > Affichage > Vue 3D choisit comment les deux yeux vous parviennent 
 | **Lunettes rouge/cyan**, **Lunettes rouge/bleu** | des lunettes anaglyphes | les deux yeux à la fois, en 3D |
 | **Télé 3D** | une TV ou un moniteur 3D en mode côte à côte | les deux yeux côte à côte, chacun dans sa moitié de l'écran |
 | **Yeux croisés** | vos propres yeux | les deux côte à côte, l'image de l'œil droit à gauche : louchez jusqu'à ce qu'elles se rejoignent. Déconseillé, car cela fatigue les yeux |
+
+**Alignement des yeux** (Paramètres > Affichage) écarte (+) ou rapproche (−) les images des deux yeux, pixel par pixel,
+dans le casque et sur la TV. La 3D d'un jeu est faite pour un petit téléviseur à l'autre bout de la pièce ; dans le casque
+ou sur un grand écran, son décor peut paraître dédoublé. Réglez-le depuis le menu du jeu pendant la partie, jusqu'à ce que
+le décor se superpose : chaque jeu garde le sien.
 
 Avec Utiliser le PS VR2 activé, la 3D est celle du casque : Vue 3D est verrouillée et la TV montre l'image 2D. Désactivez
 Utiliser le PS VR2 pour choisir à nouveau une vue pour la TV.
@@ -172,7 +179,7 @@ fond noir (Paramètres > PS VR2 > Étagère en 3D, Arrière-plan). Éteignez le 
 /data/StereoStation/
 ├── games/                    vos jeux, tous ensemble ou dans vos propres dossiers
 ├── bios/                     disksys.rom, pour les jeux Famicom Disk System
-├── saves/                    sauvegardes sur pile : <jeu>.sav
+├── saves/                    sauvegardes sur pile : <jeu>.sav ; ce qu'un jeu Disk System écrit sur sa disquette : <jeu>.ips
 ├── saves-export/             sauvegardes exportées depuis l'écran Sauvegardes (.sav)
 ├── import/                   sauvegardes .sav à importer
 ├── states/                   sauvegardes d'état
@@ -222,13 +229,20 @@ Chacun a sa propre police : Space Grotesk, Outfit, Tomorrow et Jura.
 |---|---|---|
 | Croix directionnelle (ou le stick gauche) | croix directionnelle | croix directionnelle |
 | Croix, Rond | 1, 2 | B, A |
-| Create | | Select |
-| Options | Pause (sur la console) | Start |
+| Create | Pause (sur la console) | Select |
+| Options | 1 (les jeux démarrent avec) | Start |
 
 **Pendant une partie**, maintenez le pavé tactile et appuyez sur : R2 avance rapide, Carré capture d'écran, Triangle
 lancer/mettre en pause le chrono, Rond le remettre à zéro. Le menu du jeu (sauvegardes d'état, réglages) s'ouvre avec
 les boutons choisis dans Paramètres > Commandes > Menu du jeu. Dans le casque, maintenez Options une seconde pour ramener
 l'écran devant vous.
+
+## Sauvegardes
+
+Aucun des jeux 3D n'a de sauvegarde sur pile, mais un jeu Disk System peut écrire sur sa propre disquette : les
+meilleurs scores et records que certains gardent. Mesen garde ces écritures à côté des sauvegardes, en `<jeu>.ips` (les
+modifications de la disquette), et les remet sur la disquette au prochain lancement du jeu. Les sauvegardes d'état
+fonctionnent dans tous les jeux.
 
 ## Aussi dans l'application
 
