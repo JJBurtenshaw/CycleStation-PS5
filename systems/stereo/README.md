@@ -119,6 +119,29 @@ These are all the 3D games released for these consoles:
 - **What StereoStation does**: the same without the dark lens. The right eye sees the picture from two frames earlier
   (1/30 of a second), and both eyes get the full, bright picture.
 
+### Arcade: shutter glasses and a mirror (your own builds only)
+
+Four arcade games were made in 3D. They play through a third emulator,
+[FinalBurn Neo](https://github.com/libretro/FBNeo), whose licence forbids selling it or asking for donations. That
+can't be added to the GPL that StereoStation is under, so **the released app doesn't include them**: build
+StereoStation yourself with `STEREO_ARCADE=1` (see *Building from source*), for your own use only.
+
+| Game | Zip | Its 3D | What StereoStation does |
+|---|---|---|---|
+| SubRoc-3D (Sega, 1982) | `subroc3d.zip` | A periscope viewer on the cabinet, its shutters in step with the screen | Each frame to the eye the game drew it for; the game's 3D setting on |
+| 3-D Thunder Ceptor II (Namco, 1986) | `tceptor2.zip`, with `tceptor.zip` beside it | LCD shutter goggles on the cabinet | The same |
+| Continental Circus (Taito, 1987) | `contcirc.zip`, `contcircu.zip`, `contcircua.zip`, `contcircj.zip` | LCD shutter glasses on the cabinet | The same, once a race starts |
+| Wyvern F-0 (Taito, 1985) | `wyvernf0.zip`, `wyvernf0a.zip` | Two monitors mixed by a half-silvered mirror: the ground on one, your jet and the air's enemies floating over it on the other | Draws the two monitors apart and puts the air's layer nearer, as in the cabinet |
+
+- **The zips' names**: keep FinalBurn Neo's, as above.
+- **One game per title**: a game's other ROM sets (Continental Circus's World, USA and Japan sets) are one game on the
+  shelf. As it starts, a menu asks which version, on the World or USA set.
+- **SubRoc-3D's sounds are samples**: put MAME's `subroc3d.zip` samples set in a `samples` folder beside the game's zip
+  (or in `/data/StereoStation/bios/fbneo/samples/`). Without it the game is silent.
+- **On the shelf**: an Arcade tab, each game on a poster (its flyer), and its cabinet when you start it, if your scraped
+  art has one.
+- **Controls**: Create inserts a coin, Options is Start. Continental Circus steers with the left stick, R2 accelerates.
+
 ## Highlights
 
 - **3D without a headset too** (Settings > Display > 3D view): red/cyan or red/blue glasses, a 3D TV's side-by-side
@@ -127,7 +150,8 @@ These are all the 3D games released for these consoles:
   Famicom boxes, and the Disk System's clear cases with the yellow disk inside. When a game starts, its cartridge slides
   out, or the Disk System case flips open.
 - **The Light Phaser** for Missile Defense 3-D, aimed by tilting the controller, its crosshair in the headset too.
-- **Tabs**: Sega, Nintendo, and by region.
+- **Tabs**: Sega, Nintendo, and by region; the chosen tab says how many games it has.
+- **Each game's details**: who made it and when, its system, its kind of 3D, and a few lines about it.
 - **Fast disk loading**: Disk System loading screens and disk changes go by about ten times faster.
 - **Disk saves**: what Disk System games write to their disks (3D Hot Rally's best times) is kept by itself, as
   `<game>.ips` in the saves folder. None of the 3D cartridges has a battery save.
@@ -140,10 +164,15 @@ These are all the 3D games released for these consoles:
 - **Your scraped art**: covers, box backs, screenshots, title screens and logos already scraped with Skraper,
   Skyscraper, ES-DE or RetroArch, beside your games, are used on the cases and in each game's details (Settings >
   Library > Use scraped art beside games) (see *Covers: scrape your games with Skraper*).
-- **Tidy names**: TOSEC names like `Rad Racer (1987-10)(Nintendo)(US)` show as `Rad Racer (US)`.
+- **Covers downloaded**: box art, title screens and gameplay pictures from libretro-thumbnails, for whatever your
+  scraped art doesn't have (see *Covers*).
+- **Tidy names**: the tags in a file's name are left out, so `Highway Star (Japan) (En) (Famicom 3D System)` and
+  `Rad Racer (1987-10)(Nintendo)(US)` show as `Highway Star` and `Rad Racer`. The region is shown below the name; for
+  a file named without one, it's the region the game came out in.
 - **Settings from your phone**: every setting is also on a page in your phone's or computer's browser, on the same
   network (turn it on in Settings > System > Settings from your phone, and scan its QR code); the first start's setup
-  can be done from there too.
+  can be done from there too, a page at a time (each ends with Continue). A new NFS share starts with your last one's
+  server and folder, as on the console.
 - **Eight themes**: StereoStation's own four (Stereo, deep space and the logo's blue; Anaglyph, light, red and cyan;
   SegaScope, black and red on a glowing grid; Famicom 3D, deep red and gold, on stone) and Arcade, Bubblegum, Midnight
   and Terminal, each with its own colours, fonts and shelf.
@@ -189,8 +218,8 @@ Put it in `/data/StereoStation/bios/`:
    /data/StereoStation/games/Rad Racer (USA).nes
    /data/StereoStation/games/Tobidase Daisakusen (Japan).fds
    ```
-7. **Restart StereoStation.** The shelf opens with your games. Scrape them with Skraper for their box art (*Covers:
-   scrape your games with Skraper*, below).
+7. **Restart StereoStation.** The shelf opens with your games, and their covers are downloaded. Better still: scrape
+   them with Skraper for their real box art (*Covers: scrape your games with Skraper*, below).
 
 ### Folders
 
@@ -199,6 +228,7 @@ Put it in `/data/StereoStation/bios/`:
 /data/StereoStation/
 ├── games/                    your games, all together or in folders of your own
 ├── bios/                     disksys.rom, for Disk System games
+│   └── fbneo/samples/        (arcade games) subroc3d.zip, SubRoc-3D's samples, if not beside the game
 ├── saves/                    Disk System games' writes to their disks: <game>.ips
 ├── states/                   save states
 ├── covers/                   your own cover images
@@ -212,21 +242,37 @@ shares.
 
 ## Covers: scrape your games with Skraper
 
-StereoStation doesn't download covers yet, so scrape your games with [Skraper](https://www.skraper.net/) (art from
-[ScreenScraper](https://www.screenscraper.fr/)) and keep its `media` folder beside your games: in the games' folder, or
-the one above it. StereoStation uses it from the console, a drive or an NFS share (Settings > Library > Use scraped art
-beside games, on by default). Set Skraper's image size to fit 1920×1080, keeping the ratio.
+Your games look their best with real box art, so if you can, scrape them with [Skraper](https://www.skraper.net/) (art
+from [ScreenScraper](https://www.screenscraper.fr/)) and keep its `media` folder beside your games: in the games'
+folder, or the one above it. StereoStation uses it before anything it downloads, with downloads off too, from the
+console, a drive or an NFS share (Settings > Library > Use scraped art beside games, on by default). Select these media
+in Skraper (shown here for OutRun). Skraper's folder names don't always say what they hold, so the table below gives the
+folder each one is saved in and where StereoStation uses it.
+
+<p align="center">
+  <img src="docs/screenshots/skraper-media.png" width="100%" alt="Skraper's media for OutRun: Box 2D, Box 2D (back), Box 2D (side), Support, Screenshot, Title screenshot and Wheel">
+</p>
+
+Set Skraper's image size to fit 1920×1080, keeping the ratio. Big box scans then come down to 1080 pixels high, the
+most StereoStation uses, and smaller pictures stay as they are on ScreenScraper (they are never enlarged).
+
+<p align="center">
+  <img src="docs/screenshots/skraper-resize.png" width="63%" alt="Skraper's image size: Resize width to 1920, Resize height to 1080, Keep image ratio">
+</p>
 
 | In Skraper | Folder in `media` | What's in it | Where it shows |
 |---|---|---|---|
-| Box 2D | `box2dfront` (or `covers`), or `images` in Skraper's Recalbox layout | box fronts | the front of each case on the shelf |
-| Box 2D (back) | `boxes` (or `box2dback`) | box backs | L3 turns a case round to its back (Settings > Library > Box backs) |
+| Box 2D | `box2dfront` (or `covers`), or `images` in Skraper's Recalbox layout (beside a `mix` folder, or named with a checksum) | box fronts (an arcade game's flyer) | the front of each case on the shelf (an arcade game's poster) |
+| Box 2D (back), Box 2D (side) | `boxes` (or `box2dback`, `box2dside`, `box2dtop`) | box backs and sides | L3 turns a case round to its back; the side goes down its spine (Settings > Library > Box backs, Spines) |
+| Support | `support` | **cartridge and disk scans** (an arcade game's cabinet) | the cartridge that comes out of the case when a game starts (an arcade game's cabinet, as it starts or with Show cabinet) |
 | Screenshot | `screenshot` | gameplay screenshots | a game's details |
 | Title screenshot | `screenshottitle` (or `sstitle`) | title screens | a game's details |
 | Wheel | `wheels` (or `wheel`) | logos | beside the selected game's name (Settings > Library > Game logos) |
 
-ES-DE's folders (`covers`, `backcovers`, `screenshots`, `titlescreens`, `marquees`) and RetroArch's (`Named_Boxarts`,
-`Named_Snaps`, `Named_Titles`) work too.
+ES-DE's folders (`covers`, `backcovers`, `physicalmedia`, `screenshots`, `titlescreens`, `marquees`) and RetroArch's
+(`Named_Boxarts`, `Named_Snaps`, `Named_Titles`) work too. Anything missing is downloaded from libretro-thumbnails when
+Settings > Library > Download missing covers is on: the Master System's, the NES's (the Famicom's cartridges too), the
+Disk System's, and FinalBurn Neo's arcade flyers.
 
 ## Controls
 
@@ -256,12 +302,16 @@ you.
 - **Settings > Controls**: the Light Phaser (Automatic, on, or off) and its crosshair.
 - **Settings > Library**: the game logos, box backs, the cartridge animation.
 - **Per game**: press the left and right triggers at the top of Settings to change a setting for one game only.
+- **Settings > System > Reset to Factory Settings**: every setting back to how it was when StereoStation was installed,
+  and every game's own settings removed (your games, saves and save states stay). It asks first. After an update
+  your settings are kept; this is the way back if something goes wrong.
 
 ## Known limitations
 
 - The headset needs a firmware from 5.50 to 13.60 (tested on 13.40). On other firmware, the game plays on the TV.
-- No covers are downloaded yet: scrape your games with Skraper.
-- The 3D games are found by their file names: a game renamed without its title isn't listed.
+- The 3D games are found by their file names: a game renamed without its title isn't listed (the arcade games: by
+  their zips' names).
+- The arcade games aren't in the released app (FinalBurn Neo's licence): build it yourself for them.
 - No cheats, rewind or run-ahead yet.
 - Save states belong to the emulator version that made them: states from another StereoStation version may not load.
   Saves always carry over.
@@ -278,7 +328,8 @@ SYSTEM=stereo tools/station/build-one.sh                 # -> dist/PPSA98648/ an
 ```
 
 The build clones Gearsystem (`~/Gearsystem`) and Mesen (`~/Mesen`) beside the repository at the commits this release was
-tested on. `tests/stereo_cores_test.c` runs both emulators on a PC and counts each eye's frames.
+tested on. For the arcade games, for your own use only, add `STEREO_ARCADE=1`: the build then clones FinalBurn Neo
+(`~/FBNeo`) too and builds just the drivers of those four games (`tools/build-fbneo.sh`). `tests/stereo_cores_test.c` runs both emulators on a PC and counts each eye's frames.
 [`docs/STEREOSTATION-3D.md`](docs/STEREOSTATION-3D.md) explains how each kind of 3D works in the code.
 
 ## Credits
@@ -287,6 +338,8 @@ tested on. `tests/stereo_cores_test.c` runs both emulators on a PC and counts ea
 - **[Gearsystem](https://github.com/drhelius/Gearsystem)**, the Master System emulator, with its SegaScope 3-D Glasses
   support: Ignacio Sanchez (drhelius).
 - **[Mesen](https://github.com/SourMesen/Mesen)**, the NES and Famicom emulator: Sour.
+- **[FinalBurn Neo](https://github.com/libretro/FBNeo)**, the arcade emulator of your own builds (not in the released
+  app): the FinalBurn Neo team, under its own non-commercial licence.
 - **[SwanStationPS5](https://github.com/darkxex/SwanStationPS5)**, the interface: AngelXex.
 - **PS VR2**: the headset library, hmd2, from [Photo Splat VR](https://github.com/Papyszoo/photo-splat-vr) by Papyszoo.
   In it: the headset's setup and frame submission from [PS5VR](https://github.com/theghostonline/PS5VR) (Husam Osman);
