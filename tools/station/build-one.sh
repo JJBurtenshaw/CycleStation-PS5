@@ -26,6 +26,8 @@
 #   GEARSYSTEM_SOURCE StereoStation: a checkout of Gearsystem, cloned there if missing         (default: ~/Gearsystem)
 #   MESEN_SOURCE      StereoStation: a checkout of Mesen, cloned there if missing              (default: ~/Mesen)
 #   GEARSYSTEM_COMMIT, MESEN_COMMIT  the commits to build (default: the ones the app is tested on); "current": as they are
+#   STEREO_ARCADE=1   StereoStation: the arcade's shutter glasses games too, through FinalBurn Neo (for your own use
+#                     only: Makefile). FBNEO_SOURCE (default ~/FBNeo, libretro's, cloned there if missing), FBNEO_COMMIT
 #   RC                a release candidate: RC=1 builds version X.Y.Z-rc1 (the profile's version, its suffix added),
 #                     zipped as <App>-PS5-vX.Y.Z-rc1.zip. Put it on the console with tools/station/upload.sh; it is never
 #                     published. The in-app updater offers it X.Y.Z once that is released.
@@ -57,6 +59,9 @@ GEARSYSTEM_SOURCE=${GEARSYSTEM_SOURCE:-$HOME/Gearsystem}
 GEARSYSTEM_COMMIT=${GEARSYSTEM_COMMIT:-103beac} # drhelius/Gearsystem, with its SegaScope 3-D Glasses support
 MESEN_SOURCE=${MESEN_SOURCE:-$HOME/Mesen}
 MESEN_COMMIT=${MESEN_COMMIT:-e118095} # SourMesen/Mesen, its last (0.9.9 and after)
+STEREO_ARCADE=${STEREO_ARCADE:-0}
+FBNEO_SOURCE=${FBNEO_SOURCE:-$HOME/FBNeo}
+FBNEO_COMMIT=${FBNEO_COMMIT:-9792e0b} # libretro/FBNeo, the one its patches are made for
 case $SYSTEM in
 saturn) APP_NAME=YmirStation TITLE_ID=PPSA98642 ;;
 pce) APP_NAME=TurboStation TITLE_ID=PPSA98643 ;;
@@ -162,6 +167,12 @@ checkout() {
 }
 checkout Gearsystem "$GEARSYSTEM_SOURCE" https://github.com/drhelius/Gearsystem.git "$GEARSYSTEM_COMMIT"
 checkout Mesen "$MESEN_SOURCE" https://github.com/SourMesen/Mesen.git "$MESEN_COMMIT"
+if [[ $STEREO_ARCADE == 1 ]]; then
+    # (its history is large: the files fetched as they're checked out)
+    [[ -d $FBNEO_SOURCE/.git ]] || git clone --filter=blob:none https://github.com/libretro/FBNeo.git "$FBNEO_SOURCE" ||
+        die "couldn't get FinalBurn Neo's source"
+    checkout FBNeo "$FBNEO_SOURCE" https://github.com/libretro/FBNeo.git "$FBNEO_COMMIT"
+fi
 elif [[ $SYSTEM == saturn ]]; then
 step "Ymir source ($YMIR_SOURCE)"
 [[ -d $YMIR_SOURCE/.git ]] || git clone https://github.com/ymir-emu/Ymir.git "$YMIR_SOURCE" ||
@@ -287,6 +298,7 @@ fi
 
 step "Building $APP_NAME"
 export YMIR_SOURCE GEARGRAFX_SOURCE BLASTEM_SOURCE BSNES_SOURCE BEETLE_VB_SOURCE GEARSYSTEM_SOURCE MESEN_SOURCE SYSTEM
+export STEREO_ARCADE FBNEO_SOURCE
 make
 
 zip=dist/$TITLE_ID.zip

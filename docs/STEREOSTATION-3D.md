@@ -88,6 +88,31 @@ Each byte was found on the PC with `tests/stereo_cores_test.c`: `STEREO_RAM` dum
 own button, `STEREO_POKE` (`F:ADDR=V?IF=W`) holds a byte from frame F to check it, `STEREO_PRESS` presses buttons on
 given frames, `STEREO_TRACE` prints each frame's eye.
 
+## The arcade's shutter glasses games (your own builds only)
+
+`make SYSTEM=stereo STEREO_ARCADE=1` adds a third core, FinalBurn Neo, for the three arcade games with LCD shutter
+glasses:
+
+| Zip | Game | Shutter line (from MAME) | Driver |
+|---|---|---|---|
+| `subroc3d.zip` | SubRoc-3D (Sega, 1982) | 8255 PPI 0 port B bit 4 | `burn/drv/sega/d_turbo.cpp` |
+| `tceptor2.zip` (+ `tceptor.zip`) | 3-D Thunder Ceptor II (Namco, 1986) | write to `$4800`, bit 0 | `burn/drv/pre90s/d_tceptor.cpp` |
+| `contcirc.zip`, `contcircu.zip`, `contcircua.zip`, `contcircj.zip` | Continental Circus (Taito, 1987) | write to `$090000`, bits 4 and 5 (on, and flip at each vblank) | `burn/drv/taito/d_taitoz.cpp` |
+
+- Not in a normal build, and a build with it isn't to be shared: FinalBurn Neo's licence forbids selling it and asking
+  for donations, which can't be added to the GPL that StereoStation, Gearsystem and Mesen are under.
+- `tools/build-fbneo.sh` builds `cores/fbneo/Makefile.stereo`'s subset (those three drivers, their CPUs and sound
+  chips) from libretro's FBNeo, as `fb_retro_*`. `FBNEO_SOURCE` points at the checkout (default `third_party/fbneo`).
+- `cores/fbneo/patches`: `BurnGlassesShutter` (`burn.h`) gives `retro_glasses_frame_eye` each frame's eye from the
+  game's shutter line (both, in 2D, once it hasn't changed for 8 frames); each game's 3D switch on by default (its DIP
+  switch: SubRoc-3D's "Screen", Thunder Ceptor II's "3D", Continental Circus's "3D Effects").
+- The zips are passed to FinalBurn Neo as they are (`stereo_arcade` in `src/core/host.c`). SubRoc-3D's sounds are
+  samples: `/data/StereoStation/bios/fbneo/samples/subroc3d.zip`.
+- Controls: FinalBurn Neo's "Classic" pad. Create is the coin, Options is start; Continental Circus steers with the
+  left stick, with the accelerator on R2.
+- Checked on the PC (`tests/fbneo_stereo_test.c`): all three alternate eyes, frame by frame (Continental Circus once a
+  race starts). Which eye is which is not checked yet.
+
 ## Checking
 
 - `tests/stereo_cores_test.c` (built with `stereo_rgb.c`) with `tools/make-stereo-test-roms.py`: two test cartridges,

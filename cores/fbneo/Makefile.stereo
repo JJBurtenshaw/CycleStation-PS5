@@ -1,0 +1,82 @@
+# StereoStation's FinalBurn Neo subset: the arcade's three stereoscopic games and nothing else.
+#   SubRoc-3D (Sega, 1982)          burn/drv/sega/d_turbo.cpp       Z80, 8255 PPIs, samples
+#   3-D Thunder Ceptor II (Namco)   burn/drv/pre90s/d_tceptor.cpp   M6809, M68000, HD63701 (M6800), M6502, C45 road
+#   Continental Circus (Taito)      burn/drv/taito/d_taitoz.cpp     2x M68000, Z80, YM2610, Taito's chips
+# tools/build-fbneo.sh copies this into FinalBurn Neo's src/burner/libretro/ and builds with SUBSET=stereo; its
+# stereo-sources, stereo-defines and stereo-includes targets print what it compiles, for the PS5 build.
+
+SOURCES_C += $(FBNEO_BURN_SND_DIR)/fm.c \
+	$(FBNEO_BURN_SND_DIR)/ay8910.c \
+	$(M68K_CPU_DIR)/m68kcpu.c \
+	$(M68K_CPU_DIR)/m68kops.c \
+	$(FBNEO_BURN_SND_DIR)/ymdeltat.c \
+	$(FBNEO_BURN_SND_DIR)/ym2151.c
+
+SOURCES_CXX += $(FBNEO_CPU_DIR)/z80_intf.cpp \
+	$(FBNEO_CPU_DIR)/m68000_intf.cpp \
+	$(FBNEO_CPU_DIR)/m6809_intf.cpp \
+	$(FBNEO_CPU_DIR)/m6800_intf.cpp \
+	$(FBNEO_CPU_DIR)/m6502_intf.cpp \
+	$(UPD7810_CPU_DIR)/upd7810.cpp \
+	$(Z80_CPU_DIR)/z80.cpp \
+	$(Z80_CPU_DIR)/z80daisy.cpp \
+	$(Z80_CPU_DIR)/z80ctc.cpp \
+	$(Z80_CPU_DIR)/z80pio.cpp \
+	$(M6502_CPU_DIR)/m6502.cpp \
+	$(M6800_CPU_DIR)/m6800.cpp \
+	$(M6809_CPU_DIR)/m6809.cpp \
+	$(FBNEO_BURN_DIR)/burn_bitmap.cpp \
+	$(FBNEO_BURN_DIR)/burn_pal.cpp \
+	$(FBNEO_BURN_DIR)/burn_shift.cpp \
+	$(FBNEO_BURN_DIR)/burn_led.cpp \
+	$(FBNEO_BURN_DIR)/burn_sha1.cpp \
+	$(FBNEO_BURN_DIR)/tilemap_generic.cpp \
+	$(FBNEO_BURN_DIR)/tiles_generic.cpp \
+	$(FBNEO_BURN_DEVICES_DIR)/8255ppi.cpp \
+	$(FBNEO_BURN_DEVICES_DIR)/joyprocess.cpp \
+	$(FBNEO_BURN_DEVICES_DIR)/eeprom.cpp \
+	$(FBNEO_BURN_DEVICES_DIR)/namco_c45.cpp \
+	$(FBNEO_BURN_DEVICES_DIR)/watchdog.cpp \
+	$(FBNEO_BURN_SND_DIR)/burn_ym2151.cpp \
+	$(FBNEO_BURN_SND_DIR)/burn_ym2203.cpp \
+	$(FBNEO_BURN_SND_DIR)/burn_ym2608.cpp \
+	$(FBNEO_BURN_SND_DIR)/burn_ym2612.cpp \
+	$(FBNEO_BURN_SND_DIR)/burn_ym2610.cpp \
+	$(FBNEO_BURN_SND_DIR)/dac.cpp \
+	$(FBNEO_BURN_SND_DIR)/namco_snd.cpp \
+	$(FBNEO_BURN_SND_DIR)/samples.cpp \
+	$(FBNEO_BURN_SND_DIR)/flt_rc.cpp \
+	$(FBNEO_BURN_SND_DIR)/msm5205.cpp \
+	$(FBNEO_BURN_SND_DIR)/msm6295.cpp \
+	$(TAITO_DIR)/taito.cpp \
+	$(TAITO_DIR)/taito_ic.cpp \
+	$(TAITO_DIR)/tc0100scn.cpp \
+	$(TAITO_DIR)/tc0110pcr.cpp \
+	$(TAITO_DIR)/tc0140syt.cpp \
+	$(TAITO_DIR)/tc0150rod.cpp \
+	$(TAITO_DIR)/tc0220ioc.cpp \
+	$(TAITO_DIR)/pc080sn.cpp \
+	$(TAITO_DIR)/pc090oj.cpp \
+	$(TAITO_DIR)/cchip.cpp \
+	$(TAITO_DIR)/tc0180vcu.cpp \
+	$(TAITO_DIR)/tc0280grd.cpp \
+	$(TAITO_DIR)/tc0360pri.cpp \
+	$(TAITO_DIR)/tc0480scp.cpp \
+	$(TAITO_DIR)/tc0510nio.cpp \
+	$(TAITO_DIR)/tc0640fio.cpp \
+	$(LIBRETRO_DIR)/stereo_stubs.cpp \
+	$(SEGA_DIR)/d_turbo.cpp \
+	$(FBNEO_BURN_DRIVERS_DIR)/pre90s/d_tceptor.cpp \
+	$(TAITO_DIR)/d_taitoz.cpp
+
+CFLAGS += -DSUBSET=\"$(SUBSET)\" -DNO_NEOGEO -DNO_PGM2
+CXXFLAGS += -DSUBSET=\"$(SUBSET)\" -DNO_NEOGEO -DNO_PGM2
+
+.DEFAULT_GOAL := all
+.PHONY: stereo-sources stereo-defines stereo-includes
+stereo-sources:
+	@echo $(SOURCES_C) $(SOURCES_CXX)
+stereo-defines:
+	@echo $(FBNEO_DEFINES) $(ENDIANNESS_DEFINES) -DSUBSET=\"$(SUBSET)\" -DNO_NEOGEO -DNO_PGM2
+stereo-includes:
+	@echo $(INCLUDE_DIRS)

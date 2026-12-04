@@ -1,8 +1,9 @@
 /*
  * StereoStation: the 3D games it plays, by their file names (src/library.c lists these and no other games). Every 3D game
  * released for the SegaScope 3-D Glasses, the Famicom 3D System, the American NES's red and blue glasses and Orb-3D's
- * Pulfrich glasses, and the arcade's shutter games. A name is matched with its letters and digits only, lower case
- * ("Out Run 3-D (USA).sms" as "outrun3dusasms"), so No-Intro's, TOSEC's and other spellings all match.
+ * Pulfrich glasses, and (STEREO_ARCADE=1) the arcade's shutter glasses games. A name is matched with its letters and
+ * digits only, lower case ("Out Run 3-D (USA).sms" as "outrun3dusasms"), so No-Intro's, TOSEC's and other spellings all
+ * match.
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 #ifndef STATION_STEREO_TITLES_H
@@ -22,8 +23,11 @@ static inline bool stereo_title_known(const char *path)
         "attackanimal", "cosmicepsilon", "falsion", "highwaystar", "tobidase", "hotrally", "ankokunomaou",
         /* NES: red and blue glasses; Orb-3D's Pulfrich glasses */
         "worldrunner", "radracer", "orb3d",
-        /* the arcade's (FinalBurn Neo's sets) */
-        "subroc3d", "tceptor2", "contcirc"};
+#if defined(STATION_STEREO_ARCADE)
+        /* the arcade's, by FinalBurn Neo's names for their zips (a build with STEREO_ARCADE=1 only: Makefile) */
+        "subroc3d", "tceptor2", "contcirc",
+#endif
+    };
     const char *base = strrchr(path, '/');
     base = base ? base + 1 : path;
     char flat[256];

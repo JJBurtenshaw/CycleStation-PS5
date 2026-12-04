@@ -53,6 +53,14 @@ APP_SCE_SYS ?= systems/vb/sce_sys
 else ifeq ($(SYSTEM),stereo)
 # StereoStation: the 3D games of the Master System (Gearsystem) and the NES and Famicom (Mesen), in 3D (src/core/stereo_rgb.c)
 STATION_DEFINITIONS := STATION_SYSTEM_STEREO=1
+# STEREO_ARCADE=1: the arcade's three games with shutter glasses too, through FinalBurn Neo (tools/build-fbneo.sh).
+# Off by default, and a build with it is for your own use only: FinalBurn Neo's licence forbids selling it or asking for
+# donations, terms the GPL (StereoStation's, Gearsystem's, Mesen's) doesn't allow added, so the two can't be shared
+# together.
+STEREO_ARCADE ?= 0
+ifeq ($(STEREO_ARCADE),1)
+STATION_DEFINITIONS += STATION_STEREO_ARCADE=1
+endif
 APP_CORE ?= stereo
 APP_PARAM ?= systems/stereo/sce_sys/param.json
 APP_SCE_SYS ?= systems/stereo/sce_sys
@@ -227,6 +235,11 @@ GEARSYSTEM_SOURCE ?= third_party/gearsystem
 MESEN_SOURCE ?= third_party/mesen
 APP_CORE_LICENSES ?= $(GEARSYSTEM_SOURCE)/LICENSE:LICENSE-Gearsystem.txt $(MESEN_SOURCE)/LICENSE:LICENSE-Mesen.txt
 APP_THIRD_PARTY ?= systems/stereo/THIRD-PARTY.txt
+ifeq ($(STEREO_ARCADE),1)
+FBNEO_SOURCE ?= third_party/fbneo
+SwanStationPS5_STEREO += build/fbneo-ps5/libfbneo.a
+APP_CORE_LICENSES += $(FBNEO_SOURCE)/src/license.txt:LICENSE-FinalBurn-Neo.txt
+endif
 else ifeq ($(APP_CORE),ymir)
 # libretro.h still comes from SwanStation's source (headers only); libchdr's headers are Ymir's own, copied by
 # tools/build-ymir.sh, so src/ra/chd_reader.c reads its structures as the libchdr it calls lays them out.
@@ -601,6 +614,9 @@ endif
 ifeq ($(APP_CORE),stereo)
 	@bash tools/build-gearsystem.sh
 	@bash tools/build-mesen.sh
+ifeq ($(STEREO_ARCADE),1)
+	@bash tools/build-fbneo.sh
+endif
 endif
 ifeq ($(APP_VULKAN),1)
 ifeq ($(APP_CORE),swanstation)
