@@ -129,8 +129,8 @@ These are all the 3D games released for these consoles:
 - **The Light Phaser** for Missile Defense 3-D, aimed by tilting the controller, its crosshair in the headset too.
 - **Tabs**: Sega, Nintendo, and by region.
 - **Fast disk loading**: Disk System loading screens and disk changes go by about ten times faster.
-- **Saves**: what Disk System games write to their disks (high scores and best times). The Saves screen lists `.sav`
-  saves, exports and imports them, and deletes them.
+- **Disk saves**: what Disk System games write to their disks (3D Hot Rally's best times) is kept by itself, as
+  `<game>.ips` in the saves folder. None of the 3D cartridges has a battery save.
 - **Save states**, fast forward, screenshots, a speedrun timer, per-game settings, profiles and play time.
 - **Games on NFS servers**, on USB drives and extended storage, as well as on the console.
 - In English, French, Brazilian Portuguese, Spanish and Japanese.
@@ -199,9 +199,7 @@ Put it in `/data/StereoStation/bios/`:
 /data/StereoStation/
 ├── games/                    your games, all together or in folders of your own
 ├── bios/                     disksys.rom, for Disk System games
-├── saves/                    battery saves: <game>.sav; Disk System games' writes to their disks: <game>.ips
-├── saves-export/             saves exported from the Saves screen (.sav)
-├── import/                   .sav saves to import
+├── saves/                    Disk System games' writes to their disks: <game>.ips
 ├── states/                   save states
 ├── covers/                   your own cover images
 ├── logs/                     the session log (send it with bug reports)

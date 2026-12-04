@@ -3037,12 +3037,14 @@ void shelf_screen(uint32_t pressed)
                 app_toast("No new games found...");
             game = selected_game();
         }
+#if !defined(STATION_NO_SAVES_SCREEN)
         if ((pressed & BIT(BTN_MENU)) && !S.details) /* YmirStation: the Saturn's Saves screen (saturn_saves.inc) */
         {
             sfx_play(SFX_SELECT);
             memcards_open(SCREEN_LIBRARY);
             return;
         }
+#endif
         const bool details_was_open = S.details;
         if ((pressed & BIT(BTN_TRIANGLE)) && game >= 0 && !S.details)
         {
@@ -3488,10 +3490,13 @@ void shelf_screen(uint32_t pressed)
     }
     glyphs[count] = GLYPH_R3;
     labels[count++] = "Favorite";
+#if defined(STATION_NO_SAVES_SCREEN)
+    /* (StereoStation: no Saves screen) */
+#elif defined(SwanStationPS5_STATION)
     glyphs[count] = GLYPH_TOUCHPAD;
-#if defined(SwanStationPS5_STATION)
     labels[count++] = "Saves";
 #else
+    glyphs[count] = GLYPH_TOUCHPAD;
     labels[count++] = "M.Card";
 #endif
     /* in Details: Play, the flip (L3, when the game has a box back) and Favorite (R3) down here; Choose a cover and the

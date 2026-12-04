@@ -50,11 +50,6 @@ static const Row STEREO_LAUNCH[] = {
      K_TOGGLE, APPLY_NOW, SP_NONE, true, BOOL_FIELD(cart_animation), OFF_ON, 2, 0, NULL},
 };
 
-static const Row STEREO_SAVES[] = {
-    {NULL, "Saves", "Each game's battery-backed save RAM: see them, export them, delete them, or import a .sav file. Also on the shelf with {Touchpad}.",
-     K_ACTION, APPLY_NOW, SP_MEMCARDS, true, NO_FIELD, NULL, 0, 0, NULL},
-};
-
 
 static const Row STEREO_VERSION[] = {
     {SwanStationPS5_TITLE, "Version", SwanStationPS5_TITLE "-PS5 by JJBurtenshaw: the 3D games of the Master System and the Famicom in 3D, on the TV or in a PS VR2 headset, with Gearsystem (by Ignacio Sanchez) and Mesen (by Sour).",
@@ -100,7 +95,7 @@ static const StationSwap STATION_SWAPS[] = {
     SWAP(CONTROLS, "Light gun", STEREO_GUN),
     DROP(CONTROLS, "Stick response"),
     SWAP(CONTROLS, "Touchpad shortcuts", STATION_HOTKEYS),
-    SWAP(LIBRARY, "Memory cards", STEREO_SAVES),
+    DROP(LIBRARY, "Memory cards"), /* no Saves screen (STATION_NO_SAVES_SCREEN): none of its games keeps save RAM */
     SWAP(LIBRARY, "Disc animation", STEREO_LAUNCH), /* cartridges only */
     DROP(LIBRARY, "Case size"), /* snap cases, boxes and Disk System cases, each its own size */
     DROP(SYSTEM, "Start BIOS"),
