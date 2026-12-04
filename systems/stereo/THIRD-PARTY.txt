@@ -48,6 +48,9 @@ SDL 2 - zlib License - https://www.libsdl.org
 Fonts in assets/fonts - SIL Open Font License 1.1 (notices beside them): Montserrat, Fira Sans, DM Sans,
   Roboto, Noto Sans JP, IBM Plex Mono;
   Tabler Icons - MIT License
+The themes' fonts (assets/fonts/LICENSE-stereostation-fonts.txt): Space Grotesk (as StereoStation Stereo), Outfit (as
+  StereoStation Anaglyph), Tomorrow (as StereoStation SegaScope), Jura (as StereoStation Famicom 3D) - SIL Open Font
+  License 1.1
 StereoStation's logo (sce_sys/icon0.png, systems/stereo/art/) and home screen background (pic0.dds, pic1.dds): made with
   AI image generation (put together by tools/make-station-art.py)
 3D case model: "Hypnagogia Boundless Dreams Jewel Case" by sodaraptor, CC BY 4.0

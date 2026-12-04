@@ -17,8 +17,8 @@
 #define STATION_SYSTEM_NAME "Master System and NES"   /* the systems, in the interface's texts */
 #define STATION_CORE_NAME "Gearsystem and Mesen"     /* the emulators */
 #define STATION_USB_FOLDER "stereo"                    /* games on a USB drive or extended storage: /mnt/usb0/stereo... */
-#define STATION_THEME_MAIN "Station"                 /* the names of the first two themes (src/ui/theme.c) */
-#define STATION_THEME_LIGHT "Station Grey"
+#define STATION_THEME_MAIN "Stereo"                  /* the default theme (src/ui/theme.c) */
+#define STATION_THEME_LIGHT "Anaglyph"
 #define STATION_SAVE_SUFFIX ".sav"                   /* a game's save RAM: <saves>/<game file's name>.sav */
 
 /* What kind of system it is (the shared code's switches; leave one out to get YmirStation's way) */

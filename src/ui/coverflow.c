@@ -1077,7 +1077,11 @@ static void draw_case(PlatTexture *tex, const Game *g, float cx, float cy, float
     {
         const int kind = stereo_case_kind(g);
         if (kind == 1)
+        {
             case3d_cartridge(3);
+            h *= 0.94f; /* a snap case, the tallest: its top clear of the title's tags when it's the selected one */
+            cy = table - h * 0.5f;
+        }
         else
         {
             case3d_box(kind == 2 ? 1 : kind == 3 ? 2 : 3);
