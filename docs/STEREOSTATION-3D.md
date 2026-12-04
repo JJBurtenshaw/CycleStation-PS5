@@ -1,6 +1,7 @@
 # StereoStation's 3D: how each kind is found
 
-StereoStation runs the 3D games of the Master System, the NES, the Famicom and the Famicom Disk System with two cores,
+StereoStation runs the 3D games of the Master System, the NES, the Famicom, the Famicom Disk System and the arcade with
+three cores (Gearsystem, Mesen and MAME),
 and turns each kind of 3D they used into a picture for each eye. From there the eyes take the same road as
 RedStation's: the TV's views (`src/core/stereo_rgb.c`, `stereo_rgb_view`) and the PS VR2 headset (`src/core/vr_eyes.c`,
 `src/platform/vr/vr.cpp`; see [REDSTATION-VR.md](REDSTATION-VR.md)). This is a map of the code for each kind, and how
