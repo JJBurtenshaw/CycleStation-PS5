@@ -135,10 +135,10 @@ with just these four games.
 - **One game per title**: a game's other ROM sets (Continental Circus's World, USA and Japan sets) are one game on the
   shelf. As it starts, a menu asks which version, on the World or USA set.
 - **SubRoc-3D's sounds are samples**: put MAME's `subroc3d.zip` samples set in a `samples` folder beside the game's zip
-  (or in `/data/StereoStation/bios/mame/samples/`). Without it the game is silent.
+  (or in `/data/StereoStation/samples/`). Without it the game is silent.
 - **On the shelf**: an Arcade tab, each game on a poster (its flyer), and its cabinet when you start it, if your scraped
   art has one.
-- **Controls**: Create inserts a coin, Options is Start. Continental Circus steers with the left stick, R2 accelerates
+- **Controls**: a tap of the touchpad inserts a coin, Options is Start. Continental Circus steers with the left stick, R2 accelerates
   and L2 brakes.
 
 ## Highlights
@@ -227,7 +227,7 @@ Put it in `/data/StereoStation/bios/`:
 /data/StereoStation/
 ├── games/                    your games, all together or in folders of your own
 ├── bios/                     disksys.rom, for Disk System games
-│   └── mame/samples/         (arcade games) subroc3d.zip, SubRoc-3D's samples, if not beside the game
+├── samples/                  subroc3d.zip, SubRoc-3D's samples, if not beside the game
 ├── saves/                    Disk System games' writes to their disks: <game>.ips
 ├── states/                   save states
 ├── covers/                   your own cover images
@@ -279,7 +279,7 @@ Disk System's, and the arcade flyers.
 |---|---|---|
 | D-pad (and the left stick, if Left stick as D-pad is on) | D-pad | D-pad |
 | Cross, Circle | 1, 2 | B, A |
-| Create | Pause (on the console) | Select |
+| Touchpad (a tap) | Pause (on the console) | Select |
 | Options | 1 (the games start with it) | Start |
 
 **Light Phaser:** Missile Defense 3-D gets the gun by itself (Settings > Controls > Light gun).

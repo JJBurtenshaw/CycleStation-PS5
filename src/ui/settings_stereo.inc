@@ -52,7 +52,7 @@ static const Row STEREO_LAUNCH[] = {
 
 
 static const Row STEREO_VERSION[] = {
-    {SwanStationPS5_TITLE, "Version", SwanStationPS5_TITLE "-PS5 by JJBurtenshaw: the 3D games of the Master System and the Famicom in 3D, on the TV or in a PS VR2 headset, with Gearsystem (by Ignacio Sanchez) and Mesen (by Sour).",
+    {SwanStationPS5_TITLE, "Version", SwanStationPS5_TITLE "-PS5 by JJBurtenshaw: the 3D games of the Master System, the Famicom and the arcade in 3D, on the TV or in a PS VR2 headset, with Gearsystem (by Ignacio Sanchez), Mesen (by Sour) and MAME (by MAMEdev).",
      K_INFO, APPLY_NOW, SP_VERSION, true, NO_FIELD, NULL, 0, 0, NULL},
 };
 
@@ -62,8 +62,8 @@ static const Row STEREO_CREDITS[] = {
      (const char *const[]){"JJBurtenshaw"}, 1, 0, NULL},
     {NULL, "Interface", "The interface, SwanStationPS5's, by AngelXex.", K_INFO, APPLY_NOW, SP_CREDIT, true, NO_FIELD,
      (const char *const[]){"AngelXex"}, 1, 0, NULL},
-    {NULL, "Emulators", "Gearsystem, the Master System emulator, by Ignacio Sanchez, and Mesen, the NES emulator, by Sour; each as a libretro core.", K_INFO, APPLY_NOW, SP_CREDIT, true, NO_FIELD,
-     (const char *const[]){"Ignacio Sanchez, Sour"}, 1, 0, NULL},
+    {NULL, "Emulators", "Gearsystem, the Master System emulator, by Ignacio Sanchez; Mesen, the NES emulator, by Sour; and MAME, the arcade emulator, by MAMEdev; each as a libretro core.", K_INFO, APPLY_NOW, SP_CREDIT, true, NO_FIELD,
+     (const char *const[]){"Ignacio Sanchez, Sour, MAMEdev"}, 1, 0, NULL},
 };
 
 static const Row STEREO_PEOPLE[] = {
