@@ -70,7 +70,7 @@ switches it on for you, by keeping the game's own 3D setting set in its memory, 
 | Falsion | Famicom Disk System | nothing more: "3 Dimension Play" is already chosen on its title screen |
 | Highway Star (Japan's Rad Racer) | Famicom | the game's 3D is switched with Select during a race: StereoStation keeps its 3D setting (`$E0`) on while a race runs (`$33` isn't 0: 1 as it starts, 2 while driving) and off between races, where the menus and the course map would draw garbage with it on |
 | JJ (Tobidase Daisakusen Part II) | Famicom | the game's 3D is switched with Select: StereoStation keeps its 3D setting (`$2A`) on from the start; the title and the demo are unaffected |
-| Famicom Grand Prix II: 3D Hot Rally | Famicom Disk System | the game's 3D is switched with Select during a race: StereoStation keeps both its 3D settings (`$32`, `$33`) on |
+| Famicom Grand Prix II: 3D Hot Rally | Famicom Disk System | the game's 3D is switched with Select during a race: StereoStation keeps both its 3D settings (`$32`, `$33`) on. The game draws its status bar in the right eye's frames only: StereoStation shows it to the left eye too |
 | Fuuun Shourin Ken: Ankoku no Maou | Famicom Disk System | its 3D is chosen by holding A while pressing Start on the title screen: StereoStation keeps its 3D setting (`$C6`) on from the start; the intro, title and story screens are unaffected |
 
 ### NES and Disk System: red and blue by turns

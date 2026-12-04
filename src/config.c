@@ -747,7 +747,7 @@ bool config_save(const Settings *s, const char *path)
     fprintf(f, "snes_scope=%d\n", s->snes_scope);
 #endif
 #if defined(STATION_MD)
-    fprintf(f, "md_gun=%d\n", s->md_gun);
+    fprintf(f, "md_gun=%d\nstereo_shift=%d\n", s->md_gun, s->stereo_shift);
 #endif
 #if defined(STATION_VB)
     fprintf(f, "vb_view=%d\nvb_colour=%d\nvb_right_dpad=%d\nvb_ab=%d\n", s->vb_view, s->vb_colour, s->vb_right_dpad,

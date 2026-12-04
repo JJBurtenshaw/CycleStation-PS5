@@ -66,7 +66,7 @@ the game is in the right place, or holds buttons for its first frames:
 |---|---|---|---|
 | `rad racer` (not ` ii`), `highway star` | `$E0` = `$FF` | `$33` isn't 0 (a race: 1 at the start, 2 driving), else `$E0` = 0 | |
 | `worldrunner`, `world runner`, `tobidase daisakusen` (JJ too) | `$2A` = 1 | | |
-| `hot rally` | `$32` = `$33` = 1 | | |
+| `hot rally` | `$32` = `$33` = 1 | | its status bar (rows 184 on, drawn in the right eye's frames only) to the left eye too |
 | `ankoku no maou` | `$C6` = 1 | | |
 | `line of fire` | | | 1 and 2 held for 90 frames |
 | `orb-3d`, `orb 3d` | | | right eye 2 frames behind |

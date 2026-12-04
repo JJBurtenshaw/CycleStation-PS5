@@ -19,3 +19,4 @@
   game, to line a game's layers up
 - Fast disk loading (Settings > System, on): the Disk System's loading screens and disk changes ten times as fast
 - The 3D view kept between sessions
+- 3D Hot Rally: its status bar in both eyes (the game draws it in the right eye's frames only)

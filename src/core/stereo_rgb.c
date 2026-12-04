@@ -23,6 +23,7 @@ static uint32_t frame[MAX_W * MAX_H]; /* the core's frame, as XRGB8888 */
 static uint32_t past[STEREO_RGB_MAX_DELAY][MAX_W * MAX_H]; /* Pulfrich: the last frames, a ring */
 static unsigned past_next, past_count;
 static int delay;
+static unsigned shared_from; /* the rows from here down: the left eye's the right eye's (0: none) */
 static int shift;                          /* the eyes moved apart (+) or together (-), in pixels */
 static uint32_t moved[2][MAX_W * MAX_H];   /* the eyes as shown, moved by shift */
 static const uint32_t *shown[2];           /* eyes[] or moved[] */
@@ -146,6 +147,11 @@ static void place_eyes(void)
     }
 }
 
+void stereo_rgb_set_shared_rows(unsigned from_row)
+{
+    shared_from = from_row;
+}
+
 bool stereo_rgb_set_shift(int pixels)
 {
     pixels = pixels < -STEREO_RGB_MAX_SHIFT ? -STEREO_RGB_MAX_SHIFT
@@ -259,6 +265,8 @@ const uint32_t *stereo_rgb_frame(const void *pixels, unsigned width, unsigned he
     }
     else
         copy_eye(eye, pixels, 0, pitch, format);
+    if (shared_from && shared_from < height && eye >= 0)
+        memcpy(&eyes[0][shared_from * w], &eyes[1][shared_from * w], (size_t)w * (height - shared_from) * 4u);
     have = true;
     place_eyes();
     if (vr)

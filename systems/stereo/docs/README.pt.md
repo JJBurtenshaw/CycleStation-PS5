@@ -68,7 +68,7 @@ liga o 3D por você, mantendo a própria opção de 3D do jogo ativada na memór
 | Falsion | Famicom Disk System | nada mais: "3 Dimension Play" já vem escolhido na tela de título |
 | Highway Star (o Rad Racer japonês) | Famicom | o 3D do jogo é ligado com Select durante uma corrida: o StereoStation mantém a opção de 3D (`$E0`) ligada enquanto há uma corrida (`$33` diferente de 0: 1 na largada, 2 durante a corrida) e desligada entre as corridas, onde os menus e o mapa da pista sairiam com defeito com ela ligada |
 | JJ (Tobidase Daisakusen Part II) | Famicom | o 3D do jogo é ligado com Select: o StereoStation mantém a opção de 3D (`$2A`) ligada desde o início; a tela de título e a demonstração não mudam |
-| Famicom Grand Prix II: 3D Hot Rally | Famicom Disk System | o 3D do jogo é ligado com Select durante uma corrida: o StereoStation mantém as duas opções de 3D (`$32`, `$33`) ligadas |
+| Famicom Grand Prix II: 3D Hot Rally | Famicom Disk System | o 3D do jogo é ligado com Select durante uma corrida: o StereoStation mantém as duas opções de 3D (`$32`, `$33`) ligadas. O jogo só desenha a barra de status nos quadros do olho direito: o StereoStation a mostra também ao olho esquerdo |
 | Fuuun Shourin Ken: Ankoku no Maou | Famicom Disk System | o 3D é escolhido segurando A ao apertar Start na tela de título: o StereoStation mantém a opção de 3D (`$C6`) ligada desde o início; a introdução, a tela de título e as telas da história não mudam |
 
 ### NES e Disk System: vermelho e azul alternados

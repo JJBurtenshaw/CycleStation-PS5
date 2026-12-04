@@ -38,6 +38,9 @@ const uint32_t *stereo_rgb_picture(unsigned *out_w, unsigned *out_h, size_t *out
 /* Pulfrich: the right eye this many frames behind the left (0: off; at most STEREO_RGB_MAX_DELAY) */
 #define STEREO_RGB_MAX_DELAY 4
 void stereo_rgb_set_delay(int frames);
+/* A game that draws its status bar in the right eye's frames only (3D Hot Rally): from this row down, the left eye
+ * gets the right eye's picture (0: none) */
+void stereo_rgb_set_shared_rows(unsigned from_row);
 /* The eyes' pictures moved apart (+: what is in the picture further away) or together (-: nearer), in pixels, half
  * each: to line up a game's layers (Settings > Display > Eye alignment). True when it changed */
 #define STEREO_RGB_MAX_SHIFT 24
