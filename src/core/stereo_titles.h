@@ -25,7 +25,7 @@ static inline bool stereo_title_known(const char *path)
         "worldrunner", "radracer", "orb3d",
 #if defined(STATION_STEREO_ARCADE)
         /* the arcade's, by FinalBurn Neo's names for their zips (a build with STEREO_ARCADE=1 only: Makefile) */
-        "subroc3d", "tceptor2", "contcirc",
+        "subroc3d", "tceptor2", "contcirc", "wyvernf0",
 #endif
     };
     const char *base = strrchr(path, '/');
@@ -123,6 +123,9 @@ static inline const StereoTitleInfo *stereo_title_info(const char *path)
         {"contcirc", "Taito", 1987, "Arcade", "LCD shutter glasses",
          "A Formula One racer: overtake enough cars before each checkpoint to stay in the race, around the season's "
          "tracks."},
+        {"wyvernf0", "Taito", 1985, "Arcade", "Two monitors and a mirror",
+         "A vertically scrolling shooter. Its cabinet mixed two monitors in a half-silvered mirror: the ground below, "
+         "your jet and the air's enemies floating over it."},
 #endif
     };
 #undef SEGASCOPE

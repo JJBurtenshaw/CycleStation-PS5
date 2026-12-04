@@ -554,6 +554,9 @@ static const CoreApi FBNEO = CORE_API("FinalBurn Neo", fb_);
 #define APP_CORE (&GEARSYSTEM)
 #include "stereo_rgb.h"
 static int stereo_format = RETRO_PIXEL_FORMAT_0RGB1555; /* the core's own: the frames reach the rest as XRGB8888 */
+/* how far the core asks its frames turned (RETRO_ENVIRONMENT_SET_ROTATION: quarter turns anticlockwise): FinalBurn Neo
+ * for a vertical arcade game (Wyvern F-0); turned in stereo_frame, before the eyes */
+static unsigned stereo_rotation;
 /* an arcade game's zip, by FinalBurn Neo's name for it (the zip as it is, never unpacked: FinalBurn Neo reads its ROMs
  * and their parent's, tceptor.zip for 3-D Thunder Ceptor II, from the zips themselves) */
 static bool stereo_arcade(const char *path)
@@ -562,7 +565,8 @@ static bool stereo_arcade(const char *path)
     (void)path;
     return false;
 #endif
-    static const char *const sets[] = {"subroc3d", "tceptor2", "contcirc", "contcircu", "contcircua", "contcircj"};
+    static const char *const sets[] = {"subroc3d", "tceptor2", "contcirc", "contcircu", "contcircua", "contcircj",
+                                       "wyvernf0", "wyvernf0a"};
     if (str_icmp(path_ext(path), "zip"))
         return false;
     const char *slash = strrchr(path, '/');
@@ -2510,6 +2514,11 @@ static bool RETRO_CALLCONV environment(unsigned cmd, void *data)
         *(bool *)data = options_dirty;
         options_dirty = false;
         return true;
+#if defined(STATION_STEREO)
+    case RETRO_ENVIRONMENT_SET_ROTATION:
+        stereo_rotation = *(const unsigned *)data & 3u;
+        return true;
+#endif
     case RETRO_ENVIRONMENT_SET_PIXEL_FORMAT:
     {
         enum retro_pixel_format fmt = *(const enum retro_pixel_format *)data;
@@ -2822,11 +2831,51 @@ static const void *vr_frame(const void *data, unsigned width, unsigned height, s
 #endif
 
 #if defined(STATION_STEREO)
+/* the core's frame turned as it asked (stereo_rotation, anticlockwise), in its own pixel format */
+static const void *stereo_turn(const void *data, unsigned *width, unsigned *height, size_t *pitch)
+{
+    static uint8_t *turned;
+    static size_t turned_size;
+    const unsigned w = *width, h = *height, r = stereo_rotation;
+    const size_t bpp = stereo_format == RETRO_PIXEL_FORMAT_XRGB8888 ? 4 : 2;
+    if (!r || !w || !h)
+        return data;
+    if (turned_size < (size_t)w * h * bpp)
+    {
+        free(turned);
+        turned_size = (size_t)w * h * bpp;
+        if (!(turned = malloc(turned_size)))
+        {
+            turned_size = 0;
+            return data;
+        }
+    }
+    const unsigned tw = r == 2 ? w : h, th = r == 2 ? h : w;
+    for (unsigned y = 0; y < h; ++y)
+    {
+        const uint8_t *row = (const uint8_t *)data + y * *pitch;
+        for (unsigned x = 0; x < w; ++x)
+        {
+            unsigned dx, dy; /* where (x, y) goes */
+            if (r == 1)
+                dx = y, dy = w - 1 - x; /* a quarter turn anticlockwise */
+            else if (r == 2)
+                dx = w - 1 - x, dy = h - 1 - y;
+            else
+                dx = h - 1 - y, dy = x; /* three quarters (a quarter clockwise) */
+            memcpy(turned + ((size_t)dy * tw + dx) * bpp, row + x * bpp, bpp);
+        }
+    }
+    *width = tw, *height = th, *pitch = (size_t)tw * bpp;
+    return turned;
+}
+
 /* StereoStation: a frame of the game, to the eyes; what the TV shows back (src/core/stereo_rgb.c), XRGB8888 */
 static const void *stereo_frame(const void *data, unsigned *width, unsigned *height, size_t *pitch)
 {
     if (!data || data == RETRO_HW_FRAME_BUFFER_VALID)
         return data;
+    data = stereo_turn(data, width, height, pitch);
 #if defined(STATION_STEREO_ARCADE)
     const int eye = core == &MESEN   ? ns_retro_glasses_frame_eye()
                     : core == &FBNEO ? fb_retro_glasses_frame_eye()
@@ -3663,6 +3712,7 @@ bool host_load(const char *game_path, const char *serial, const Paths *paths, co
     /* a 3D game that starts in 2D: its 3D switched on (STEREO_GAMES), by the name on the shelf (the zip's, or the file's) */
     stereo_game = stereo_game_for(loading_path);
     stereo_frames = 0;
+    stereo_rotation = 0; /* (until the core asks: FinalBurn Neo, for a vertical game) */
     stereo_rgb_set_delay(stereo_game ? stereo_game->delay : 0);
     stereo_rgb_set_shared_rows(stereo_game ? (unsigned)stereo_game->shared_from : 0);
     if (stereo_game)

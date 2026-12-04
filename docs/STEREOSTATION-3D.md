@@ -90,14 +90,15 @@ given frames, `STEREO_TRACE` prints each frame's eye.
 
 ## The arcade's shutter glasses games (your own builds only)
 
-`make SYSTEM=stereo STEREO_ARCADE=1` adds a third core, FinalBurn Neo, for the three arcade games with LCD shutter
-glasses:
+`make SYSTEM=stereo STEREO_ARCADE=1` adds a third core, FinalBurn Neo, for the arcade's three games with LCD shutter
+glasses, and Wyvern F-0:
 
 | Zip | Game | Shutter line (from MAME) | Driver |
 |---|---|---|---|
 | `subroc3d.zip` | SubRoc-3D (Sega, 1982) | 8255 PPI 0 port B bit 4 | `burn/drv/sega/d_turbo.cpp` |
 | `tceptor2.zip` (+ `tceptor.zip`) | 3-D Thunder Ceptor II (Namco, 1986) | write to `$4800`, bit 0 | `burn/drv/pre90s/d_tceptor.cpp` |
 | `contcirc.zip`, `contcircu.zip`, `contcircua.zip`, `contcircj.zip` | Continental Circus (Taito, 1987) | write to `$090000`, bits 4 and 5 (on, and flip at each vblank) | `burn/drv/taito/d_taitoz.cpp` |
+| `wyvernf0.zip`, `wyvernf0a.zip` | Wyvern F-0 (Taito, 1985) | none: two monitors mixed by a half-silvered mirror | `burn/drv/taito/d_wyvernf0.cpp` |
 
 - Not in a normal build, and a build with it isn't to be shared: FinalBurn Neo's licence forbids selling it and asking
   for donations, which can't be added to the GPL that StereoStation, Gearsystem and Mesen are under.
@@ -106,6 +107,11 @@ glasses:
 - `cores/fbneo/patches`: `BurnGlassesShutter` (`burn.h`) gives `retro_glasses_frame_eye` each frame's eye from the
   game's shutter line (both, in 2D, once it hasn't changed for 8 frames); each game's 3D switch on by default (its DIP
   switch: SubRoc-3D's "Screen", Thunder Ceptor II's "3D", Continental Circus's "3D Effects").
+- Wyvern F-0's cabinet showed the ground (the background and the ground's sprites) on one monitor and the air (your
+  jet, the air's sprites, the score) on another, seen floating over it in a half-silvered mirror. Its driver now draws
+  the two apart and makes both eyes from them, the air's layer 4 pixels each way (nearer), into one frame twice as
+  tall (448 rows), which turned upright puts the eyes side by side. FinalBurn Neo leaves turning a vertical game
+  upright to the frontend (`RETRO_ENVIRONMENT_SET_ROTATION`): `stereo_turn` in `src/core/host.c` does it.
 - The zips are passed to FinalBurn Neo as they are (`stereo_arcade` in `src/core/host.c`). SubRoc-3D's sounds are
   samples: `/data/StereoStation/bios/fbneo/samples/subroc3d.zip`.
 - Controls: FinalBurn Neo's "Classic" pad. Create is the coin, Options is start; Continental Circus steers with the

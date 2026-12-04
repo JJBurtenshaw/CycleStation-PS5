@@ -271,3 +271,84 @@
  		SekOpen(1);
  		CPU_RUN(1, Sek);
  		if (i == nVBlankIRQFire) SekSetIRQLine(TaitoIrqLine, CPU_IRQSTATUS_AUTO);
+--- a/src/burn/drv/taito/d_wyvernf0.cpp
++++ b/src/burn/drv/taito/d_wyvernf0.cpp
+@@ -610,6 +610,30 @@
+ 	}
+ }
+ 
++// StereoStation: the cabinet's two monitors (MAME's wyvernf0.cpp: the lower one the background and the ground's
++// sprites, the upper one, seen floating over it in a half-silvered mirror, the air's sprites and the foreground) as
++// the two eyes' pictures, the upper monitor's layer nearer: each eye's picture is 224 rows of the 448 the driver now
++// has (BurnDrvWyvernf0's size), the left eye's first, so that turned upright they're side by side.
++#define WYVERN_EYE_ROWS		224
++#define WYVERN_DEPTH		4	// how far the upper monitor's layer moves each way, in pixels (8 between the eyes)
++
++static void draw_monitors(UINT16 *ground, UINT16 *air)
++{
++	GenericTilesSetClip(0, nScreenWidth, 0, WYVERN_EYE_ROWS);
++
++	BurnTransferClear();
++	draw_layer(DrvBgRAM, 0x00, scroll[2] - 0x12, scroll[3] + 0x10);
++	draw_sprites(0);
++	memcpy(ground, pTransDraw, nScreenWidth * WYVERN_EYE_ROWS * sizeof(UINT16));
++
++	BurnTransferClear(); // (0: nothing drawn; the layer's pixels are never 0, their pen 0 being see-through)
++	draw_sprites(1);
++	draw_layer(DrvFgRAM, 0x80, scroll[0] - 0x10, scroll[1] + 0x10);
++	memcpy(air, pTransDraw, nScreenWidth * WYVERN_EYE_ROWS * sizeof(UINT16));
++
++	GenericTilesClearClip();
++}
++
+ static INT32 DrvDraw()
+ {
+ 	if (DrvRecalc) {
+@@ -619,12 +643,25 @@
+ 		DrvRecalc = 0;
+ 	}
+ 
+-	BurnTransferClear();
+-
+-	draw_layer(DrvBgRAM, 0x00, scroll[2] - 0x12, scroll[3] + 0x10);
+-	draw_sprites(0);
+-	draw_sprites(1);
+-	draw_layer(DrvFgRAM, 0x80, scroll[0] - 0x10, scroll[1] + 0x10);
++	static UINT16 ground[256 * WYVERN_EYE_ROWS], air[256 * WYVERN_EYE_ROWS];
++	if (nScreenWidth != 256 || nScreenHeight != 2 * WYVERN_EYE_ROWS) return 0; // (not this driver's size: never)
++	draw_monitors(ground, air);
++
++	// Turned upright (90 degrees anticlockwise), a row here is a column there, a later row further right: the nearer
++	// layer further right in the left eye, further left in the right eye
++	for (INT32 eye = 0; eye < 2; eye++) {
++		const INT32 shift = eye ? -WYVERN_DEPTH : WYVERN_DEPTH;
++		UINT16 *dst = pTransDraw + eye * WYVERN_EYE_ROWS * nScreenWidth;
++		for (INT32 y = 0; y < WYVERN_EYE_ROWS; y++) {
++			const INT32 from = y - shift;
++			const UINT16 *g = ground + y * nScreenWidth;
++			const UINT16 *a = (from >= 0 && from < WYVERN_EYE_ROWS) ? air + from * nScreenWidth : NULL;
++			UINT16 *d = dst + y * nScreenWidth;
++			for (INT32 x = 0; x < nScreenWidth; x++)
++				d[x] = (a && a[x]) ? a[x] : g[x];
++		}
++	}
++	nBurnGlassesEye = -2; // both eyes in each frame, side by side once turned upright
+ 
+ 	BurnTransferCopy(DrvPalette);
+ 
+@@ -753,7 +790,7 @@
+ 	BDF_GAME_WORKING | BDF_ORIENTATION_VERTICAL | BDF_HISCORE_SUPPORTED, 2,  HARDWARE_TAITO_MISC, GBF_VERSHOOT, 0,
+ 	NULL, wyvernf0RomInfo, wyvernf0RomName, NULL, NULL, NULL, NULL, Wyvernf0InputInfo, Wyvernf0DIPInfo,
+ 	DrvInit, DrvExit, DrvFrame, DrvDraw, DrvScan, &DrvRecalc, 0x200,
+-	224, 256, 3, 4
++	448, 256, 3, 4 // StereoStation: both eyes (DrvDraw), each 224 wide; still 3:4 each
+ };
+ 
+ 
+@@ -793,5 +830,5 @@
+ 	BDF_GAME_WORKING | BDF_CLONE | BDF_ORIENTATION_VERTICAL | BDF_HISCORE_SUPPORTED, 2,  HARDWARE_TAITO_MISC, GBF_VERSHOOT, 0,
+ 	NULL, wyvernf0aRomInfo, wyvernf0aRomName, NULL, NULL, NULL, NULL, Wyvernf0InputInfo, Wyvernf0DIPInfo,
+ 	DrvInit, DrvExit, DrvFrame, DrvDraw, DrvScan, &DrvRecalc, 0x200,
+-	224, 256, 3, 4
++	448, 256, 3, 4 // StereoStation: both eyes (DrvDraw), each 224 wide; still 3:4 each
+ };
