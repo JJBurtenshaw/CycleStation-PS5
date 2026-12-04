@@ -1442,6 +1442,10 @@ static void scan_root(Library *lib, const char *root)
         path_join(full, sizeof(full), root, entries[i]);
         if (path_is_dir(full))
         {
+#if defined(STATION_STEREO)
+            if (!str_icmp(entries[i], "samples"))
+                continue; /* the arcade games' samples (FinalBurn Neo's, beside them: subroc3d.zip), not games */
+#endif
             if (scan_game_folder(lib, full, entries[i]) && depth < 3)
             {
                 if (sub_count == sub_cap)
