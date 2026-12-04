@@ -1055,58 +1055,136 @@ static uint32_t poster_tinted(uint32_t argb, uint32_t tint)
 
 static int split_two_lines(float size, int weight, float maxw, const char *s, char *a, char *b, size_t n);
 
-/* StereoStation: an arcade game stands on the shelf as a flat poster in a thin black frame: its flyer (the cover art
- * beside the game, a scraper's "box" for an arcade game), or, with none, one made from its name, maker and year. Turned
- * like the cases beside the selected one by narrowing it. `table`: where its bottom stands; `h`: a case's height there */
+/* StereoStation: an arcade game stands on the shelf as a poster in a thin black frame, as tall as a Master System snap
+ * case: its flyer (the cover art), or, with none, one made from its name, maker and year. Turned like the cases beside the
+ * selected one, in the same perspective (case3d.c's camera, 95 units from a case ~90 high). As it starts (or Triangle
+ * opens it in Details), it fades out as the game's cabinet (its "support" art, ART_DISC) fades and grows in.
+ * `table`: where its bottom stands; `h`: a square case's height there */
+#define POSTER_STRIPS 12
+
+/* a quad of the poster's plane, turned by `yaw` about its middle: x from x0 to x1 (pixels from its middle), y from top to
+ * bottom (pixels), in strips so the picture's perspective holds; `mirror`: its reflection below the bottom edge */
+static void poster_quad(PlatTexture *tex, float cx, float mid, float x0, float x1, float top, float bottom, float yaw,
+                        uint32_t argb, bool mirror, float reach)
+{
+    const float c = cosf(yaw), sn = sinf(yaw), dist = (bottom - top) * 1.05f;
+    PlatVertex v[POSTER_STRIPS * 6];
+    int n = 0;
+    const uint32_t rgb = argb & 0x00ffffffu, a = (argb >> 24) & 0xffu, near_a = (uint32_t)(a * 0.36f);
+    for (int i = 0; i < POSTER_STRIPS; ++i)
+    {
+        float xs[2], ys0[2], ys1[2], us[2];
+        for (int e = 0; e < 2; ++e)
+        {
+            const float f = (float)(i + e) / POSTER_STRIPS, x = x0 + (x1 - x0) * f;
+            const float px = x * c, pz = -x * sn, persp = dist / (dist - pz);
+            xs[e] = cx + px * persp;
+            const float ht = (mid - top) * persp, hb = (bottom - mid) * persp;
+            if (mirror)
+            {
+                ys0[e] = mid + hb + 4.0f;
+                ys1[e] = ys0[e] + (ht + hb) * reach;
+            }
+            else
+            {
+                ys0[e] = mid - ht;
+                ys1[e] = mid + hb;
+            }
+            us[e] = f;
+        }
+        const float vt = mirror ? 1.0f : 0.0f, vb = mirror ? 1.0f - reach : 1.0f;
+        const uint32_t ct = mirror ? rgb | near_a << 24 : argb, cb = mirror ? rgb : argb;
+        const PlatVertex q[6] = {{xs[0], ys0[0], us[0], vt, ct}, {xs[1], ys0[1], us[1], vt, ct},
+                                 {xs[1], ys1[1], us[1], vb, cb}, {xs[0], ys0[0], us[0], vt, ct},
+                                 {xs[1], ys1[1], us[1], vb, cb}, {xs[0], ys1[0], us[0], vb, cb}};
+        memcpy(v + n, q, sizeof(q));
+        n += 6;
+    }
+    plat_draw_mesh(tex, v, n, NULL, 0);
+}
+
 static void draw_poster(PlatTexture *tex, const Game *g, float cx, float table, float h, float yaw, uint32_t tint,
                         bool selected)
 {
+    case3d_skip(); /* (the case's launch or scan set for it: no case is drawn) */
     if (tex == no_cover_icon())
         tex = NULL;
+    /* the selected game starting (or opened in Details): the poster goes, its cabinet comes */
+    float go = 0.0f;
+    const int sel = selected_game();
+    if (g && sel >= 0 && g == &app.library.games[sel])
+    {
+        if (S.launch_t > 0.0f)
+            go = fminf(S.launch_t / 0.9f, 1.0f);
+        go = fmaxf(go, S.case_open_t);
+    }
+    go = go * go * (3.0f - 2.0f * go);
+    const float keep = 1.0f - go;
+    const uint32_t ta = (uint32_t)(((tint >> 24) & 0xffu) * keep);
+    const uint32_t ptint = (tint & 0x00ffffffu) | ta << 24;
     int tw = 0, th = 0;
     if (tex)
         plat_texture_size(tex, &tw, &th);
     const float aspect = tex && th > 0 ? fminf(1.0f, fmaxf(0.55f, (float)tw / (float)th)) : 0.7f; /* a flyer's shape */
-    const float ph = h * 0.94f, pw = ph * aspect * fmaxf(0.3f, fabsf(cosf(yaw)));
-    const float x = cx - pw * 0.5f, y = table - ph, frame = fmaxf(3.0f, ph * 0.018f);
-    draw_rrect(x - frame + 6, y - frame + 14, pw + frame * 2, ph + frame * 2, 6,
-               argb_alpha(0x60000000u, ((tint >> 24) & 0xffu) / 255.0f)); /* its shadow */
-    draw_rrect(x - frame, y - frame, pw + frame * 2, ph + frame * 2, 4, poster_tinted(0xff0b0b0eu, tint));
-    if (tex)
+    const float ph = h * 0.94f * case3d_snap_stretch(), pw = ph * aspect;
+    const float top = table - ph, mid = table - ph * 0.5f, frame = fmaxf(3.0f, ph * 0.018f);
+    if (ta > 0)
     {
-        plat_draw_texture(tex, x, y, pw, ph, tint, true);
-        if (reflections_on())
-            draw_cover_reflection(tex, x, y, pw, ph, tint);
-    }
-    else
-    {
-        /* made from its name: a dark sheet, a band of the theme's colour, ARCADE, the name, the maker and the year */
-        const StereoTitleInfo *info = g ? stereo_title_info(g->path) : NULL;
-        draw_rrect(x, y, pw, ph, 2, poster_tinted(0xff17151cu, tint));
-        draw_rrect(x, y + ph * 0.10f, pw, ph * 0.07f, 0, poster_tinted(TH_FOCUS | 0xff000000u, tint));
-        const float inner = pw - pw * 0.16f;
-        if (inner > 40.0f)
+        if (tex)
         {
-            text_draw_fit(cx, y + ph * 0.105f, ph * 0.045f, FONT_BOLD, poster_tinted(0xff0b0b0eu, tint), ALIGN_CENTER,
-                          inner, "ARCADE");
-            char a[128], b[128];
-            const float size = ph * 0.075f;
-            const int lines = split_two_lines(size, FONT_BOLD, inner, g ? display_title(g) : "", a, b, sizeof(a));
-            const float ty = y + ph * (lines == 2 ? 0.36f : 0.42f);
-            text_draw_fit(cx, ty, size, FONT_BOLD, poster_tinted(0xfff4f1eau, tint), ALIGN_CENTER, inner, a);
-            if (lines == 2)
-                text_draw_fit(cx, ty + size * 1.2f, size, FONT_BOLD, poster_tinted(0xfff4f1eau, tint), ALIGN_CENTER,
-                              inner, b);
-            if (info)
+            poster_quad(NULL, cx, mid, -pw * 0.5f - frame, pw * 0.5f + frame, top - frame, table + frame, yaw,
+                        poster_tinted(0xff0b0b0eu, ptint), false, 0.0f);
+            poster_quad(tex, cx, mid, -pw * 0.5f, pw * 0.5f, top, table, yaw, ptint, false, 0.0f);
+            if (reflections_on())
+                poster_quad(tex, cx, mid, -pw * 0.5f, pw * 0.5f, top, table, yaw, ptint, true, 0.40f);
+        }
+        else
+        {
+            /* made from its name (flat, narrowed as it turns): a dark sheet, a band of the theme's colour, ARCADE, the
+             * name, the maker and the year */
+            const float w = pw * fmaxf(0.3f, fabsf(cosf(yaw))), x = cx - w * 0.5f;
+            const StereoTitleInfo *info = g ? stereo_title_info(g->path) : NULL;
+            draw_rrect(x - frame, top - frame, w + frame * 2, ph + frame * 2, 4, poster_tinted(0xff0b0b0eu, ptint));
+            draw_rrect(x, top, w, ph, 2, poster_tinted(0xff17151cu, ptint));
+            draw_rrect(x, top + ph * 0.10f, w, ph * 0.07f, 0, poster_tinted(TH_FOCUS | 0xff000000u, ptint));
+            const float inner = w * 0.84f;
+            if (inner > 40.0f)
             {
-                char made[96];
-                snprintf(made, sizeof(made), "%s  \xc2\xb7  %d", info->developer, info->year);
-                text_draw_fit(cx, y + ph * 0.84f, ph * 0.04f, FONT_REGULAR, poster_tinted(0xffb8b2c4u, tint),
-                              ALIGN_CENTER, inner, made);
+                text_draw_fit(cx, top + ph * 0.105f, ph * 0.045f, FONT_BOLD, poster_tinted(0xff0b0b0eu, ptint),
+                              ALIGN_CENTER, inner, "ARCADE");
+                char a[128], b[128];
+                const float size = ph * 0.075f;
+                const int lines = split_two_lines(size, FONT_BOLD, inner, g ? display_title(g) : "", a, b, sizeof(a));
+                const float ty = top + ph * (lines == 2 ? 0.36f : 0.42f);
+                text_draw_fit(cx, ty, size, FONT_BOLD, poster_tinted(0xfff4f1eau, ptint), ALIGN_CENTER, inner, a);
+                if (lines == 2)
+                    text_draw_fit(cx, ty + size * 1.2f, size, FONT_BOLD, poster_tinted(0xfff4f1eau, ptint),
+                                  ALIGN_CENTER, inner, b);
+                if (info)
+                {
+                    char made[96];
+                    snprintf(made, sizeof(made), "%s  \xc2\xb7  %d", info->developer, info->year);
+                    text_draw_fit(cx, top + ph * 0.84f, ph * 0.04f, FONT_REGULAR, poster_tinted(0xffb8b2c4u, ptint),
+                                  ALIGN_CENTER, inner, made);
+                }
             }
         }
     }
-    if (selected)
+    if (go > 0.0f && g)
+    {
+        /* its cabinet: from the poster's middle, growing from 60 % to the poster's height as it comes */
+        PlatTexture *board = art_get(g, ART_DISC);
+        if (board)
+        {
+            int bw = 1, bh = 1;
+            plat_texture_size(board, &bw, &bh);
+            const float size = ph * (0.6f + 0.4f * go), s = fminf(size / bh, size * 1.3f / bw);
+            const float dw = bw * s, dh = bh * s;
+            const uint32_t ba = (uint32_t)(((tint >> 24) & 0xffu) * go);
+            plat_draw_texture(board, cx - dw * 0.5f, mid - dh * 0.5f, dw, dh, (tint & 0x00ffffffu) | ba << 24, true);
+        }
+    }
+    if (selected && go < 0.5f)
         draw_ach_badge(g, cx + pw * 0.5f, table, 20);
 }
 #endif
@@ -1430,7 +1508,12 @@ static void draw_details(const Game *g, float t)
 #endif
     /* the title screen and a moment of play (downloaded with the covers) */
     {
+#if defined(STATION_STEREO)
+        /* (low, just above the buttons: the game's lines above them, and any tips between) */
+        const float pw = (w - 80 - 16) * 0.5f, ph = pw * 0.75f, py = y + h - 84 - ph;
+#else
         const float pw = (w - 80 - 16) * 0.5f, ph = pw * 0.75f, py = y + 452;
+#endif
         const int kinds[2] = {ART_TITLE, ART_SNAP};
         for (int k = 0; k < 2; ++k)
         {
@@ -1465,7 +1548,11 @@ static void draw_details(const Game *g, float t)
     }
     for (int i = 0; i < tip_count; ++i)
     {
+#if defined(STATION_STEREO)
+        float ty = y + h - 84 - (w - 96) * 0.5f * 0.75f - 18 - (tip_count - i) * 34 - 10; /* over the pictures */
+#else
         float ty = y + 668 + i * 34;
+#endif
         icon_draw(ICON_INFO_CIRCLE, x + 40, ty + 2, 24, argb_alpha(TH_GOLD, t));
         text_draw_fit(x + 76, ty, 19, FONT_REGULAR, argb_alpha(TH_TEXT_SOFT, t), ALIGN_LEFT, w - 116, tips[i]);
     }
@@ -1480,7 +1567,12 @@ static void draw_details(const Game *g, float t)
     if (t > 0.5f)
         draw_pad_glyph(GLYPH_TRIANGLE, next + 14, y + h - 46, 28);
     text_draw_fit(next + 38, y + h - 58, 22, FONT_REGULAR, argb_alpha(TH_TEXT, t), ALIGN_LEFT,
-                  x + w - 24 - (next + 38), tr(S.case_open ? "Close case" : "Open case"));
+                  x + w - 24 - (next + 38), tr(
+#if defined(STATION_STEREO)
+                       /* an arcade game's poster: its cabinet (its "support" art: draw_poster) instead of a case */
+                       library_media(g) == LIBRARY_STEREO_ARCADE ? (S.case_open ? "Hide cabinet" : "Show cabinet") :
+#endif
+                       (S.case_open ? "Close case" : "Open case")));
 }
 
 /* Category chips along the top; the highlight slides between them. */
