@@ -70,7 +70,7 @@
 #define STACK_GAP 120.0f /* between further neighbours */
 #define SIDE_SCALE 0.74f
 #if defined(STATION_STEREO)
-#define CASE_SIDE_GAP 390.0f  /* StereoStation's: its cases and boxes, the Disk System's small ones among them, closer in */
+#define CASE_SIDE_GAP 470.0f  /* StereoStation's: its first neighbours clear of the selected case's sides */
 #elif defined(STATION_MD) || defined(SwanStationPS5_CORE_YMIR)
 #define CASE_SIDE_GAP 440.0f  /* MegaStation's snap cases and YmirStation's Saturn cases: the first neighbours closer in */
 #elif defined(STATION_VB)
@@ -1018,7 +1018,7 @@ static void draw_case(PlatTexture *tex, const Game *g, float cx, float cy, float
             case3d_box(kind == 2 ? 1 : kind == 3 ? 2 : 3);
             h *= case3d_box_fit();
             if (kind == 4)
-                h *= 1.3f; /* a Disk System case, small beside the boxes: larger than its real size, to be seen */
+                h *= 1.12f; /* a Disk System case, small beside the boxes: a little larger than its real size */
             cy = table - h * 0.5f;
         }
     }
