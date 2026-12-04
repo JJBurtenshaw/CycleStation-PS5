@@ -26,6 +26,9 @@
 #include "../tips.h"
 #include "../update.h"
 #include "case3d.h"
+#if defined(STATION_STEREO)
+#include "../core/stereo_titles.h"
+#endif
 #include "draw.h"
 #include "icons.h"
 #include "sfx.h"
@@ -1247,8 +1250,20 @@ static void draw_details(const Game *g, float t)
                                              "The covers folder", "Downloaded (libretro-thumbnails)"};
     const int from = covers_source((int)(g - app.library.games));
     const char *cover_from = tr(COVER_FROM[from >= 0 && from <= COVER_FROM_DOWNLOAD ? from : 0]);
+#if defined(STATION_STEREO)
+    /* StereoStation: what the game is (src/core/stereo_titles.h): its maker and year, its system, its 3D */
+    const StereoTitleInfo *about = stereo_title_info(g->path);
+    char made[160] = "";
+    if (about)
+        snprintf(made, sizeof(made), "%d  \xc2\xb7  %s", about->year, about->developer);
+#endif
     struct { const char *label; const char *value; int icon; } all_rows[] = {
         {"Serial", g->serial[0] ? g->serial : tr("Unknown"), ICON_CARDS},
+#if defined(STATION_STEREO)
+        {"Released", made[0] ? made : tr("Unknown"), ICON_CLOCK},
+        {"Platform", about ? about->platform : tr("Unknown"), ICON_DEVICE_GAMEPAD_2},
+        {"3D", about ? about->tech : tr("Unknown"), ICON_SPARKLES},
+#endif
         {"Region", shelf_region_name(g), ICON_WORLD},
 #if !SwanStationPS5_STATION /* the Saturn's game list has titles and product numbers only */
         {"Genre", info && info->genre[0] ? info->genre : tr("Unknown"), ICON_CATEGORY},
@@ -1273,20 +1288,66 @@ static void draw_details(const Game *g, float t)
             continue;
         if (!strcmp(all_rows[i].label, "Discs") && launch_is_cart((int)(g - app.library.games)))
             continue;
+#if defined(STATION_STEREO)
+        if (!strcmp(all_rows[i].label, "Discs"))
+            continue; /* (cartridges and disks: the pill under its name says which) */
+#endif
         rows[row_count].label = all_rows[i].label;
         rows[row_count].value = all_rows[i].value;
         rows[row_count++].icon = all_rows[i].icon;
     }
     (void)when;
     (void)released, (void)players;
+#if defined(STATION_STEREO)
+    /* more rows, and a few lines about the game under them, above the pictures */
+    const float row_step = 40, value_x = 230;
+#else
+    const float row_step = 44, value_x = 310;
+#endif
     for (int i = 0; i < row_count; ++i)
     {
-        float ry = y + 92 + i * 44;
+        float ry = y + 92 + i * row_step;
         icon_draw(rows[i].icon, x + 40, ry + 1, 26, argb_alpha(TH_FOCUS, t));
         text_draw(x + 84, ry, 22, FONT_REGULAR, argb_alpha(TH_TEXT_DIM, t), ALIGN_LEFT, tr(rows[i].label));
-        text_draw_fit(x + 310, ry, 22, FONT_BOLD, argb_alpha(TH_TEXT, t), ALIGN_LEFT, w - 350,
+        text_draw_fit(x + value_x, ry, 22, FONT_BOLD, argb_alpha(TH_TEXT, t), ALIGN_LEFT, w - value_x - 40,
                       rows[i].value);
     }
+#if defined(STATION_STEREO)
+    if (about)
+    {
+        /* word-wrapped to the panel's width, three lines at most (the last squeezed to fit) */
+        const float size = 19, line = 24, maxw = w - 80;
+        float ly = y + 92 + row_count * row_step + 8;
+        const char *rest = about->about;
+        for (int l = 0; l < 3 && *rest; ++l, ly += line)
+        {
+            char piece[256];
+            size_t fit = strlen(rest);
+            str_copy(piece, sizeof(piece), rest);
+            if (l < 2 && text_width(size, FONT_REGULAR, piece) > maxw)
+            {
+                /* the longest run of whole words that fits */
+                size_t best = 0;
+                for (size_t k = 1; rest[k] && k < sizeof(piece) - 1; ++k)
+                    if (rest[k] == ' ')
+                    {
+                        memcpy(piece, rest, k);
+                        piece[k] = '\0';
+                        if (text_width(size, FONT_REGULAR, piece) > maxw)
+                            break;
+                        best = k;
+                    }
+                fit = best ? best : strlen(rest);
+                memcpy(piece, rest, fit < sizeof(piece) - 1 ? fit : sizeof(piece) - 1);
+                piece[fit < sizeof(piece) - 1 ? fit : sizeof(piece) - 1] = '\0';
+            }
+            text_draw_fit(x + 40, ly, size, FONT_REGULAR, argb_alpha(TH_TEXT_SOFT, t), ALIGN_LEFT, maxw, piece);
+            rest += fit;
+            while (*rest == ' ')
+                ++rest;
+        }
+    }
+#endif
     /* the title screen and a moment of play (downloaded with the covers) */
     {
         const float pw = (w - 80 - 16) * 0.5f, ph = pw * 0.75f, py = y + 452;
@@ -1499,7 +1560,9 @@ static void draw_info(const Game *g, float alpha)
         stats_format_time(st->seconds, played, sizeof(played));
         if (played[0])
             snprintf(played_tag, sizeof(played_tag), tr("Played %s"), played);
+#if !defined(STATION_STEREO) /* StereoStation: no "Yesterday" pill (the details panel says when it was played) */
         stats_format_when(st->last_played, when, sizeof(when));
+#endif
     }
     char source[64];
     shelf_folder_tag(g, source, sizeof(source));

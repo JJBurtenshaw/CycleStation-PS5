@@ -46,4 +46,111 @@ static inline bool stereo_title_known(const char *path)
     return false;
 }
 
+/* What the details panel says about a game (src/ui/coverflow.c): its maker and year, the system it came out on, its 3D,
+ * and a line or two about it. Found by the same flattened name; the first entry that matches wins (so JJ before
+ * Tobidase Daisakusen, whose name it carries). */
+typedef struct
+{
+    const char *key;       /* in the flattened name (above) */
+    const char *developer; /* (its publisher too when another company published it) */
+    int year;
+    const char *platform;
+    const char *tech;
+    const char *about;
+} StereoTitleInfo;
+
+static inline const StereoTitleInfo *stereo_title_info(const char *path)
+{
+#define SEGASCOPE "SegaScope 3-D Glasses"
+#define FAMICOM_3D "Famicom 3D System"
+#define ANAGLYPH "Red and blue glasses"
+    static const StereoTitleInfo INFO[] = {
+        {"bladeeagle", "Sega", 1988, "Master System", SEGASCOPE,
+         "A vertically scrolling shooter: fly a starfighter through nine stages, switching between three heights to hit "
+         "what's above and below you."},
+        {"mazehunter", "Sega", 1987, "Master System", SEGASCOPE,
+         "An overhead maze action game: fight the monsters through layered mazes to find each floor's way out."},
+        {"missiledefense", "Sega", 1987, "Master System", SEGASCOPE,
+         "A light gun game: shoot down nuclear missiles with the Light Phaser as they launch, cross the sky and fall."},
+        {"outrun3d", "Sega", 1989, "Master System", SEGASCOPE,
+         "Out Run rebuilt for 3D: race a convertible against the clock over branching roads, with three difficulty "
+         "settings that change the routes and the weather."},
+        {"poseidonwars", "Sega", 1989, "Master System", SEGASCOPE,
+         "A naval rail shooter based on the arcade's SubRoc-3D: sink enemy ships and planes, and rise from cadet to "
+         "admiral."},
+        {"spaceharrier3d", "Sega", 1988, "Master System", SEGASCOPE,
+         "A new Space Harrier, made for the glasses: fly into a fantasy world, shooting the dragons and robots that "
+         "rush at you from the horizon."},
+        {"zaxxon3d", "Sega", 1987, "Master System", SEGASCOPE,
+         "Zaxxon seen from behind your ship: fly through enemy fortresses and space battles, shooting what's ahead."},
+        {"lineoffire", "Sanritsu Denki (Sega)", 1991, "Master System", SEGASCOPE,
+         "An overhead shooter based on the arcade light gun game. Its 3D mode is hidden (buttons 1 and 2 held as the "
+         "console starts): StereoStation turns it on for you."},
+        {"attackanimal", "Pony Canyon", 1987, "Famicom", FAMICOM_3D,
+         "A Space Harrier-style shooter: fly into the screen through school-themed stages, shooting waves of enemies."},
+        {"cosmicepsilon", "Asmik", 1989, "Famicom", FAMICOM_3D,
+         "A space shooter seen from behind your fighter: fly into the screen through waves of enemies and bosses."},
+        {"falsion", "Konami", 1987, "Famicom Disk System", FAMICOM_3D,
+         "Konami's space shooter seen from behind your fighter: fly into the screen through waves of enemies and "
+         "bosses."},
+        {"hotrally", "Nintendo", 1988, "Famicom Disk System", FAMICOM_3D,
+         "Famicom Grand Prix II: a rally race with Mario and friends at the wheel, over off-road courses with jumps."},
+        {"highwaystar", "Square", 1987, "Famicom", FAMICOM_3D,
+         "Square's racing game (Rad Racer outside Japan): drive a sports car across the country against the clock."},
+        {"ankokunomaou", "Jaleco", 1988, "Famicom Disk System", FAMICOM_3D,
+         "Fuuun Shourin Ken's sequel: a kung fu adventure against the Dark Demon King."},
+        {"jj", "Square", 1987, "Famicom", FAMICOM_3D,
+         "Tobidase Daisakusen's sequel, on a cartridge: run and jump into the screen through new worlds, shooting the "
+         "monsters."},
+        {"tobidase", "Square", 1987, "Famicom Disk System", FAMICOM_3D,
+         "Square's into-the-screen platformer (3-D WorldRunner outside Japan): run across alien worlds, jumping gaps "
+         "and shooting the serpents."},
+        {"worldrunner", "Square (Acclaim)", 1987, "NES", ANAGLYPH,
+         "Tobidase Daisakusen in America: run into the screen across alien worlds, jumping gaps and shooting the "
+         "serpents. Its 3D mode is turned on for you."},
+        {"radracer", "Square (Nintendo)", 1987, "NES", ANAGLYPH,
+         "Square's racing game: drive a sports car across America against the clock. Its 3D mode is turned on for you "
+         "in each race."},
+        {"orb3d", "Software Toolworks", 1990, "NES", "Pulfrich glasses",
+         "A space game like Pong with puzzles: bounce your ship between paddles and fly it into fuel bays, to stop a "
+         "growing black hole."},
+#if defined(STATION_STEREO_ARCADE)
+        {"subroc3d", "Sega", 1982, "Arcade", "Shutter viewer (cabinet)",
+         "A submarine shooter, the first video game in stereoscopic 3D: torpedo the ships and planes in sight of your "
+         "periscope."},
+        {"tceptor2", "Namco", 1986, "Arcade", "LCD shutter goggles",
+         "Thunder Ceptor's 3D sequel: fly low over the land and on into space, shooting the waves of enemies."},
+        {"contcirc", "Taito", 1987, "Arcade", "LCD shutter glasses",
+         "A Formula One racer: overtake enough cars before each checkpoint to stay in the race, around the season's "
+         "tracks."},
+#endif
+    };
+#undef SEGASCOPE
+#undef FAMICOM_3D
+#undef ANAGLYPH
+    const char *base = strrchr(path, '/');
+    base = base ? base + 1 : path;
+    char flat[256];
+    size_t n = 0;
+    for (const char *p = base; *p && n + 1 < sizeof(flat); ++p)
+        if (isalnum((unsigned char)*p))
+            flat[n++] = (char)tolower((unsigned char)*p);
+    flat[n] = '\0';
+    for (size_t i = 0; i < sizeof(INFO) / sizeof(INFO[0]); ++i)
+    {
+        if (!strcmp(INFO[i].key, "jj"))
+        {
+            /* JJ: its name starts with it (as stereo_title_known finds it), or it's Tobidase Daisakusen Part II */
+            if ((!strncmp(flat, "jj", 2) && (base[2] == ' ' || base[2] == '_' || base[2] == '(' || base[2] == '.' ||
+                                             base[2] == '-' || base[2] == ':')) ||
+                (strstr(flat, "tobidase") && (strstr(flat, "partii") || strstr(flat, "part2"))))
+                return &INFO[i];
+            continue;
+        }
+        if (strstr(flat, INFO[i].key))
+            return &INFO[i];
+    }
+    return NULL;
+}
+
 #endif
