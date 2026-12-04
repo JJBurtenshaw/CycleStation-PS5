@@ -141,6 +141,12 @@ static int stereo_case_kind(const Game *g)
 {
     if (!g)
         return 1;
+    {
+        /* 5: an arcade game (STEREO_ARCADE=1): a poster, not a case (draw_poster) */
+        const StereoTitleInfo *info = stereo_title_info(g->path);
+        if (info && !strcmp(info->platform, "Arcade"))
+            return 5;
+    }
     const char *ext = path_ext(g->path);
     if (!str_icmp(ext, "fds"))
         return 4;
@@ -271,18 +277,18 @@ static struct
 
 static const char *const CATEGORY_NAMES[CAT_COUNT] = {
     "All games", "Recently played", "Favorites", "Multi-disc", "USA", "Europe", "Japan", "2+ players",
-    "SuperGrafx", "Cart", "Disc", "32X", "32X Disc", "Sega", "Nintendo"};
+    "SuperGrafx", "Cart", "Disc", "32X", "32X Disc", "Sega", "Nintendo", "Arcade"};
 /* the order the chips come in (a category with no games isn't shown) */
 static const int CATEGORY_ORDER[CAT_COUNT] = {
 #if defined(STATION_MD)
     CAT_ALL, CAT_RECENT, CAT_FAVORITES, CAT_USA, CAT_EUROPE, CAT_JAPAN, CAT_CART, CAT_DISC, CAT_32X, CAT_32X_DISC,
-    CAT_MULTI_DISC, CAT_MULTIPLAYER, CAT_SUPERGRAFX, CAT_SEGA, CAT_NINTENDO,
+    CAT_MULTI_DISC, CAT_MULTIPLAYER, CAT_SUPERGRAFX, CAT_SEGA, CAT_NINTENDO, CAT_ARCADE,
 #elif defined(STATION_STEREO)
-    CAT_ALL, CAT_RECENT, CAT_FAVORITES, CAT_SEGA, CAT_NINTENDO, CAT_USA, CAT_EUROPE, CAT_JAPAN, CAT_MULTI_DISC,
-    CAT_MULTIPLAYER, CAT_SUPERGRAFX, CAT_CART, CAT_DISC, CAT_32X, CAT_32X_DISC,
+    CAT_ALL, CAT_RECENT, CAT_FAVORITES, CAT_SEGA, CAT_NINTENDO, CAT_ARCADE, CAT_USA, CAT_EUROPE, CAT_JAPAN,
+    CAT_MULTI_DISC, CAT_MULTIPLAYER, CAT_SUPERGRAFX, CAT_CART, CAT_DISC, CAT_32X, CAT_32X_DISC,
 #else
     CAT_ALL, CAT_RECENT, CAT_FAVORITES, CAT_MULTI_DISC, CAT_USA, CAT_EUROPE, CAT_JAPAN, CAT_MULTIPLAYER,
-    CAT_SUPERGRAFX, CAT_CART, CAT_DISC, CAT_32X, CAT_32X_DISC, CAT_SEGA, CAT_NINTENDO,
+    CAT_SUPERGRAFX, CAT_CART, CAT_DISC, CAT_32X, CAT_32X_DISC, CAT_SEGA, CAT_NINTENDO, CAT_ARCADE,
 #endif
 };
 static const char *const SORT_NAMES[SORT_COUNT] = {"Title", "Recently played", "Most played",
@@ -366,9 +372,10 @@ static bool in_category(const Game *g, int category)
 #endif
 #if defined(STATION_STEREO)
     case CAT_SEGA: return stereo_case_kind(g) == 1;     /* the Master System's */
-    case CAT_NINTENDO: return stereo_case_kind(g) >= 2; /* the NES's, the Famicom's, the Disk System's */
+    case CAT_NINTENDO: { const int k = stereo_case_kind(g); return k >= 2 && k <= 4; } /* NES, Famicom, Disk System */
+    case CAT_ARCADE: return stereo_case_kind(g) == 5;
 #else
-    case CAT_SEGA: case CAT_NINTENDO: return false;
+    case CAT_SEGA: case CAT_NINTENDO: case CAT_ARCADE: return false;
 #endif
     default: return true;
     }
@@ -1036,6 +1043,74 @@ static float details_grow(const Game *g, PlatTexture *tex, float det)
  * as the eyes' pictures' difference in canvas pixels (the cases' own depth is case3d.c's) */
 #define SHELF_DEPTH_PX 60.0f
 
+#if defined(STATION_STEREO)
+/* a colour darkened as the shelf's tint darkens a case beside the selected one */
+static uint32_t poster_tinted(uint32_t argb, uint32_t tint)
+{
+    uint32_t out = 0;
+    for (int shift = 0; shift < 32; shift += 8)
+        out |= ((((argb >> shift) & 0xffu) * ((tint >> shift) & 0xffu)) / 255u) << shift;
+    return out;
+}
+
+static int split_two_lines(float size, int weight, float maxw, const char *s, char *a, char *b, size_t n);
+
+/* StereoStation: an arcade game stands on the shelf as a flat poster in a thin black frame: its flyer (the cover art
+ * beside the game, a scraper's "box" for an arcade game), or, with none, one made from its name, maker and year. Turned
+ * like the cases beside the selected one by narrowing it. `table`: where its bottom stands; `h`: a case's height there */
+static void draw_poster(PlatTexture *tex, const Game *g, float cx, float table, float h, float yaw, uint32_t tint,
+                        bool selected)
+{
+    if (tex == no_cover_icon())
+        tex = NULL;
+    int tw = 0, th = 0;
+    if (tex)
+        plat_texture_size(tex, &tw, &th);
+    const float aspect = tex && th > 0 ? fminf(1.0f, fmaxf(0.55f, (float)tw / (float)th)) : 0.7f; /* a flyer's shape */
+    const float ph = h * 0.94f, pw = ph * aspect * fmaxf(0.3f, fabsf(cosf(yaw)));
+    const float x = cx - pw * 0.5f, y = table - ph, frame = fmaxf(3.0f, ph * 0.018f);
+    draw_rrect(x - frame + 6, y - frame + 14, pw + frame * 2, ph + frame * 2, 6,
+               argb_alpha(0x60000000u, ((tint >> 24) & 0xffu) / 255.0f)); /* its shadow */
+    draw_rrect(x - frame, y - frame, pw + frame * 2, ph + frame * 2, 4, poster_tinted(0xff0b0b0eu, tint));
+    if (tex)
+    {
+        plat_draw_texture(tex, x, y, pw, ph, tint, true);
+        if (reflections_on())
+            draw_cover_reflection(tex, x, y, pw, ph, tint);
+    }
+    else
+    {
+        /* made from its name: a dark sheet, a band of the theme's colour, ARCADE, the name, the maker and the year */
+        const StereoTitleInfo *info = g ? stereo_title_info(g->path) : NULL;
+        draw_rrect(x, y, pw, ph, 2, poster_tinted(0xff17151cu, tint));
+        draw_rrect(x, y + ph * 0.10f, pw, ph * 0.07f, 0, poster_tinted(TH_FOCUS | 0xff000000u, tint));
+        const float inner = pw - pw * 0.16f;
+        if (inner > 40.0f)
+        {
+            text_draw_fit(cx, y + ph * 0.105f, ph * 0.045f, FONT_BOLD, poster_tinted(0xff0b0b0eu, tint), ALIGN_CENTER,
+                          inner, "ARCADE");
+            char a[128], b[128];
+            const float size = ph * 0.075f;
+            const int lines = split_two_lines(size, FONT_BOLD, inner, g ? display_title(g) : "", a, b, sizeof(a));
+            const float ty = y + ph * (lines == 2 ? 0.36f : 0.42f);
+            text_draw_fit(cx, ty, size, FONT_BOLD, poster_tinted(0xfff4f1eau, tint), ALIGN_CENTER, inner, a);
+            if (lines == 2)
+                text_draw_fit(cx, ty + size * 1.2f, size, FONT_BOLD, poster_tinted(0xfff4f1eau, tint), ALIGN_CENTER,
+                              inner, b);
+            if (info)
+            {
+                char made[96];
+                snprintf(made, sizeof(made), "%s  \xc2\xb7  %d", info->developer, info->year);
+                text_draw_fit(cx, y + ph * 0.84f, ph * 0.04f, FONT_REGULAR, poster_tinted(0xffb8b2c4u, tint),
+                              ALIGN_CENTER, inner, made);
+            }
+        }
+    }
+    if (selected)
+        draw_ach_badge(g, cx + pw * 0.5f, table, 20);
+}
+#endif
+
 /* `h`: the height of the case's place on the shelf (COVER_H at the front), `cy` its middle */
 static void draw_case(PlatTexture *tex, const Game *g, float cx, float cy, float h, float yaw, float pitch,
                       uint32_t tint, bool selected)
@@ -1079,6 +1154,11 @@ static void draw_case(PlatTexture *tex, const Game *g, float cx, float cy, float
      * case, each at its real size beside the snap cases, on the same table line */
     {
         const int kind = stereo_case_kind(g);
+        if (kind == 5)
+        {
+            draw_poster(tex, g, cx, table, h, yaw, tint, selected);
+            return;
+        }
         if (kind == 1)
         {
             case3d_cartridge(3);
@@ -1545,7 +1625,7 @@ static void draw_info(const Game *g, float alpha)
     {
         /* StereoStation: what the game comes on */
         static const char *const MEDIA[] = {"", "Master System cartridge", "NES cartridge", "Famicom cartridge",
-                                            "Disk System disk"};
+                                            "Disk System disk", "Arcade board"};
         str_copy(discs, sizeof(discs), tr(MEDIA[stereo_case_kind(g)]));
     }
 #elif defined(STATION_BOXES)

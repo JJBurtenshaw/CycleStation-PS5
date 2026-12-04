@@ -114,6 +114,8 @@ glasses, and Wyvern F-0:
   upright to the frontend (`RETRO_ENVIRONMENT_SET_ROTATION`): `stereo_turn` in `src/core/host.c` does it.
 - The zips are passed to FinalBurn Neo as they are (`stereo_arcade` in `src/core/host.c`). SubRoc-3D's sounds are
   samples: `/data/StereoStation/bios/fbneo/samples/subroc3d.zip`.
+- On the shelf: an Arcade tab, and each game as a flat poster in a black frame (`draw_poster`, `src/ui/coverflow.c`):
+  its flyer when the art beside the game has one, else a poster made from its name, maker and year.
 - Controls: FinalBurn Neo's "Classic" pad. Create is the coin, Options is start; Continental Circus steers with the
   left stick, with the accelerator on R2.
 - Checked on the PC (`tests/fbneo_stereo_test.c`): all three alternate eyes, frame by frame (Continental Circus once a
