@@ -352,6 +352,18 @@ int library_game_region(const Game *g)
         const char *name = g->disc_name[0] ? g->disc_name : g->title;
         if (!str_icmp(path_ext(g->path), "fds") || strstr(name, "Japan") || strstr(g->path, "_Japan"))
             return 3;
+        /* else by the game (src/core/stereo_titles.h): the NES's 3D games came out in America only, the Famicom's in
+         * Japan only, Out Run 3-D and Line of Fire in Europe only, and the other SegaScope games are taken as the
+         * American releases. An arcade game: none (its sets are its regions: the version menu) */
+        const StereoTitleInfo *info = stereo_title_info(g->path);
+        if (info && strcmp(info->platform, "Arcade"))
+        {
+            if (!strcmp(info->platform, "NES"))
+                return 1;
+            if (!strncmp(info->platform, "Famicom", 7))
+                return 3;
+            return !strcmp(info->key, "outrun3d") || !strcmp(info->key, "lineoffire") ? 2 : 1;
+        }
     }
 #endif
     if (!serial[0])

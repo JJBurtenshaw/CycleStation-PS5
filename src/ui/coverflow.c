@@ -1058,9 +1058,16 @@ static int split_two_lines(float size, int weight, float maxw, const char *s, ch
 /* StereoStation: an arcade game stands on the shelf as a poster in a thin black frame, as tall as a Master System snap
  * case: its flyer (the cover art), or, with none, one made from its name, maker and year. Turned like the cases beside the
  * selected one, in the same perspective (case3d.c's camera, 95 units from a case ~90 high). As it starts (or Triangle
- * opens it in Details), it fades out as the game's cabinet (its "support" art, ART_DISC) fades and grows in.
+ * opens it in Details), it fades out as the game's cabinet (its "support" art, ART_DISC) fades and grows in; with no
+ * cabinet picture, it grows towards the screen instead.
  * `table`: where its bottom stands; `h`: a square case's height there */
 #define POSTER_STRIPS 12
+
+/* Details' Triangle: an arcade game has nothing to open but its cabinet's picture (the "support" art), which few have */
+static bool poster_has_cabinet(const Game *g)
+{
+    return g && (art_get(g, ART_DISC) != NULL || art_pending(g, ART_DISC));
+}
 
 /* a quad of the poster's plane, turned by `yaw` about its middle: x from x0 to x1 (pixels from its middle), y from top to
  * bottom (pixels), in strips so the picture's perspective holds; `mirror`: its reflection below the bottom edge */
@@ -1119,15 +1126,19 @@ static void draw_poster(PlatTexture *tex, const Game *g, float cx, float table, 
         go = fmaxf(go, S.case_open_t);
     }
     go = go * go * (3.0f - 2.0f * go);
-    const float keep = 1.0f - go;
+    /* with no cabinet picture to give way to, the poster itself comes forward instead */
+    const bool cabinet = go > 0.0f && poster_has_cabinet(g);
+    const float keep = cabinet ? 1.0f - go : 1.0f, zoom = cabinet ? 1.0f : 1.0f + 0.45f * go;
     const uint32_t ta = (uint32_t)(((tint >> 24) & 0xffu) * keep);
     const uint32_t ptint = (tint & 0x00ffffffu) | ta << 24;
     int tw = 0, th = 0;
     if (tex)
         plat_texture_size(tex, &tw, &th);
     const float aspect = tex && th > 0 ? fminf(1.0f, fmaxf(0.55f, (float)tw / (float)th)) : 0.7f; /* a flyer's shape */
-    const float ph = h * 0.94f * case3d_snap_stretch(), pw = ph * aspect;
-    const float top = table - ph, mid = table - ph * 0.5f, frame = fmaxf(3.0f, ph * 0.018f);
+    const float mid = table - h * 0.94f * case3d_snap_stretch() * 0.5f; /* (where it stands; it grows from there) */
+    const float ph = h * 0.94f * case3d_snap_stretch() * zoom, pw = ph * aspect;
+    table = mid + ph * 0.5f;
+    const float top = table - ph, frame = fmaxf(3.0f, ph * 0.018f);
     if (ta > 0)
     {
         if (tex)
@@ -1170,7 +1181,7 @@ static void draw_poster(PlatTexture *tex, const Game *g, float cx, float table, 
             }
         }
     }
-    if (go > 0.0f && g)
+    if (cabinet)
     {
         /* its cabinet: from the poster's middle, growing from 60 % to the poster's height as it comes */
         PlatTexture *board = art_get(g, ART_DISC);
@@ -1449,6 +1460,8 @@ static void draw_details(const Game *g, float t)
 #if defined(STATION_STEREO)
         if (!strcmp(all_rows[i].label, "Discs"))
             continue; /* (cartridges and disks: the pill under its name says which) */
+        if (!strcmp(all_rows[i].label, "Region") && library_media(g) == LIBRARY_STEREO_ARCADE)
+            continue; /* (an arcade game: its sets are its regions) */
 #endif
         rows[row_count].label = all_rows[i].label;
         rows[row_count].value = all_rows[i].value;
@@ -1563,6 +1576,10 @@ static void draw_details(const Game *g, float t)
     /* beside it, on its right: Triangle opens or closes the case */
     if (!shelf_cases())
         return;
+#if defined(STATION_STEREO)
+    if (library_media(g) == LIBRARY_STEREO_ARCADE && !poster_has_cabinet(g))
+        return; /* (no cabinet picture to show) */
+#endif
     const float next = x + 78 + text_width(22, FONT_REGULAR, pick) + 56; /* where the next button's glyph goes */
     if (t > 0.5f)
         draw_pad_glyph(GLYPH_TRIANGLE, next + 14, y + h - 46, 28);
@@ -1740,6 +1757,10 @@ static void draw_info(const Game *g, float alpha)
     shelf_folder_tag(g, source, sizeof(source));
     const char *tags[6] = {shelf_region_name(g), g->serial[0] ? g->serial : STATION_NO_SERIAL_TAG,
                            discs, played_tag, when, source};
+#if defined(STATION_STEREO)
+    if (library_media(g) == LIBRARY_STEREO_ARCADE)
+        tags[0] = ""; /* an arcade game: no region (its sets are its regions: the version menu) */
+#endif
     float widths[6], total = 0;
     for (int i = 0; i < 6; ++i)
         if (tags[i][0])
@@ -3045,7 +3066,12 @@ void shelf_screen(uint32_t pressed)
             sfx_play(SFX_SELECT);
         }
         /* Details: Triangle opens or closes the case; O closes Details */
-        if (details_was_open && S.details && game >= 0 && (pressed & BIT(BTN_TRIANGLE)) && !S.dialog && shelf_cases())
+        if (details_was_open && S.details && game >= 0 && (pressed & BIT(BTN_TRIANGLE)) && !S.dialog && shelf_cases()
+#if defined(STATION_STEREO)
+            && (library_media(&app.library.games[game]) != LIBRARY_STEREO_ARCADE ||
+                poster_has_cabinet(&app.library.games[game]))
+#endif
+        )
         {
             S.case_open = !S.case_open;
             sfx_play(S.case_open ? SFX_SELECT : SFX_BACK);
