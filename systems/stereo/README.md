@@ -13,7 +13,7 @@ StereoStation runs [Gearsystem](https://github.com/drhelius/Gearsystem) (Master 
 3D glasses for their consoles, and a few American NES games came with red and blue glasses or one dark lens.
 StereoStation was made for the PS VR2 and tested with it: put the headset on and all of these games are in 3D in front
 of you, without the flicker or the coloured lenses. Without a headset, they play on a 3D TV, with anaglyph glasses, or
-in 2D on any TV. Every other Master System and NES game plays too.
+in 2D on any TV. StereoStation plays these 3D games only: it isn't a general Master System or NES emulator.
 
 ## Accuracy first
 
@@ -69,7 +69,7 @@ StereoStation was designed around the PS VR2 and tested with it (firmware 13.40)
 These are all the 3D games released for these consoles:
 
 - **Found by file name**: keep the game's title in its file's name, for example `Rad Racer (USA).nes` or
-  `Highway Star (Japan).nes`.
+  `Highway Star (Japan).nes`. Only these games are listed on the shelf; any other game in the folder is left out.
 - **3D from the start**: some games start in 2D and wait for you to switch 3D on with a button. StereoStation switches it
   on for you.
 
@@ -125,13 +125,11 @@ These are all the 3D games released for these consoles:
 - **A shelf of real cases** in 3D, each at its real size: Master System snap cases, NES cardboard boxes, the smaller
   Famicom boxes, and the Disk System's clear cases with the yellow disk inside. When a game starts, its cartridge slides
   out, or the Disk System case flips open.
-- **The Light Phaser** for Missile Defense 3-D and the Master System's other gun games, aimed by tilting the
-  controller, its crosshair in the headset too.
-- **Every Master System, NES, Famicom and Disk System game**, the 3D ones and the rest. The shelf's tabs sort them:
-  Sega, Nintendo, and by region.
+- **The Light Phaser** for Missile Defense 3-D, aimed by tilting the controller, its crosshair in the headset too.
+- **Tabs**: Sega, Nintendo, and by region.
 - **Fast disk loading**: Disk System loading screens and disk changes go by about ten times faster.
-- **Saves**: battery saves in `.sav` files, and what Disk System games write to their disks. The Saves screen lists
-  them, exports and imports them, and deletes them.
+- **Saves**: what Disk System games write to their disks (high scores and best times). The Saves screen lists `.sav`
+  saves, exports and imports them, and deletes them.
 - **Save states**, fast forward, screenshots, a speedrun timer, per-game settings, profiles and play time.
 - **Games on NFS servers**, on USB drives and extended storage, as well as on the console.
 - In English, French, Brazilian Portuguese, Spanish and Japanese.
@@ -240,8 +238,7 @@ ES-DE's folders (`covers`, `backcovers`, `screenshots`, `titlescreens`, `marquee
 | Create | Pause (on the console) | Select |
 | Options | 1 (the games start with it) | Start |
 
-**Light Phaser:** Missile Defense 3-D and the other Light Phaser games (Marksman Shooting, Safari Hunt, Shooting Gallery,
-Gangster Town, Rambo III, Wanted, Rescue Mission, Space Gun) get the gun by themselves (Settings > Controls > Light gun).
+**Light Phaser:** Missile Defense 3-D gets the gun by itself (Settings > Controls > Light gun).
 Point the DualSense at the screen to aim (motion sensor), R2 fires, hold L2 or Square to aim off the screen, R3
 re-centres the aim. The crosshair is drawn into the game's picture, so it shows in the headset too.
 
@@ -265,7 +262,7 @@ you.
 
 - The headset needs a firmware from 5.50 to 13.60 (tested on 13.40). On other firmware, the game plays on the TV.
 - No covers are downloaded yet: scrape your games with Skraper.
-- The 3D games are found by their file names: a game renamed without its title plays in 2D.
+- The 3D games are found by their file names: a game renamed without its title isn't listed.
 - No cheats, rewind or run-ahead yet.
 - Save states belong to the emulator version that made them: states from another StereoStation version may not load.
   Saves always carry over.

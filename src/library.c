@@ -26,6 +26,10 @@
 #define MAX_DIR_FILES 64
 #define MAX_ROOT_ENTRIES 4096 /* entries read from the games folder (static: 1 MB of names) */
 
+#if defined(STATION_STEREO)
+#include "core/stereo_titles.h"
+#endif
+
 /* Loadable images, best first: a playlist beats a single disc. */
 #if defined(STATION_ROM_EXTENSIONS)
 /* A zip named as another frontend's art or media folder (media.zip, images.zip, downloaded_media.zip...): a folder of
@@ -46,7 +50,19 @@ static bool zip_is_art(const char *name)
 }
 #endif
 
+static int image_rank_any(const char *name);
+
 static int image_rank(const char *name)
+{
+#if defined(STATION_STEREO)
+    /* StereoStation plays the 3D games only (in 2D too, on a TV): no other game is listed */
+    if (!stereo_title_known(name))
+        return 0;
+#endif
+    return image_rank_any(name);
+}
+
+static int image_rank_any(const char *name)
 {
     const char *ext = path_ext(name);
     if (str_icmp(ext, "m3u") == 0)
@@ -123,7 +139,7 @@ static void clean_title(const char *raw, char *out, size_t size)
     char buf[256];
     str_copy(buf, sizeof(buf), raw);
     char *dot = strrchr(buf, '.');
-    if (dot && image_rank(buf) > 0)
+    if (dot && image_rank_any(buf) > 0)
         *dot = '\0';
 
     char result[256];

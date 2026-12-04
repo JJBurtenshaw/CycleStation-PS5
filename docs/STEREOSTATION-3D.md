@@ -6,6 +6,12 @@ RedStation's: the TV's views (`src/core/stereo_rgb.c`, `stereo_rgb_view`) and th
 `src/platform/vr/vr.cpp`; see [REDSTATION-VR.md](REDSTATION-VR.md)). This is a map of the code for each kind, and how
 each was checked.
 
+## The games listed
+
+Only the 3D games are listed (`src/core/stereo_titles.h`, used by `src/library.c`'s `image_rank`): a file's name, its
+letters and digits only and in lower case, must hold one of their titles (`outrun3d`, `tobidase`, `radracer` but not
+`radracerii`...). StereoStation isn't a general Master System or NES emulator.
+
 ## The cores
 
 | Files | Core | Built by | Prefix |
@@ -30,7 +36,7 @@ Both cores get the console's own pad in both ports, `RETRO_DEVICE_SUBCLASS(RETRO
 Gearsystem `input_state_cb` sends Options as button 1 (the Master System's games start with it), Create as the
 console's Pause (Gearsystem's Start), and never Select (Gearsystem's Reset).
 
-The Light Phaser (`controls_gun_for`: Missile Defense 3-D and the Master System's other gun-only games, or Settings >
+The Light Phaser (`controls_gun_for`: Missile Defense 3-D, or Settings >
 Controls > Light gun) goes in Gearsystem's port 1 as `RETRO_DEVICE_SUBCLASS(RETRO_DEVICE_LIGHTGUN, 0)`, aimed by the
 controller's motion sensor (`controls.c`). Gearsystem scales the aim to its frame's width, which holds both eyes in a
 3D game, so `input_state_cb` halves it then (`stereo_sbs`). Its crosshair is Gearsystem's own
