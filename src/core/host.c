@@ -1797,6 +1797,7 @@ static void apply_snes_options(const Settings *s)
 /* StereoStation: Gearsystem's SegaScope 3-D Glasses always give both eyes, side by side, untouched (the TV's view and
  * the headset are src/core/stereo_rgb.c's); Mesen's own defaults (its Famicom 3D System's eye: cores/mesen/patches) */
 static void stereo_refresh(void);
+static const char *stereo_log_name(void);
 static void apply_stereo_options(const Settings *s)
 {
     set_option("gearsystem_glasses", "Side by Side (Full)");
@@ -1808,7 +1809,10 @@ static void apply_stereo_options(const Settings *s)
     /* their loading and disk changes at ten times the speed (Mesen runs 10 frames for each one shown meanwhile) */
     set_option("mesen_fdsfastforwardload", s->fds_fast_load ? "enabled" : "disabled");
     if (stereo_rgb_set_shift(s->stereo_shift))
+    {
         stereo_refresh(); /* the eyes moved: shown at once, paused too */
+        SwanStationPS5_log("3D: eye alignment %+d px (%s)", s->stereo_shift, stereo_log_name());
+    }
 }
 #elif defined(STATION_VB)
 /* RedStation: Beetle VB's options (libretro.cpp, check_variables). The accurate CPU (its pipeline timed instruction by
@@ -2721,6 +2725,11 @@ static void segavr_set_shift(int pixels)
     if (pixels == segavr_shift)
         return;
     segavr_shift = pixels;
+    {
+        const char *slash = strrchr(loading_path, '/');
+        SwanStationPS5_log("Sega VR: eye alignment %+d px (%s)", pixels,
+                           loading_path[0] ? (slash ? slash + 1 : loading_path) : "no game");
+    }
     if (segavr && vr_feed)
         for (int e = 0; e < 2; ++e)
             segavr_put(e); /* shown at once, paused too */
@@ -2763,6 +2772,13 @@ static const void *stereo_frame(const void *data, unsigned *width, unsigned *hei
         return NULL; /* nothing new for the TV (the right eye's, in 2D) */
     *width = w, *height = h, *pitch = p;
     return tv;
+}
+
+/* the game's file name, for the log's eye alignment lines (to make them a game's default) */
+static const char *stereo_log_name(void)
+{
+    const char *slash = strrchr(loading_path, '/');
+    return loading_path[0] ? (slash ? slash + 1 : loading_path) : "no game";
 }
 
 /* the TV's picture made again from the eyes (a new view, or the eyes moved), paused or not */
@@ -3571,6 +3587,11 @@ bool host_load(const char *game_path, const char *serial, const Paths *paths, co
     stereo_rgb_set_shared_rows(stereo_game ? (unsigned)stereo_game->shared_from : 0);
     if (stereo_game)
         SwanStationPS5_log("host: %s: its 3D switched on", stereo_game->name);
+    SwanStationPS5_log("3D: eye alignment %+d px (%s)", settings->stereo_shift, stereo_log_name());
+#endif
+#if defined(STATION_MD) && defined(STATION_VR)
+    if (segavr)
+        SwanStationPS5_log("Sega VR: eye alignment %+d px", settings->stereo_shift);
 #endif
     SwanStationPS5_log("host: emulator %s", core->name);
     card_prepare(serial ? serial : "", game_path);
