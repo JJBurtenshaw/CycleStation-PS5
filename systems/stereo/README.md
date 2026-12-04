@@ -66,7 +66,7 @@ StereoStation was designed around the PS VR2 and tested with it (firmware 13.40)
 
 ## Supported 3D games
 
-These are all the 3D games made for these consoles up to 1991:
+These are all the 3D games released for these consoles:
 
 - **Found by file name**: keep the game's title in its file's name, for example `Rad Racer (USA).nes` or
   `Highway Star (Japan).nes`.
@@ -83,7 +83,7 @@ These are all the 3D games made for these consoles up to 1991:
 | Poseidon Wars 3-D | Nothing extra: it's 3D from the start |
 | Space Harrier 3-D | Nothing extra: it's 3D from the start |
 | Zaxxon 3-D | Nothing extra: it's 3D from the start |
-| Missile Defense 3-D | It's 3D from the start, but it needs the Light Phaser gun, which isn't supported yet: you can watch it, not play it |
+| Missile Defense 3-D | It's 3D from the start. It's played with Sega's Light Phaser gun: StereoStation plugs one in for you, aimed by tilting the controller (see *Light Phaser*, below) |
 | Line of Fire | Its 3D mode is hidden: you hold buttons 1 and 2 as the console starts. StereoStation does this for you, so don't press anything until the title screen |
 
 ### Famicom: Famicom 3D System
@@ -125,6 +125,8 @@ These are all the 3D games made for these consoles up to 1991:
 - **A shelf of real cases** in 3D, each at its real size: Master System snap cases, NES cardboard boxes, the smaller
   Famicom boxes, and the Disk System's clear cases with the yellow disk inside. When a game starts, its cartridge slides
   out, or the Disk System case flips open.
+- **The Light Phaser** for Missile Defense 3-D and the Master System's other gun games, aimed by tilting the
+  controller, its crosshair in the headset too.
 - **Every Master System, NES, Famicom and Disk System game**, the 3D ones and the rest. The shelf's tabs sort them:
   Sega, Nintendo, and by region.
 - **Fast disk loading**: Disk System loading screens and disk changes go by about ten times faster.
@@ -238,6 +240,11 @@ ES-DE's folders (`covers`, `backcovers`, `screenshots`, `titlescreens`, `marquee
 | Create | Pause (on the console) | Select |
 | Options | 1 (the games start with it) | Start |
 
+**Light Phaser:** Missile Defense 3-D and the other Light Phaser games (Marksman Shooting, Safari Hunt, Shooting Gallery,
+Gangster Town, Rambo III, Wanted, Rescue Mission, Space Gun) get the gun by themselves (Settings > Controls > Light gun).
+Point the DualSense at the screen to aim (motion sensor), R2 fires, hold L2 or Square to aim off the screen, R3
+re-centres the aim. The crosshair is drawn into the game's picture, so it shows in the headset too.
+
 **During a game**, hold the touchpad and press: R2 fast forward, Square screenshot, Triangle start/pause the timer, Circle
 reset it. The game menu (save states, settings) opens with the buttons chosen in Settings > Controls > Game menu:
 touchpad + R3, L3 + R3 or Options + touchpad. In the headset, hold Options for a second to bring the screen in front of
@@ -250,6 +257,7 @@ you.
 - **Settings > Display**: the 3D view on the TV (2D, red/cyan, red/blue, 3D TV, cross-eyed), and Eye alignment, per
   game, for a background that looks doubled.
 - **Settings > System**: Fast disk loading (on by default), the NFS shares.
+- **Settings > Controls**: the Light Phaser (Automatic, on, or off) and its crosshair.
 - **Settings > Library**: the game logos, box backs, the cartridge animation.
 - **Per game**: press the left and right triggers at the top of Settings to change a setting for one game only.
 
@@ -257,7 +265,6 @@ you.
 
 - The headset needs a firmware from 5.50 to 13.60 (tested on 13.40). On other firmware, the game plays on the TV.
 - No covers are downloaded yet: scrape your games with Skraper.
-- Missile Defense 3-D needs the Light Phaser, which isn't supported yet.
 - The 3D games are found by their file names: a game renamed without its title plays in 2D.
 - No cheats, rewind or run-ahead yet.
 - Save states belong to the emulator version that made them: states from another StereoStation version may not load.
