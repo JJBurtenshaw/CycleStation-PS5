@@ -68,53 +68,53 @@ static inline const StereoTitleInfo *stereo_title_info(const char *path)
     static const StereoTitleInfo INFO[] = {
         {"bladeeagle", "Sega", 1988, "Master System", SEGASCOPE,
          "A vertically scrolling shooter: fly a starfighter through nine stages, switching between three heights to hit "
-         "what's above and below you."},
+         "what's above and below you.", NULL},
         {"mazehunter", "Sega", 1987, "Master System", SEGASCOPE,
-         "An overhead maze action game: fight the monsters through layered mazes to find each floor's way out."},
+         "An overhead maze action game: fight the monsters through layered mazes to find each floor's way out.", NULL},
         {"missiledefense", "Sega", 1987, "Master System", SEGASCOPE,
-         "A light gun game: shoot down nuclear missiles with the Light Phaser as they launch, cross the sky and fall."},
+         "A light gun game: shoot down nuclear missiles with the Light Phaser as they launch, cross the sky and fall.", NULL},
         {"outrun3d", "Sega", 1989, "Master System", SEGASCOPE,
          "Out Run rebuilt for 3D: race a convertible against the clock over branching roads, with three difficulty "
-         "settings that change the routes and the weather."},
+         "settings that change the routes and the weather.", NULL},
         {"poseidonwars", "Sega", 1989, "Master System", SEGASCOPE,
          "A naval rail shooter based on the arcade's SubRoc-3D: sink enemy ships and planes, and rise from cadet to "
-         "admiral."},
+         "admiral.", NULL},
         {"spaceharrier3d", "Sega", 1988, "Master System", SEGASCOPE,
          "A new Space Harrier, made for the glasses: fly into a fantasy world, shooting the dragons and robots that "
-         "rush at you from the horizon."},
+         "rush at you from the horizon.", NULL},
         {"zaxxon3d", "Sega", 1987, "Master System", SEGASCOPE,
-         "Zaxxon seen from behind your ship: fly through enemy fortresses and space battles, shooting what's ahead."},
+         "Zaxxon seen from behind your ship: fly through enemy fortresses and space battles, shooting what's ahead.", NULL},
         {"lineoffire", "Sanritsu Denki (Sega)", 1991, "Master System", SEGASCOPE,
          "An overhead shooter based on the arcade light gun game. Its 3D mode is hidden (buttons 1 and 2 held as the "
-         "console starts): StereoStation turns it on for you."},
+         "console starts): StereoStation turns it on for you.", NULL},
         {"attackanimal", "Pony Canyon", 1987, "Famicom", FAMICOM_3D,
-         "A Space Harrier-style shooter: fly into the screen through school-themed stages, shooting waves of enemies."},
+         "A Space Harrier-style shooter: fly into the screen through school-themed stages, shooting waves of enemies.", NULL},
         {"cosmicepsilon", "Asmik", 1989, "Famicom", FAMICOM_3D,
-         "A space shooter seen from behind your fighter: fly into the screen through waves of enemies and bosses."},
+         "A space shooter seen from behind your fighter: fly into the screen through waves of enemies and bosses.", NULL},
         {"falsion", "Konami", 1987, "Famicom Disk System", FAMICOM_3D,
          "Konami's space shooter seen from behind your fighter: fly into the screen through waves of enemies and "
-         "bosses."},
+         "bosses.", NULL},
         {"hotrally", "Nintendo", 1988, "Famicom Disk System", FAMICOM_3D,
-         "Famicom Grand Prix II: a rally race with Mario and friends at the wheel, over off-road courses with jumps."},
+         "Famicom Grand Prix II: a rally race with Mario and friends at the wheel, over off-road courses with jumps.", NULL},
         {"highwaystar", "Square", 1987, "Famicom", FAMICOM_3D,
-         "Square's racing game (Rad Racer outside Japan): drive a sports car across the country against the clock."},
+         "Square's racing game (Rad Racer outside Japan): drive a sports car across the country against the clock.", NULL},
         {"ankokunomaou", "Jaleco", 1988, "Famicom Disk System", FAMICOM_3D,
-         "Fuuun Shourin Ken's sequel: a kung fu adventure against the Dark Demon King."},
+         "Fuuun Shourin Ken's sequel: a kung fu adventure against the Dark Demon King.", NULL},
         {"jj", "Square", 1987, "Famicom", FAMICOM_3D,
          "Tobidase Daisakusen's sequel, on a cartridge: run and jump into the screen through new worlds, shooting the "
-         "monsters."},
+         "monsters.", NULL},
         {"tobidase", "Square", 1987, "Famicom Disk System", FAMICOM_3D,
          "Square's into-the-screen platformer (3-D WorldRunner outside Japan): run across alien worlds, jumping gaps "
-         "and shooting the serpents."},
+         "and shooting the serpents.", NULL},
         {"worldrunner", "Square (Acclaim)", 1987, "NES", ANAGLYPH,
          "Tobidase Daisakusen in America: run into the screen across alien worlds, jumping gaps and shooting the "
-         "serpents. Its 3D mode is turned on for you."},
+         "serpents. Its 3D mode is turned on for you.", NULL},
         {"radracer", "Square (Nintendo)", 1987, "NES", ANAGLYPH,
          "Square's racing game: drive a sports car across America against the clock. Its 3D mode is turned on for you "
-         "in each race."},
+         "in each race.", NULL},
         {"orb3d", "Software Toolworks", 1990, "NES", "Pulfrich glasses",
          "A space game like Pong with puzzles: bounce your ship between paddles and fly it into fuel bays, to stop a "
-         "growing black hole."},
+         "growing black hole.", NULL},
 #if defined(STATION_STEREO_ARCADE)
         {"subroc3d", "Sega", 1982, "Arcade", "Shutter viewer (cabinet)",
          "A submarine shooter, the first video game in stereoscopic 3D: torpedo the ships and planes in sight of your "
