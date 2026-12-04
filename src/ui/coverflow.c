@@ -81,7 +81,7 @@
 #if defined(STATION_VB)
 #define CASE_STACK_GAP 110.0f
 #elif defined(STATION_STEREO)
-#define CASE_STACK_GAP 105.0f
+#define CASE_STACK_GAP 150.0f /* (spread out to the screen's edges) */
 #else
 #define CASE_STACK_GAP 125.0f
 #endif
@@ -920,9 +920,9 @@ static float case_base(void)
 #endif
     case3d_style(station_case_style()); /* the sizes below are the kind's */
 #if defined(STATION_STEREO)
-    /* StereoStation: no tall jewel cases to leave room for; its snap cases and boxes larger, the tallest (a snap case)
-     * still clear of the title and its tags */
-    return 1.15f; /* (a square case's height over COVER_H: 1 on the other apps' shelves of jewel cases) */
+    /* StereoStation: its tallest, an NES or Famicom box and a snap case, clear of the title and its tags (a square
+     * case's height over COVER_H: 1 on the other apps' shelves of jewel cases) */
+    return 0.86f;
 #endif
     if (station_case_style() != 0)
         return TALL_CASE_H / case3d_max_stretch(); /* DVD cases: the tallest case as tall as a tall case */
@@ -1017,6 +1017,8 @@ static void draw_case(PlatTexture *tex, const Game *g, float cx, float cy, float
         {
             case3d_box(kind == 2 ? 1 : kind == 3 ? 2 : 3);
             h *= case3d_box_fit();
+            if (kind == 4)
+                h *= 1.3f; /* a Disk System case, small beside the boxes: larger than its real size, to be seen */
             cy = table - h * 0.5f;
         }
     }
