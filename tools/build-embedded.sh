@@ -59,7 +59,7 @@ done
     done
     echo "default ${objects[*]}"
 } > "$out/build.ninja"
-ninja -f "$out/build.ninja"
+(cd "$out" && ninja -f build.ninja)
 mapfile -t objects < <(for source in "${sources[@]}"; do echo "$obj/$source.o"; done)
 
 # One object: the Station's file wrappers applied inside it (what tools/build.sh links with, but the allocator's),
