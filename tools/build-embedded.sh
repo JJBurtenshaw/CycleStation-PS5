@@ -2,7 +2,7 @@
 # The Station's interface for another PS5 app (STATION_EMBEDDED, src/embed.h): Supermodel's shelf, opened from its
 # main menu. Builds src/ as SYSTEM=supermodel (src/profiles/supermodel.h) into one relocatable object that the host
 # links: build/embedded/station.o, with libnfs, rcheevos and libcurl inside it and every symbol local but
-# station_embedded_run, so nothing of the Station's meets the host's own (its zlib, its stb, its libc wrappers). The
+# station_embedded_run and station_embedded_copy, so nothing of the Station's meets the host's own (its zlib, its stb, its libc wrappers). The
 # Station's file wrappers (src/nfs/nfs.cpp: games on NFS shares) are applied inside the object; the allocator is the
 # host's. Also build/embedded/assets, the interface's files, for the host's assets/station.
 #
@@ -83,7 +83,7 @@ while read -r symbol; do
     renames+=(--redefine-sym "$symbol=${symbol#__real_}")
 done < <("$llvm_nm" -u "$out/station-all.o" | awk '$2 ~ /^__real_/ {print $2}')
 # common symbols (OpenSSL's OPENSSL_ia32cap_P) stay global: a local one would be absolute, which lld can't relocate
-keep=(--keep-global-symbol=station_embedded_run)
+keep=(--keep-global-symbol=station_embedded_run --keep-global-symbol=station_embedded_copy)
 while read -r symbol; do
     keep+=("--keep-global-symbol=$symbol")
 done < <("$llvm_nm" "$out/station-all.o" | awk '$2 == "C" {print $3}')

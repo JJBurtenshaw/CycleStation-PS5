@@ -3984,6 +3984,86 @@ static int stop_services(void *done)
 #endif
 
 #if defined(STATION_EMBEDDED)
+bool station_embedded_copy(const char *from, const char *to, EmbedProgressFn progress, void *user, char *error,
+                           size_t size)
+{
+    struct stat src, dst;
+    if (stat(from, &src) != 0)
+    {
+        snprintf(error, size, "not found: %s", from);
+        return false;
+    }
+    if (stat(to, &dst) == 0 && dst.st_size == src.st_size)
+        return true; /* copied before */
+    FILE *in = fopen(from, "rb");
+    if (!in)
+    {
+        snprintf(error, size, "can't read %s (%s)", from, strerror(errno));
+        return false;
+    }
+    char part[SwanStationPS5_PATH_MAX];
+    snprintf(part, sizeof(part), "%s.part", to);
+    FILE *out = fopen(part, "wb");
+    if (!out)
+    {
+        snprintf(error, size, "can't write %s (%s)", part, strerror(errno));
+        fclose(in);
+        return false;
+    }
+    const size_t chunk = 1u << 20;
+    uint8_t *buffer = malloc(chunk);
+    uint64_t done = 0, total = (uint64_t)src.st_size;
+    bool ok = buffer != NULL;
+    if (!ok)
+        snprintf(error, size, "no memory");
+    while (ok)
+    {
+        size_t got = fread(buffer, 1, chunk, in);
+        if (got == 0)
+        {
+            if (ferror(in))
+            {
+                snprintf(error, size, "reading %s failed", from);
+                ok = false;
+            }
+            break;
+        }
+        if (fwrite(buffer, 1, got, out) != got)
+        {
+            snprintf(error, size, "writing %s failed (%s)", part, strerror(errno));
+            ok = false;
+            break;
+        }
+        done += got;
+        if (progress && !progress(done, total, user))
+        {
+            snprintf(error, size, "stopped");
+            ok = false;
+        }
+    }
+    free(buffer);
+    fclose(in);
+    if (fclose(out) != 0 && ok)
+    {
+        snprintf(error, size, "writing %s failed", part);
+        ok = false;
+    }
+    if (ok && done != total)
+    {
+        snprintf(error, size, "%s: %llu of %llu bytes read", from, (unsigned long long)done, (unsigned long long)total);
+        ok = false;
+    }
+    if (ok && rename(part, to) != 0)
+    {
+        snprintf(error, size, "can't rename %s (%s)", part, strerror(errno));
+        ok = false;
+    }
+    if (!ok)
+        remove(part);
+    SwanStationPS5_log("embedded: copy %s to %s: %s", from, to, ok ? "done" : error);
+    return ok;
+}
+
 static bool embedded_started;
 
 int station_embedded_run(char *path, size_t size)
@@ -4227,6 +4307,11 @@ int main(int argc, char **argv)
         reset_question_open();
     }
     config_load(&app.global, app.paths.config);
+#if defined(STATION_EMBEDDED)
+    /* no NFS shares of the shelf's own: the host's, as it is set there */
+    if (!app.global.nfs_shares[0])
+        str_copy(app.global.nfs_shares, sizeof(app.global.nfs_shares), embed_nfs_share());
+#endif
     app.settings = app.global;
     screen_check_rate(); /* 120 Hz found (or gone) since the last start: a notice */
 #if defined(STATION_MD)

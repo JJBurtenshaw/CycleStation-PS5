@@ -22,6 +22,13 @@ extern "C" {
  * screen must be open. Sound is the Station's own while it runs and closed when it returns. */
 int station_embedded_run(char *path, size_t size);
 
+/* Copies a file the shelf can read (a game on its NFS share, /nfs/...) to a path of the host's, through the Station's
+ * own file layer; progress (may be NULL) is called now and then and returns false to stop. A copy already there with
+ * the same size is kept. Returns false with the reason in error (ENOENT's "not found" when there is no such file). */
+typedef bool (*EmbedProgressFn)(uint64_t done, uint64_t total, void *user);
+bool station_embedded_copy(const char *from, const char *to, EmbedProgressFn progress, void *user, char *error,
+                           size_t size);
+
 /* ---------------------------------------------------------------- the host's side */
 
 /* The host's Vulkan screen: the objects the interface draws with (as void*: VkInstance, VkPhysicalDevice, VkDevice,
@@ -52,6 +59,10 @@ const char *embed_describe(void); /* "3840x2160 @ 119.88 Hz" */
  * the host doesn't know the file as a game (it is left off the shelf: a BIOS or a part of another set). */
 const char *embed_games_dir(void);
 bool embed_game_title(const char *path, char *title, size_t size);
+/* The host's NFS share, nfs://server/export/folder of its ROM sets ("" for none): the shelf's Settings > System > NFS
+ * shares when it has none of its own (src/nfs/nfs.h); their games are listed with the local ones. A game picked there
+ * has a /nfs/... path: the host copies it with station_embedded_copy. */
+const char *embed_nfs_share(void);
 
 #ifdef __cplusplus
 }
