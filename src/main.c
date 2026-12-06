@@ -61,6 +61,7 @@
 /* Inside another app (src/embed.h): the game picked on the shelf, handed to the host by station_embedded_run */
 static char embedded_path[SwanStationPS5_PATH_MAX];
 static bool embedded_picked;
+static float embedded_fade_in; /* 1 just back from a game: black, fading out */
 #endif
 static bool sound_low_reset; /* a game started: Low sound delay back to one frame (see the pacing) */
 
@@ -3998,6 +3999,7 @@ int station_embedded_run(char *path, size_t size)
         app.quit_requested = false;
         SDL_FlushEvents(SDL_FIRSTEVENT, SDL_LASTEVENT);
         SwanStationPS5_log("embedded: back on the shelf");
+        embedded_fade_in = 1.0f;
         goto resume;
     }
     embedded_started = true;
@@ -4305,6 +4307,12 @@ resume:;
     bool auto_update_tried = false;
     while (!quit)
     {
+#if defined(STATION_EMBEDDED)
+        /* a game for the host: the last frame (the shelf's black one, coverflow.c's start_black) stays on screen
+         * while the host loads it; the shelf isn't drawn again until the game is over */
+        if (embedded_picked)
+            break;
+#endif
         uint64_t now = plat_ticks_us();
         app.dt = (float)(now - last) / 1e6f;
         if (app.dt > 0.1f)
@@ -4338,10 +4346,6 @@ resume:;
         }
         if (app.quit_requested)
             quit = true;
-#if defined(STATION_EMBEDDED)
-        if (embedded_picked)
-            quit = true; /* a game for the host: the loop ends with this frame drawn */
-#endif
         memcpy(app.pads, pads, sizeof(app.pads));
         const uint64_t p1_polled = plat_ticks_us();
         uint32_t pressed = nav_pressed(pads);
@@ -4653,6 +4657,14 @@ resume:;
         question_draw();
         toast_render();
         draw_speed_icon();
+#if defined(STATION_EMBEDDED)
+        /* back from the host's game: the shelf fades in from the black it left on */
+        if (embedded_fade_in > 0.0f)
+        {
+            draw_rect(0, 0, (float)plat_width(), (float)plat_height(), argb_alpha(0xff000000u, embedded_fade_in));
+            embedded_fade_in = fmaxf(embedded_fade_in - app.dt / 0.4f, 0.0f);
+        }
+#endif
         plat_end_frame();
         part_end(4, &part_t);
         if (!part_game)
