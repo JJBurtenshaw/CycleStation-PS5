@@ -3,6 +3,9 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 #include "library.h"
+#if defined(STATION_EMBEDDED)
+#include "embed.h"
+#endif
 
 #include "disc.h"
 #include "gamedb.h"
@@ -1444,12 +1447,37 @@ static void drop_same_path(Library *lib)
     lib->count = kept;
 }
 
+#if defined(STATION_EMBEDDED)
+/* Inside another app: the host names its games (Supermodel: Games.xml's titles); a file it doesn't know as a game (a
+ * BIOS, a part of another set) is left off the shelf. */
+static void host_titles(Library *lib)
+{
+    int kept = 0;
+    for (int i = 0; i < lib->count; ++i)
+    {
+        char title[sizeof(lib->games[i].title)];
+        if (!embed_game_title(lib->games[i].path, title, sizeof(title)))
+            continue;
+        if (kept != i)
+            lib->games[kept] = lib->games[i];
+        str_copy(lib->games[kept].title, sizeof(lib->games[kept].title), title);
+        ++kept;
+    }
+    if (kept != lib->count)
+        SwanStationPS5_log("library: %d files that are not games left off the shelf", lib->count - kept);
+    lib->count = kept;
+}
+#endif
+
 void library_scan_append(Library *lib, const char *const *roots, int root_count)
 {
     for (int i = 0; i < root_count; ++i)
         if (path_is_dir(roots[i]))
             scan_root(lib, roots[i]);
     drop_same_path(lib);
+#if defined(STATION_EMBEDDED)
+    host_titles(lib);
+#endif
     if (lib->count > 1)
         qsort(lib->games, (size_t)lib->count, sizeof(Game), cmp_games);
     serial_cache_save();

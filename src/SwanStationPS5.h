@@ -26,6 +26,8 @@
 #include "profiles/pce.h"
 #elif defined(STATION_SYSTEM_STUB)
 #include "profiles/stub.h"
+#elif defined(STATION_SYSTEM_SUPERMODEL)
+#include "profiles/supermodel.h"
 #elif defined(STATION_SYSTEM_MD)
 #include "profiles/md.h"
 #elif defined(STATION_SYSTEM_SNES)

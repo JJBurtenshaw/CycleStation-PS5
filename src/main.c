@@ -56,6 +56,12 @@
 #include <SDL2/SDL.h>
 #include <string.h>
 #include <time.h>
+#if defined(STATION_EMBEDDED)
+#include "embed.h"
+/* Inside another app (src/embed.h): the game picked on the shelf, handed to the host by station_embedded_run */
+static char embedded_path[SwanStationPS5_PATH_MAX];
+static bool embedded_picked;
+#endif
 static bool sound_low_reset; /* a game started: Low sound delay back to one frame (see the pacing) */
 
 #define UI_RATE 44100
@@ -2833,6 +2839,23 @@ void app_start_game(int index, bool resume)
         return;
     app.md_bios_reload = false;
     const Game *g = &app.library.games[index];
+#if defined(STATION_EMBEDDED)
+    /* the host runs it: the shelf remembers it and hands it over (station_embedded_run) */
+    str_copy(embedded_path, sizeof(embedded_path), g->path);
+    embedded_picked = true;
+    app.global.last_game = index;
+    config_save(&app.global, app.paths.config);
+    {
+        GameStats *picked = stats_get(g->id);
+        if (picked)
+        {
+            picked->last_played = (int64_t)time(NULL);
+            stats_save();
+        }
+    }
+    SwanStationPS5_log("start: %s from %s, run by the host", shelf_game_title(g), g->path);
+    return;
+#endif
     char error[480], own[SwanStationPS5_PATH_MAX];
     app_game_config_path(own, sizeof(own), g);
     app.game_has_own = config_load_game(&app.settings, &app.global, own);
@@ -3959,8 +3982,29 @@ static int stop_services(void *done)
 }
 #endif
 
+#if defined(STATION_EMBEDDED)
+static bool embedded_started;
+
+int station_embedded_run(char *path, size_t size)
+{
+    int argc = 1;
+    char *argv[] = {(char *)SwanStationPS5_NAME, NULL};
+    embedded_picked = false;
+    if (embedded_started)
+    {
+        /* back from the host's game, or from its menu: the shelf as it was left */
+        plat_audio_open(UI_RATE);
+        plat_audio_clear();
+        app.quit_requested = false;
+        SDL_FlushEvents(SDL_FIRSTEVENT, SDL_LASTEVENT);
+        SwanStationPS5_log("embedded: back on the shelf");
+        goto resume;
+    }
+    embedded_started = true;
+#else
 int main(int argc, char **argv)
 {
+#endif
     for (int i = 1; i < argc; ++i)
     {
         if (strcmp(argv[i], "--rom") == 0 && i + 1 < argc)
@@ -3974,10 +4018,18 @@ int main(int argc, char **argv)
     char root[SwanStationPS5_PATH_MAX];
     plat_default_root(root, sizeof(root));
     config_paths(&app.paths, root);
+#if defined(STATION_EMBEDDED)
+    str_copy(app.paths.games, sizeof(app.paths.games), embed_games_dir()); /* the host's ROM folder */
+#endif
 
     /* Unlock before SDL starts any thread: the HEN changes this process's
      * credentials, which Porpoise did not survive with threads running. */
+#if defined(STATION_EMBEDDED)
+    app.sandboxed = false; /* the host unlocked the storage before its threads started */
+    snprintf(app.sandbox_reason, sizeof(app.sandbox_reason), "the host's");
+#else
     app.sandboxed = !plat_prepare_storage(app.sandbox_reason, sizeof(app.sandbox_reason));
+#endif
     /* An empty file called reset-settings, beside the settings file, asks for clean settings by hand: removed before
      * anything reads it (and the signed-in profile's once the profiles are known). */
     char reset_marker[SwanStationPS5_PATH_MAX];
@@ -4082,11 +4134,13 @@ int main(int argc, char **argv)
     char log_path[SwanStationPS5_PATH_MAX];
     path_join(log_path, sizeof(log_path), app.paths.logs, SwanStationPS5_NAME ".log");
     SwanStationPS5_log_open(log_path);
+#if !defined(STATION_EMBEDDED) /* the host's crash report and console */
     ps5_crash_install(log_path);
 #if defined(__PROSPERO__)
     /* the log's stderr lines go to klog: nc <PS5 IP> 3232 shows them live */
     extern int ps5_klog_capture_stderr(const char *prefix);
     ps5_klog_capture_stderr("");
+#endif
 #endif
     /* a second games folder on each extended storage, only when it is mounted */
     char found_drives[256];
@@ -4140,7 +4194,7 @@ int main(int argc, char **argv)
     }
     SwanStationPS5_log(SwanStationPS5_TITLE " %s starting, data root %s", SwanStationPS5_VERSION, app.paths.root);
     SwanStationPS5_log("screen: %s", plat_screen_info());
-#if defined(__PROSPERO__)
+#if defined(__PROSPERO__) && !defined(STATION_EMBEDDED)
     extern size_t ps5_heap_size_mb(void);
     SwanStationPS5_log("heap: %zu MB of address range%s", ps5_heap_size_mb(),
               ps5_heap_size_mb() ? "" : " (unavailable: using the system heap)");
@@ -4148,7 +4202,9 @@ int main(int argc, char **argv)
     SwanStationPS5_log(app.sandboxed ? "storage: sandboxed (%s)" : "storage: unlocked%s",
               app.sandboxed ? app.sandbox_reason : "");
     SwanStationPS5_log("storage probe before unlock: %s", plat_sandbox_probe());
+#if !defined(STATION_EMBEDDED)
     vk_probe(app.paths.root); /* v2: proves the Vulkan driver runs; logs only */
+#endif
     app.unlock_setting = !plat_unlock_disabled();
 
     if (!app.storage_error[0])
@@ -4220,7 +4276,12 @@ int main(int argc, char **argv)
             started_from_argument = app.screen == SCREEN_GAME;
         }
     }
+#if defined(STATION_EMBEDDED)
+    (void)first_start; /* no setup: the host's settings and folders */
+    if (false)
+#else
     if ((first_start || app.global.setup_next_start) && app.screen == SCREEN_LIBRARY && !opened_by_daemon)
+#endif
     {
         if (app.global.setup_next_start)
         {
@@ -4234,6 +4295,9 @@ int main(int argc, char **argv)
     plat_notify("SwanStationPS5 ready");
     */
 
+#if defined(STATION_EMBEDDED)
+resume:;
+#endif
     bool quit = false;
     PadState pads[SwanStationPS5_MAX_PADS];
     uint64_t last = plat_ticks_us();
@@ -4274,6 +4338,10 @@ int main(int argc, char **argv)
         }
         if (app.quit_requested)
             quit = true;
+#if defined(STATION_EMBEDDED)
+        if (embedded_picked)
+            quit = true; /* a game for the host: the loop ends with this frame drawn */
+#endif
         memcpy(app.pads, pads, sizeof(app.pads));
         const uint64_t p1_polled = plat_ticks_us();
         uint32_t pressed = nav_pressed(pads);
@@ -4334,7 +4402,7 @@ int main(int argc, char **argv)
             plat_want_fps_limit(0.0);
 #endif
         const bool part_game = app.screen == SCREEN_GAME;
-#if defined(STATION_TEST_CORE)
+#if defined(STATION_TEST_CORE) && !defined(STATION_EMBEDDED)
         /* StubStation: what it is, the first time the shelf shows (Settings > About > Startup notice) */
         static bool test_told;
         if (!test_told && app.screen == SCREEN_LIBRARY)
@@ -4591,6 +4659,20 @@ int main(int argc, char **argv)
             memset(part_worst, 0, sizeof(part_worst)); /* a game's frames only */
     }
 
+#if defined(STATION_EMBEDDED)
+    /* back to the host: a game to run, or the player left; everything stays for the next call */
+    config_save(&app.global, app.paths.config);
+    plat_audio_close();
+    SwanStationPS5_log_flush();
+    if (embedded_picked)
+    {
+        str_copy(path, size, embedded_path);
+        SwanStationPS5_log("embedded: %s for the host", embedded_path);
+        return 1;
+    }
+    SwanStationPS5_log("embedded: back to the host's menu");
+    return 0;
+#endif
     /* Only the desktop build gets here; the PS5 shell closes the title. */
     ps5_crash_step("shutdown");
     SwanStationPS5_log("shutdown: leaving the main loop");
