@@ -470,11 +470,13 @@ typedef struct
 
 #define TAB(n, i, r) {n, i, r, (int)(sizeof(r) / sizeof(r[0])), r}
 static Tab TABS[] = {
+#if !defined(STATION_EMBEDDED) /* Supermodel's shelf: the host plays the game, with its own display and controls */
     TAB("Display", ICON_DEVICE_TV, DISPLAY),
     TAB("Graphics", ICON_SPARKLES, GRAPHICS),
     TAB("Controls", ICON_DEVICE_GAMEPAD_2, CONTROLS),
+#endif
     TAB("Sound", ICON_VOLUME, SOUND),
-#if !defined(SwanStationPS5_STATION) /* YmirStation: no achievements yet (src/ra/achievements.c) */
+#if !defined(SwanStationPS5_STATION) && !defined(STATION_EMBEDDED) /* YmirStation: no achievements yet (src/ra/achievements.c) */
     TAB("Achievements", ICON_TROPHY, ACHIEVEMENTS),
 #endif
     TAB("Library", ICON_BOOKS, LIBRARY),
@@ -890,6 +892,8 @@ static const Row __attribute__((unused)) STATION_CREDITS_FIRST[] = {
 #define CREDITS_EMULATOR STATION_CREDITS_EMULATOR
 #if defined(STATION_MD)
 #define CREDITS_EMULATOR_HELP "The Mega Drive / Genesis, Sega CD and 32X emulator, with its libretro core. GNU GPL v3 or later. With zlib (zlib License), libchdr (BSD-3-Clause) and the LZMA SDK (public domain)."
+#elif defined(STATION_SUPERMODEL)
+#define CREDITS_EMULATOR_HELP "Supermodel, the Sega Model 3 arcade emulator, by Bart Trzynadlowski, Nik Henson, Ian Curtis and others. GNU GPL v3 or later."
 #elif defined(STATION_SNES)
 #define CREDITS_EMULATOR_HELP "The Super Nintendo emulator (bsnes 115), with its libretro core and libco. GNU GPL v3 or later."
 #else

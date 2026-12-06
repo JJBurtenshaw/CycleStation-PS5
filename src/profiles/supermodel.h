@@ -37,7 +37,7 @@
                                         * the real one is in src/core/host.c */
 
 /* Its settings rows (src/ui/) and its credits (Settings > About) */
-#define STATION_SETTINGS_INC "settings_stub.inc"
+#define STATION_SETTINGS_INC "settings_supermodel.inc"
 #define STATION_CREDITS_AUTHOR "JJBurtenshaw"
 #define STATION_CREDITS_EMULATOR "Supermodel"
 
