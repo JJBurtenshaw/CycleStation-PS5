@@ -595,6 +595,20 @@ static bool is_checksum_tail(const char *stem, size_t n)
     return true;
 }
 
+#if defined(STATION_SUPERMODEL)
+/* "-20261207-183512": the date and time after the game's set in the name of a screenshot Supermodel's shelf saves
+ * (Screenshots/<set>-<date>-<time>.png) */
+static bool is_dated_tail(const char *stem, size_t n)
+{
+    if (n < 17 || stem[n - 16] != '-' || stem[n - 7] != '-')
+        return false;
+    for (size_t i = n - 15; i < n; ++i)
+        if (i != n - 7 && !isdigit((unsigned char)stem[i]))
+            return false;
+    return true;
+}
+#endif
+
 /* Skraper's media/boxes holds a game's box back, spine and top together, each "<game> <checksum>.png": told apart by
  * shape. A spine is narrow, a top (the box's end) is wide, a back is shaped like a box; a picture the same size as the
  * game's front cover is the front again, not its back. */
@@ -651,7 +665,15 @@ static bool hashed_image(const char *dir, const char *name, char *out, size_t si
             if (dot)
                 *dot = '\0';
             const size_t n = strlen(stem);
-            if (!is_checksum_tail(stem, n) || n - 33 >= 160)
+            size_t tail = 33;
+#if defined(STATION_SUPERMODEL)
+            if (is_dated_tail(stem, n))
+                tail = 16;
+            else
+#endif
+            if (!is_checksum_tail(stem, n))
+                continue;
+            if (n - tail >= 160)
                 continue;
             if (hashed[at].count == cap)
             {
@@ -664,8 +686,8 @@ static bool hashed_image(const char *dir, const char *name, char *out, size_t si
                     break;
                 hashed[at].files = b;
             }
-            memcpy(hashed[at].stems[hashed[at].count], stem, n - 33);
-            hashed[at].stems[hashed[at].count][n - 33] = '\0';
+            memcpy(hashed[at].stems[hashed[at].count], stem, n - tail);
+            hashed[at].stems[hashed[at].count][n - tail] = '\0';
             str_copy(hashed[at].files[hashed[at].count], sizeof(hashed[at].files[0]), e->d_name);
             ++hashed[at].count;
         }
@@ -678,6 +700,17 @@ static bool hashed_image(const char *dir, const char *name, char *out, size_t si
     for (int i = 0; i < hashed[at].count && match_count < 4; ++i)
         if (!strcmp(hashed[at].stems[i], name))
             str_copy(matches[match_count++], sizeof(matches[0]), hashed[at].files[i]);
+#if defined(STATION_SUPERMODEL)
+    /* several screenshots of a game: the newest (the date in their names) first */
+    for (int i = 1; i < match_count; ++i)
+        for (int j = i; j > 0 && strcmp(matches[j], matches[j - 1]) > 0; --j)
+        {
+            char t[200];
+            str_copy(t, sizeof(t), matches[j]);
+            str_copy(matches[j], sizeof(matches[j]), matches[j - 1]);
+            str_copy(matches[j - 1], sizeof(matches[j - 1]), t);
+        }
+#endif
     if (dir_lock)
         SDL_UnlockMutex(dir_lock);
     const bool by_shape = kind == LOCAL_ART_BACK || kind == LOCAL_ART_SPINE || kind == LOCAL_ART_TOP;

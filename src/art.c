@@ -139,6 +139,9 @@ static char fetch_url[700], fetch_dest[SwanStationPS5_PATH_MAX];
 /* another frontend's picture beside the game, looked for first (covers_local_art): the game's folder and names, copied
  * for the thread; local_kind -1 for none (a bezel) */
 static char local_folder[SwanStationPS5_PATH_MAX], local_file[160], local_disc[160];
+#if defined(STATION_SUPERMODEL)
+static char local_title[160]; /* Supermodel's shelf: the title as it names the pictures picked on it (Dead_or_Alive) */
+#endif
 static int local_kind = -1;
 static bool verify_only;         /* the thread only checks a copy made before against its picture (Slot.verify) */
 static const Game *fetch_game;   /* the slot's game and kind when it started: the slot may hold another since */
@@ -158,8 +161,17 @@ static void source_stamp(const char *from, char *out, size_t size)
 static bool fetch_local(char *temp)
 {
     char from[SwanStationPS5_PATH_MAX];
-    if (local_kind < 0 || !covers_local_art(local_folder, local_file, local_disc, local_kind, from, sizeof(from)))
+    if (local_kind < 0)
         return false;
+    if (!covers_local_art(local_folder, local_file, local_disc, local_kind, from, sizeof(from)))
+    {
+#if defined(STATION_SUPERMODEL)
+        if (!local_title[0] || !covers_local_art(local_folder, local_title, NULL, local_kind, from, sizeof(from)))
+            return false;
+#else
+        return false;
+#endif
+    }
     FILE *in = fopen(from, "rb"), *out = in ? fopen(temp, "wb") : NULL;
     bool ok = in && out;
     static char buffer[1 << 16];
@@ -329,6 +341,9 @@ static bool fetch_start(int s, bool verify)
     str_copy(local_folder, sizeof(local_folder), slot->game->folder);
     covers_file_name(slot->game, local_file, sizeof(local_file));
     str_copy(local_disc, sizeof(local_disc), slot->game->disc_name);
+#if defined(STATION_SUPERMODEL)
+    library_title_id(slot->game, local_title, sizeof(local_title));
+#endif
     fetch_url[0] = '\0';
     if (remote && !verify)
     {
