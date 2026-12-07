@@ -3173,6 +3173,9 @@ void shelf_screen(uint32_t pressed)
             moving = false;
         if (S.dialog || P.open || (S.launch_t > 0.0f && !case_launch) || !shelf_cases() || moving)
             push = lift = 0.0f;
+#if defined(STATION_SUPERMODEL)
+        push = lift = 0.0f; /* Supermodel's shelf: the right stick doesn't turn the pictures */
+#endif
         if (case_launch)
         {
             push *= LAUNCH_STICK;
