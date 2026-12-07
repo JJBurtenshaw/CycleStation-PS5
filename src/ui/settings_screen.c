@@ -7,6 +7,9 @@
 #pragma GCC diagnostic ignored "-Wmissing-field-initializers"
 
 #include "../app.h"
+#if defined(STATION_EMBEDDED)
+#include "../embed.h"
+#endif
 #include "../art.h"
 #include "../config.h"
 #include "../controls.h"
@@ -94,6 +97,7 @@ enum Special
     SP_COVERS_ALL,   /* looks for every game's missing cover now, in the background (covers_fetch_all) */
     SP_COVERS_CLEAR, /* deletes the covers kept on the console (covers_clear_local, art_clear_local): {Cross} twice */
     SP_CREDIT,       /* Station: one line of that page: who (its labels[0]); the help says the rest */
+    SP_HOST,         /* inside another app: one of the host's settings (embed_setting), its index in `base` */
 };
 
 typedef struct
@@ -469,8 +473,18 @@ typedef struct
 } Tab;
 
 #define TAB(n, i, r) {n, i, r, (int)(sizeof(r) / sizeof(r[0])), r}
+#if defined(STATION_EMBEDDED)
+/* Supermodel's shelf: the host plays the game, so its Display and Controls tabs hold the host's own settings
+ * (embed_setting: host_rows), the same as its menu's; the shelf's own are left out */
+static const Row HOST_DISPLAY[] = {{0}};
+static const Row HOST_CONTROLS[] = {{0}};
+#define HOST_TAB(n, i, r) {n, i, r, 0, r}
+#endif
 static Tab TABS[] = {
-#if !defined(STATION_EMBEDDED) /* Supermodel's shelf: the host plays the game, with its own display and controls */
+#if defined(STATION_EMBEDDED)
+    HOST_TAB("Display", ICON_DEVICE_TV, HOST_DISPLAY),
+    HOST_TAB("Controls", ICON_DEVICE_GAMEPAD_2, HOST_CONTROLS),
+#else
     TAB("Display", ICON_DEVICE_TV, DISPLAY),
     TAB("Graphics", ICON_SPARKLES, GRAPHICS),
     TAB("Controls", ICON_DEVICE_GAMEPAD_2, CONTROLS),
@@ -983,6 +997,39 @@ static void station_rows(Tab *tab)
 }
 #endif
 
+#if defined(STATION_EMBEDDED)
+/* The host's settings (embed_setting) whose tab is this one's, after its own rows: each a choice the host reads and
+ * writes itself (SP_HOST), the same for every game */
+static void host_rows(Tab *tab)
+{
+    const int total = embed_setting_count();
+    int extra = 0;
+    for (int i = 0; i < total; ++i)
+    {
+        EmbedSetting e;
+        extra += embed_setting(i, &e) && !strcmp(e.tab, tab->name);
+    }
+    if (!extra)
+        return;
+    Row *rows = malloc(sizeof(Row) * (size_t)(tab->count + extra));
+    if (!rows)
+        return;
+    int n = 0;
+    for (int i = 0; i < tab->count; ++i)
+        rows[n++] = tab->rows[i];
+    for (int i = 0; i < total && n < MAX_ROWS; ++i)
+    {
+        EmbedSetting e;
+        if (!embed_setting(i, &e) || strcmp(e.tab, tab->name))
+            continue;
+        const Row r = {e.group, e.name, e.help, K_CHOICE, APPLY_NOW, SP_HOST, true, NO_FIELD, e.labels, e.count, i};
+        rows[n++] = r;
+    }
+    tab->rows = rows;
+    tab->count = n;
+}
+#endif
+
 static void ensure_rows(void)
 {
     if (ss_rows_built)
@@ -990,7 +1037,12 @@ static void ensure_rows(void)
     ss_rows_built = true;
 #if defined(SwanStationPS5_STATION)
     for (int t = 0; t < TAB_COUNT; ++t)
+    {
         station_rows(&TABS[t]);
+#if defined(STATION_EMBEDDED)
+        host_rows(&TABS[t]);
+#endif
+    }
     return;
 #endif
     for (int t = 0; t < TAB_COUNT; ++t)
@@ -1307,6 +1359,13 @@ static int read_value(const Row *r)
     case SP_HDTEX: return hdtex_on(target(r)) ? 1 : 0;
     case SP_HARDCORE: return ra_hardcore();
     case SP_UNLOCK: return app.unlock_setting;
+#if defined(STATION_EMBEDDED)
+    case SP_HOST:
+    {
+        const int v = embed_setting_get(r->base);
+        return v < 0 ? 0 : v >= r->count ? r->count - 1 : v;
+    }
+#endif
     default: break;
     }
     if (r->offset < 0)
@@ -1374,6 +1433,15 @@ static void write_value(const Row *r, int v)
         app.unlock_setting = v != 0;
         plat_set_unlock_disabled(!app.unlock_setting);
         return;
+#if defined(STATION_EMBEDDED)
+    case SP_HOST:
+    {
+        const char *note = embed_setting_set(r->base, v);
+        if (note && note[0])
+            app_toast(note);
+        return;
+    }
+#endif
     default:
         break;
     }

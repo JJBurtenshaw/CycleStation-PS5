@@ -68,6 +68,20 @@ typedef struct
     int rank;         /* the order of the game's sets: 0 its main (parent) set */
 } EmbedGame;
 const char *embed_games_dir(void);
+/* The host's own settings, shown in the shelf's Settings (its Display, Controls, Sound and System tabs): each a choice
+ * of `count` labels. embed_setting_set returns a note to show ("" or NULL for none: "Used from the next game"). */
+typedef struct
+{
+    const char *tab;   /* "Display", "Controls", "Sound" or "System" */
+    const char *group; /* a heading over it, NULL for none */
+    const char *name, *help;
+    const char *const *labels;
+    int count;
+} EmbedSetting;
+int embed_setting_count(void);
+bool embed_setting(int index, EmbedSetting *out);
+int embed_setting_get(int index);
+const char *embed_setting_set(int index, int value);
 bool embed_game_info(const char *path, EmbedGame *out);
 /* The host's NFS share, nfs://server/export/folder of its ROM sets ("" for none): the shelf's Settings > System > NFS
  * shares when it has none of its own (src/nfs/nfs.h); their games are listed with the local ones. A game picked there
