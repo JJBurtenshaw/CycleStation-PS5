@@ -1476,6 +1476,8 @@ static void write_value(const Row *r, int v)
         const char *note = embed_setting_set(r->base, v);
         if (note && note[0])
             app_toast(note);
+        if (embed_games_changed())
+            app_rescan(); /* (Supermodel's Hide games that don't work) */
         return;
     }
 #endif

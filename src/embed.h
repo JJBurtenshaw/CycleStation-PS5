@@ -135,6 +135,8 @@ bool embed_setting(int index, EmbedSetting *out);
 int embed_setting_get(int index);
 const char *embed_setting_set(int index, int value);
 bool embed_game_info(const char *path, EmbedGame *out);
+/* After embed_setting_set: true once when that setting changed which files are games (the shelf lists them again) */
+bool embed_games_changed(void);
 /* The host's NFS share, nfs://server/export/folder of its ROM sets ("" for none): the shelf's Settings > System > NFS
  * shares when it has none of its own (src/nfs/nfs.h); their games are listed with the local ones. A game picked there
  * has a /nfs/... path: the host copies it with station_embedded_copy. */
