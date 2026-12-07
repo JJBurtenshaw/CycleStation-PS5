@@ -928,9 +928,13 @@ static float details_grow(const Game *g, PlatTexture *tex, float det)
  * Details), it fades out as the game's cabinet (its "support" art, ART_DISC) fades and grows in; with no cabinet
  * picture, it grows towards the screen instead. `table`: where its bottom stands; `h`: a square case's height there */
 #define POSTER_STRIPS 12
+#define POSTER_SCALE 0.70f /* a picture's height, over a snap case's place: room around each */
 #define POSTER_MAX_H 720.0f /* the tallest a picture grows (Details, starting): clear of the header and Details' panel */
 
 static int split_two_lines(float size, int weight, float maxw, const char *s, char *a, char *b, size_t n);
+
+/* the height poster_quad takes its perspective from (the whole picture's, so its parts turn as one); 0: the quad's */
+static float poster_persp = 0.0f;
 
 /* a colour darkened as the shelf's tint darkens a case beside the selected one */
 static uint32_t poster_tinted(uint32_t argb, uint32_t tint)
@@ -965,7 +969,7 @@ static int poster_detail_kind(const Game *g)
 static void poster_quad(PlatTexture *tex, float cx, float mid, float x0, float x1, float top, float bottom, float yaw,
                         uint32_t argb, bool mirror, float reach)
 {
-    const float c = cosf(yaw), sn = sinf(yaw), dist = (bottom - top) * 1.05f;
+    const float c = cosf(yaw), sn = sinf(yaw), dist = (poster_persp > 0.0f ? poster_persp : bottom - top) * 1.05f;
     PlatVertex v[POSTER_STRIPS * 6];
     int n = 0;
     const uint32_t rgb = argb & 0x00ffffffu, a = (argb >> 24) & 0xffu, near_a = (uint32_t)(a * 0.36f);
@@ -1029,7 +1033,8 @@ static void draw_poster(PlatTexture *tex, const Game *g, float cx, float table, 
         plat_texture_size(tex, &tw, &th);
     /* every picture the same size: a 4:3 screen (the title screens), centred on the screen's middle as the
      * selected one is; one of another shape (picked by hand) fitted inside it */
-    const float box = fminf(h * 0.94f * case3d_snap_stretch() * zoom, POSTER_MAX_H), box_w = box * (4.0f / 3.0f);
+    const float box = fminf(h * 0.94f * case3d_snap_stretch() * POSTER_SCALE * zoom, POSTER_MAX_H);
+    const float box_w = box * (4.0f / 3.0f);
     const float aspect = tex && th > 0 && tw > 0 ? (float)tw / (float)th : 4.0f / 3.0f;
     const bool fill = aspect > 1.15f && aspect < 1.6f;
     const float pw = fill ? box_w : fminf(box_w, box * aspect), ph = fill ? box : pw / aspect;
@@ -1038,6 +1043,7 @@ static void draw_poster(PlatTexture *tex, const Game *g, float cx, float table, 
     const float top = table - ph;
     if (ta > 0)
     {
+        poster_persp = ph; /* (the shadow and the made-up poster's parts turn as the picture does) */
         /* a slight drop shadow: layers a little larger each, a little lower, fading out */
         const uint32_t sa = (ta * 22u) / 255u;
         for (int i = 6; i >= 1; --i)
@@ -1050,12 +1056,15 @@ static void draw_poster(PlatTexture *tex, const Game *g, float cx, float table, 
             poster_quad(tex, cx, mid, -pw * 0.5f, pw * 0.5f, top, table, yaw, ptint, false, 0.0f);
         else
         {
-            /* made from its name (flat, narrowed as it turns): a dark sheet, a band of the theme's colour, ARCADE, the
-             * name, the maker and the year */
-            const float w = pw * fmaxf(0.3f, fabsf(cosf(yaw))), x = cx - w * 0.5f, frame = fmaxf(3.0f, ph * 0.018f);
-            draw_rrect(x - frame, top - frame, w + frame * 2, ph + frame * 2, 4, poster_tinted(0xff0b0b0eu, ptint));
-            draw_rrect(x, top, w, ph, 2, poster_tinted(0xff17151cu, ptint));
-            draw_rrect(x, top + ph * 0.10f, w, ph * 0.07f, 0, poster_tinted(TH_FOCUS | 0xff000000u, ptint));
+            /* made from its name, turned like the pictures: a dark sheet in a darker edge, a band of the theme's
+             * colour, ARCADE, the name, the maker and the year (the words flat, narrowed as it turns) */
+            const float w = pw * fmaxf(0.3f, fabsf(cosf(yaw))), frame = fmaxf(3.0f, ph * 0.018f);
+            poster_quad(NULL, cx, mid, -pw * 0.5f - frame, pw * 0.5f + frame, top - frame, table + frame, yaw,
+                        poster_tinted(0xff0b0b0eu, ptint), false, 0.0f);
+            poster_quad(NULL, cx, mid, -pw * 0.5f, pw * 0.5f, top, table, yaw, poster_tinted(0xff17151cu, ptint),
+                        false, 0.0f);
+            poster_quad(NULL, cx, mid, -pw * 0.5f, pw * 0.5f, top + ph * 0.10f, top + ph * 0.17f, yaw,
+                        poster_tinted(TH_FOCUS | 0xff000000u, ptint), false, 0.0f);
             const float inner = w * 0.84f;
             if (inner > 40.0f)
             {
@@ -1084,6 +1093,7 @@ static void draw_poster(PlatTexture *tex, const Game *g, float cx, float table, 
             }
         }
     }
+    poster_persp = 0.0f;
     if (cabinet)
     {
         /* its cabinet: from the poster's middle, growing from 60 % to the poster's height as it comes */
