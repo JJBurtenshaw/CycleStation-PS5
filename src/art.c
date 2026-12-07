@@ -463,6 +463,38 @@ PlatTexture *art_get(const Game *g, int kind)
     return slot->state == ST_LOADED ? slot->texture : NULL;
 }
 
+bool art_set_own(const Game *g, int kind, const void *png, size_t len)
+{
+    if (!g || kind < 0 || kind >= ART_KIND_COUNT || SDL_AtomicGet(&busy))
+        return false;
+    char path[SwanStationPS5_PATH_MAX], dir[SwanStationPS5_PATH_MAX], src[SwanStationPS5_PATH_MAX + 8];
+    art_path(g, kind, path, sizeof(path));
+    str_copy(dir, sizeof(dir), path);
+    char *slash = strrchr(dir, '/');
+    if (slash)
+        *slash = '\0';
+    make_dirs(dir);
+    FILE *f = fopen(path, "wb");
+    if (!f)
+        return false;
+    const bool ok = fwrite(png, 1, len, f) == len;
+    if (fclose(f) != 0 || !ok)
+    {
+        remove(path);
+        return false;
+    }
+    snprintf(src, sizeof(src), "%s.src", path);
+    remove(src); /* (the player's own: never checked against a share again) */
+    for (int i = 0; i < SLOTS; ++i)
+        if (slots[i].game == g && slots[i].kind == kind)
+        {
+            plat_texture_free(slots[i].texture);
+            memset(&slots[i], 0, sizeof(slots[i])); /* loaded again from the new file when next shown */
+        }
+    SwanStationPS5_log("art: %s is the player's own now", path);
+    return true;
+}
+
 int art_clear_local(void)
 {
     if (SDL_AtomicGet(&busy))

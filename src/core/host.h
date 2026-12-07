@@ -79,6 +79,16 @@ bool embedded_host_active(void);
 bool embedded_host_can_save(void);
 bool embedded_host_in_test(void);
 int embedded_buttons_count(void);
+/* The in-game menu's Screenshot: the game's picture as the menu opened over it (its letterbox left out), saved where
+ * asked: SHOT_SHELF the game's picture on the shelf (as a cover picked by hand), SHOT_DETAILS its gameplay picture in
+ * Details, SHOT_SAVE a new file in <root>/screenshots. False (and why, in msg) when it couldn't be. */
+enum
+{
+    SHOT_SHELF,
+    SHOT_DETAILS,
+    SHOT_SAVE
+};
+bool embedded_screenshot(int where, char *msg, size_t size);
 const char *embedded_button_name(int index);
 int embedded_button_get(int index);
 void embedded_button_set(int index, int choice);

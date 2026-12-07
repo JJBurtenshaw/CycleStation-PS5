@@ -45,6 +45,7 @@ enum Item
     MI_COIN, /* Supermodel's shelf (STATION_EMBEDDED): the arcade board's coin and test buttons */
     MI_TEST,
     MI_BUTTONS, /* Supermodel's shelf: the game's buttons, changed (buttons_page) */
+    MI_SHOT,    /* Supermodel's shelf: the game's picture kept, for the shelf, Details or a file (shot_page) */
     MI_SETTINGS,
     MI_RESET,
     MI_QUIT,
@@ -88,6 +89,9 @@ static struct
     int cheat_cursor;
     float cheat_y, cheat_scroll;
     bool buttons;          /* the Buttons page is open */
+    bool shot;             /* the Screenshot page is open */
+    int shot_cursor;
+    float shot_y;
     int button_cursor;     /* its row: a button, or the last one, Reset */
     float button_y, button_scroll;
 } M;
@@ -106,6 +110,7 @@ void menu_open(void)
     M.disc_choice = host_disc_index();
     M.auto_choice = 0;
     M.buttons = false;
+    M.shot = false;
     forget_thumbs();
     play_save_resume(true); /* the menu is a good moment: nothing is moving */
     const double resume_ms = (plat_ticks_us() - opened_us) / 1000.0;
@@ -135,6 +140,8 @@ static bool item_shown_now(int i)
         return false;
     if (i == MI_COIN)
         return true;
+    if (i == MI_SHOT)
+        return embedded_host_active();
     if (i == MI_BUTTONS)
         return embedded_buttons_count() > 0;
     if (i == MI_TEST) /* D-pad up held is the board's Test button */
@@ -142,7 +149,7 @@ static bool item_shown_now(int i)
     if (i == MI_SAVE || i == MI_LOAD)
         return embedded_host_active() ? embedded_host_can_save() : true;
 #else
-    if (i == MI_COIN || i == MI_TEST || i == MI_BUTTONS)
+    if (i == MI_COIN || i == MI_TEST || i == MI_BUTTONS || i == MI_SHOT)
         return false;
 #endif
 #if defined(SwanStationPS5_STATION)
@@ -350,11 +357,80 @@ static void buttons_page(uint32_t pressed)
     app_draw_hints(glyphs, labels, 2, NULL);
     app_draw_toast();
 }
+
+/* Screenshot: the game's picture as the menu came up, kept for the shelf, for Details, or as a file */
+static void shot_page(uint32_t pressed)
+{
+    static const struct
+    {
+        const char *name, *about;
+        int icon, where;
+    } ROWS[] = {
+        {"Use on the shelf", "Shown on the shelf instead of its title screen.", ICON_LAYOUT_GRID,
+         SHOT_SHELF},
+        {"Use in Details", "Shown as the gameplay picture in Details.", ICON_INFO_CIRCLE, SHOT_DETAILS},
+        {"Just save it", "Saved as a PNG in the screenshots folder.", ICON_DOWNLOAD,
+         SHOT_SAVE},
+    };
+    const int rows = (int)(sizeof(ROWS) / sizeof(ROWS[0]));
+    const int before = M.shot_cursor;
+    if (pressed & BIT(BTN_DOWN))
+        M.shot_cursor = (M.shot_cursor + 1) % rows;
+    if (pressed & BIT(BTN_UP))
+        M.shot_cursor = (M.shot_cursor + rows - 1) % rows;
+    if (M.shot_cursor != before)
+        sfx_play(SFX_CLICK);
+    if (pressed & BIT(BTN_CROSS))
+    {
+        char msg[SwanStationPS5_PATH_MAX + 32];
+        const bool ok = embedded_screenshot(ROWS[M.shot_cursor].where, msg, sizeof(msg));
+        app_toast(msg);
+        sfx_play(ok ? SFX_SELECT : SFX_BACK);
+    }
+    if (pressed & (BIT(BTN_CIRCLE) | BIT(BTN_MENU)))
+    {
+        M.shot = false;
+        sfx_play(SFX_BACK);
+        return;
+    }
+
+    app_draw_game(140); /* (brighter than behind the menu: it's the picture being kept) */
+    const float pw = 760, px = 0;
+    draw_rect(px, 0, pw, plat_height(), TH_BG_A(0xf0));
+    draw_rect(px + pw, 0, 3, plat_height(), TH_DIVIDER);
+    text_draw(px + 48, 56, 40, FONT_BOLD, TH_TEXT, ALIGN_LEFT, tr("Screenshot"));
+    if (app.game)
+        text_draw_fit(px + 48, 110, 24, FONT_REGULAR, TH_TEXT_DIM, ALIGN_LEFT, pw - 96, shelf_game_title(app.game));
+    const float row_h = 72, top = 170, x = px + 32, w = pw - 64;
+    const float sel = top + M.shot_cursor * row_h;
+    if (M.shot_y == 0)
+        M.shot_y = sel;
+    anim_approach(&M.shot_y, sel, app.dt, TH_SNAP);
+    draw_rrect(x, M.shot_y, w, row_h - 8, TH_RADIUS_SMALL, TH_ROW_SELECTED);
+    draw_rrect_outline(x, M.shot_y, w, row_h - 8, TH_RADIUS_SMALL, 3, TH_FOCUS);
+    for (int i = 0; i < rows; ++i)
+    {
+        const float y = top + i * row_h;
+        icon_draw(ROWS[i].icon, x + 22, y + 16, 32, TH_FOCUS);
+        text_draw(x + 74, y + 17, 28, FONT_REGULAR, TH_TEXT, ALIGN_LEFT, tr(ROWS[i].name));
+    }
+    text_draw_fit(x + 8, top + rows * row_h + 24, 24, FONT_REGULAR, TH_TEXT_DIM, ALIGN_LEFT, w - 16,
+                  tr(ROWS[M.shot_cursor].about));
+    static const int glyphs[] = {GLYPH_CROSS, GLYPH_CIRCLE};
+    static const char *const labels[] = {"Keep", "Back"};
+    app_draw_hints(glyphs, labels, 2, NULL);
+    app_draw_toast();
+}
 #endif
 
 void menu_screen(uint32_t pressed)
 {
 #if defined(STATION_EMBEDDED)
+    if (M.shot)
+    {
+        shot_page(pressed);
+        return;
+    }
     if (M.buttons)
     {
         buttons_page(pressed);
@@ -534,6 +610,12 @@ void menu_screen(uint32_t pressed)
             M.button_y = 0;
             M.button_scroll = 0;
             return;
+        case MI_SHOT:
+            sfx_play(SFX_SELECT);
+            M.shot = true;
+            M.shot_cursor = 0;
+            M.shot_y = 0;
+            return;
         case MI_COIN:
         case MI_TEST:
             sfx_play(SFX_SELECT);
@@ -650,6 +732,7 @@ void menu_screen(uint32_t pressed)
         {"Manual", ICON_BOOKS},          {"Guide", ICON_FILE_TEXT},
         {"Insert coin", ICON_PLUS},      {"Test menu", ICON_CPU},
         {"Buttons", ICON_DEVICE_GAMEPAD_2},
+        {"Screenshot", ICON_PHOTO},
         {"Settings", ICON_ADJUSTMENTS},
         {"Reset", ICON_REFRESH},         {"Quit to shelf", ICON_DOOR_EXIT},
     };

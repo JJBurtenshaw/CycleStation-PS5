@@ -24,6 +24,7 @@
 #include "gamedb.h"
 #include "profiles.h"
 #include "covers.h"
+#include "art.h"
 #include "disceta.h"
 #include "discimport.h"
 #include "i18n.h"
@@ -155,6 +156,115 @@ bool embedded_host_capture(uint8_t *rgba, int w, int h)
         }
     }
     return true;
+}
+
+void *tdefl_write_image_to_png_file_in_memory(const void *image, int w, int h, int num_chans, size_t *len_out);
+void mz_free(void *p);
+
+bool embedded_screenshot(int where, char *msg, size_t size)
+{
+    const EmbedMenu *m = embedded_menu;
+    const Game *g = app.game_index >= 0 && app.game_index < app.library.count ? &app.library.games[app.game_index] : NULL;
+    if (!m || !m->frame || m->width <= 0 || m->height <= 0)
+    {
+        str_copy(msg, size, tr("There's no picture of the game to keep"));
+        return false;
+    }
+    if (where != SHOT_SAVE && !g)
+    {
+        str_copy(msg, size, tr("This game isn't on the shelf"));
+        return false;
+    }
+    /* the game's picture alone: the host's rectangle, kept inside the frame */
+    int x0 = 0, y0 = 0, w = m->width, h = m->height;
+    if (m->game_w > 0 && m->game_h > 0)
+    {
+        x0 = m->game_x < 0 ? 0 : m->game_x;
+        y0 = m->game_y < 0 ? 0 : m->game_y;
+        w = m->game_w;
+        h = m->game_h;
+        if (x0 + w > m->width)
+            w = m->width - x0;
+        if (y0 + h > m->height)
+            h = m->height - y0;
+    }
+    uint8_t *rgb = w > 0 && h > 0 ? malloc((size_t)w * h * 3) : NULL;
+    if (!rgb)
+    {
+        str_copy(msg, size, tr("Couldn't keep the picture"));
+        return false;
+    }
+    for (int y = 0; y < h; ++y)
+    {
+        const uint8_t *row = m->frame + ((size_t)(y0 + y) * m->width + x0) * 4;
+        for (int x = 0; x < w; ++x)
+            memcpy(rgb + ((size_t)y * w + x) * 3, row + (size_t)x * 4, 3);
+    }
+    size_t len = 0;
+    void *png = tdefl_write_image_to_png_file_in_memory(rgb, w, h, 3, &len);
+    free(rgb);
+    if (!png)
+    {
+        str_copy(msg, size, tr("Couldn't keep the picture"));
+        return false;
+    }
+    bool ok = false;
+    char path[SwanStationPS5_PATH_MAX], dir[SwanStationPS5_PATH_MAX], name[128];
+    if (where == SHOT_DETAILS)
+    {
+        ok = art_set_own(g, ART_SNAP, png, len);
+        str_copy(msg, size, tr(ok ? "Details will show this picture" : "Couldn't keep the picture for Details"));
+    }
+    else
+    {
+        if (where == SHOT_SHELF)
+        {
+            /* as a cover picked by hand (Details, then Square): covers/custom/<key>.png, ahead of any other */
+            char key[80];
+            covers_custom_dir(dir, sizeof(dir));
+            library_cover_key(g, key, sizeof(key));
+            static const char *const exts[] = {"png", "jpg", "jpeg"};
+            for (int i = 0; i < 3; ++i)
+            {
+                snprintf(name, sizeof(name), "%s.%s", key, exts[i]);
+                path_join(path, sizeof(path), dir, name);
+                remove(path);
+            }
+            snprintf(name, sizeof(name), "%s.png", key);
+        }
+        else
+        {
+            /* <root>/screenshots/<game>-<date>-<time>.png */
+            path_join(dir, sizeof(dir), app.paths.root, "screenshots");
+            char base[64] = "game";
+            if (g)
+                str_copy(base, sizeof(base), g->set[0] ? g->set : g->id);
+            const time_t now = time(NULL);
+            struct tm tm;
+            localtime_r(&now, &tm);
+            snprintf(name, sizeof(name), "%s-%04d%02d%02d-%02d%02d%02d.png", base, tm.tm_year + 1900, tm.tm_mon + 1,
+                     tm.tm_mday, tm.tm_hour, tm.tm_min, tm.tm_sec);
+        }
+        make_dirs(dir);
+        path_join(path, sizeof(path), dir, name);
+        FILE *f = fopen(path, "wb");
+        ok = f && fwrite(png, 1, len, f) == len;
+        if (f && fclose(f) != 0)
+            ok = false;
+        if (!ok)
+            remove(path);
+        if (ok && where == SHOT_SHELF)
+            covers_reload(app.game_index);
+        if (where == SHOT_SHELF)
+            str_copy(msg, size, tr(ok ? "The shelf will show this picture" : "Couldn't keep the picture for the shelf"));
+        else if (ok)
+            snprintf(msg, size, tr("Saved to %s"), path);
+        else
+            str_copy(msg, size, tr("Couldn't save the screenshot"));
+        SwanStationPS5_log("screenshot: %s %s", path, ok ? "written" : "failed");
+    }
+    mz_free(png);
+    return ok;
 }
 #endif
 static bool sound_low_reset; /* a game started: Low sound delay back to one frame (see the pacing) */

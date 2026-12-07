@@ -50,6 +50,7 @@ typedef struct
     int (*button_get)(int index, void *user);
     void (*button_set)(int index, int choice, void *user);
     void (*buttons_reset)(void *user);
+    int game_x, game_y, game_w, game_h; /* the game's picture in frame (the rest its letterbox); 0 x 0: all of it */
 } EmbedMenu;
 #define EMBED_PAD_BUTTONS {"Cross", "Circle", "Square", "Triangle", "L1", "R1", "L2", "R2", "None"}
 #define EMBED_PAD_BUTTON_COUNT 9

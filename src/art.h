@@ -29,5 +29,8 @@ bool art_pending(const Game *g, int kind);
 /* Settings > Library > Clear all local covers: the copies of scraped art and the downloaded screenshots and title screens
  * kept under <root>/art (not the bezels) are deleted and forgotten. Returns how many files went. */
 int art_clear_local(void);
+/* The game's own picture of that kind, a PNG of the player's (the in-game menu's Screenshot): kept under <root>/art as
+ * a download would be, and shown from now on. */
+bool art_set_own(const Game *g, int kind, const void *png, size_t len);
 
 #endif
