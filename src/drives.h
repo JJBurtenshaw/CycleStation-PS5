@@ -25,8 +25,8 @@ static const char *const drive_paths[DRIVE_COUNT] = {"/mnt/ext0", "/mnt/ext1", "
 extern int drives_fstatfs(int, struct statfs *) __asm__("_fstatfs");
 #endif
 
-/* A drive's free space and size, MB: its file system's numbers through an open folder (fstatfs), or failing that by
- * its path (statfs). false when neither answers (the drive is left out); drive_space_step and _errno say why. */
+/* A drive's free space and size, MB: its file system's numbers through an open folder (fstatfs). false when that
+ * fails (the drive is left out); drive_space_step and _errno say why. */
 static int drive_space_errno;   /* the last failure's errno, for the log */
 static const char *drive_space_step = "";
 static inline bool drive_space(const char *path, long long *free_mb, long long *total_mb)
@@ -65,20 +65,8 @@ static inline bool drive_space(const char *path, long long *free_mb, long long *
     }
     else
         drive_space_errno = errno, drive_space_step = "open";
-    /* by its path (libkernel_sys's statfs): no folder to open. (Not statvfs: inside Supermodel the libc's answers the
-     * same made-up 16 GB free of 64 GB for every path.) */
-    {
-        struct statfs fs;
-        memset(&fs, 0, sizeof(fs));
-        if (statfs(path, &fs) == 0 && fs.f_bsize > 0 && fs.f_blocks > 0)
-        {
-            *free_mb = (long long)((unsigned long long)fs.f_bavail * fs.f_bsize >> 20);
-            *total_mb = (long long)((unsigned long long)fs.f_blocks * fs.f_bsize >> 20);
-            return true;
-        }
-        if (!drive_space_errno)
-            drive_space_errno = errno, drive_space_step = "statfs";
-    }
+    /* No fallback by path: statfs is only in libkernel_sys, which a host app (Supermodel) doesn't load, so calling it
+     * crashed at startup; and the libc's statvfs answers a made-up 16 GB free of 64 GB for every path. */
     return false;
 #endif
 }
