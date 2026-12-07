@@ -7,8 +7,13 @@
  */
 
 static const Row SUPERMODEL_VERSION[] = {
-    {SwanStationPS5_TITLE, "Version", "Supermodel-PS5's shelf: StubStation's interface by JJBurtenshaw, for Supermodel's games. Supermodel's own settings are in its menu: the {Touchpad} in a game.",
+    {SwanStationPS5_TITLE, "Version", "Supermodel-PS5's shelf: StubStation's interface by JJBurtenshaw, for Supermodel's games. Supermodel's own settings are here too, and in a game's menu ({L3} + {R3} held).",
      K_INFO, APPLY_NOW, SP_VERSION, true, NO_FIELD, NULL, 0, 0, NULL},
+};
+
+static const Row SUPERMODEL_COVERS_ALL[] = {
+    {NULL, "Look for missing covers", "Goes through the whole library now, in the background, looking again for each game's cover on the console and your NFS shares: your flyers first (media/flyers, media, flyers), then Skraper's art. Folders added since are seen too. A cover can also be picked by hand: on the shelf, Details, then {Square}.", K_ACTION,
+     APPLY_NOW, SP_COVERS_ALL, true, NO_FIELD, NULL, 0, 0, NULL},
 };
 
 static const Row SUPERMODEL_CREDITS[] = {
@@ -60,7 +65,7 @@ static const StationSwap STATION_SWAPS[] = {
     SWAP(SYSTEM, "Who's playing", SUPERMODEL_PEOPLE),
     DROP(SOUND, "Sound delay"),
     DROP(LIBRARY, "Download missing covers"),
-    DROP(LIBRARY, "Look for every missing cover"),
+    SWAP(LIBRARY, "Look for every missing cover", SUPERMODEL_COVERS_ALL),
     SWAP(ABOUT, "Version", SUPERMODEL_VERSION),
     DROP(ABOUT, "BIOS"),
     DROP(ABOUT, "Setup at next start"),

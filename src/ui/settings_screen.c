@@ -2822,6 +2822,12 @@ static void activate(const Row *r)
                        app.global.usb_folder, usb_folder_set);
         return;
     case SP_COVERS_ALL:
+#if defined(STATION_SUPERMODEL)
+        app_toast(covers_fetch_all(false) ? "Looking for every game's cover on the console and your shares"
+                                          : "Already looking");
+        sfx_play(SFX_SELECT);
+        return;
+#endif
         if (!app.global.cover_download)
         {
             sfx_play(SFX_BACK);

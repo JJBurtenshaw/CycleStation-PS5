@@ -2092,8 +2092,16 @@ int covers_clear_local(void)
 
 bool covers_fetch_all(bool again)
 {
+#if defined(STATION_SUPERMODEL)
+    /* Supermodel's shelf: no downloads, every game's flyer and scraped art looked for again, on the console and the
+     * shares (their folders listed again too) */
+    if (!slots || !SDL_AtomicCAS(&fetch_all_running, 0, 1))
+        return false;
+    covers_local_forget();
+#else
     if (!slots || !net_available() || !SDL_AtomicCAS(&fetch_all_running, 0, 1))
         return false;
+#endif
     misses_forget(); /* asked for: every cover looked for again */
     SDL_AtomicSet(&fetch_all_again, again);
     SDL_AtomicSet(&fetch_all_done, 0);
