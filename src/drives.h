@@ -65,8 +65,8 @@ static inline bool drive_space(const char *path, long long *free_mb, long long *
     }
     else
         drive_space_errno = errno, drive_space_step = "open";
-    /* No fallback by path: statfs is only in libkernel_sys, which a host app (Supermodel) doesn't load, so calling it
-     * crashed at startup; and the libc's statvfs answers a made-up 16 GB free of 64 GB for every path. */
+    /* No fallback by path: statfs (libkernel_sys's) crashed Supermodel's shelf as it opened, and the libc's statvfs
+     * answers a made-up 16 GB free of 64 GB for every path. */
     return false;
 #endif
 }
