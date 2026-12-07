@@ -197,6 +197,67 @@ static const Theme THEMES[THEME_COUNT] = {
         .font_regular = "fonts/SatellaSans-500.ttf", .font_bold = "fonts/SatellaSans-700.ttf"},
     STATION_SHARED_THEMES
 };
+#elif defined(STATION_SUPERMODEL)
+const char *const THEME_NAMES[THEME_COUNT] = {"Model 3", "Real3D", "Neon Arcade", "Sunset", "Midnight", "Silver"};
+const char *const THEME_ABOUT[THEME_COUNT] = {
+    "Near-black with Sega's blue: the title screens on a wall above a dark floor.",
+    "Graphite and silver, cool and clean: the title screens on a lit stage.",
+    "Synthwave: a glowing magenta grid floor and cyan lights.",
+    "A racing dusk: warm red and orange under a lamp.",
+    "True black for OLED screens, with white accents. With Background set to Black, the whole screen too.",
+    "Light: a pale silver ground with Sega's blue."};
+
+/* Fonts: Montserrat, Inter, Chakra Petch, Fira Sans (SIL Open Font License, assets/fonts/OFL-theme-fonts.txt) */
+static const Theme THEMES[THEME_COUNT] = {
+    [THEME_MODEL3] = {
+        .bg = 0xff080b14u, .bg_deep = 0xff05070du, .card = 0xff111829u, .card_soft = 0xe0111829u,
+        .row_selected = 0xff17346eu, .focus = 0xff3d8bffu, .pill = 0xff151e36u, .switch_on = 0xff1f6fffu,
+        .switch_off = 0xff2a3552u, .text = 0xffeef3ffu, .text_dim = 0xff8a96b4u, .text_soft = 0xffcdd7f0u,
+        .hint = 0xff93a0c0u, .gold = 0xfff2c14eu, .danger = 0xffff8a8au, .good = 0xff5fd38au,
+        .divider = 0xff1d2640u, .cover_outline = 0xff3d8bffu, .backdrop_tint = 0xff8fb2f0u, .backdrop = BACKDROP_FLOOR,
+        .plain_selection = true, .faint_floor_shadow = true,
+        .font_regular = "fonts/Montserrat-500.ttf", .font_bold = "fonts/Montserrat-700.ttf"},
+    [THEME_REAL3D] = {
+        .bg = 0xff16181cu, .bg_deep = 0xff0f1013u, .card = 0xff212429u, .card_soft = 0xe0212429u,
+        .row_selected = 0xff3a3f48u, .focus = 0xffdfe4ecu, .pill = 0xff2a2d33u, .switch_on = 0xffc9d1dcu,
+        .switch_off = 0xff464a53u, .text = 0xfff1f3f6u, .text_dim = 0xff9aa0aau, .text_soft = 0xffd5d9e0u,
+        .hint = 0xff9aa0aau, .gold = 0xffe6c35cu, .danger = 0xffff8a80u, .good = 0xff7fd39au,
+        .divider = 0xff30333au, .cover_outline = 0xffdfe4ecu, .backdrop_tint = 0xffc8ced8u, .backdrop = BACKDROP_STAGE,
+        .plain_selection = true,
+        .font_regular = "fonts/Inter-400.ttf", .font_bold = "fonts/Inter-600.ttf"},
+    [THEME_NEON] = {
+        .bg = 0xff0a0614u, .bg_deep = 0xff05030bu, .card = 0xff170f2eu, .card_soft = 0xe0170f2eu,
+        .row_selected = 0xff3b1a5cu, .focus = 0xff00e5ffu, .pill = 0xff1f1640u, .switch_on = 0xffff3fa4u,
+        .switch_off = 0xff3a2f6bu, .text = 0xfff4eeffu, .text_dim = 0xffb3a6ddu, .text_soft = 0xffdcd2ffu,
+        .hint = 0xffb3a6ddu, .gold = 0xffffd23fu, .danger = 0xffff7a9cu, .good = 0xff3ff2a0u,
+        .divider = 0xff2a1f55u, .cover_outline = 0xff00e5ffu, .backdrop_tint = 0xffff3fa4u, .backdrop = BACKDROP_GRID,
+        .plain_selection = true,
+        .font_regular = "fonts/ChakraPetch-500.ttf", .font_bold = "fonts/ChakraPetch-700.ttf"},
+    [THEME_SUNSET] = {
+        .bg = 0xff1e0f0cu, .bg_deep = 0xff140a08u, .card = 0xff2c1712u, .card_soft = 0xe02c1712u,
+        .row_selected = 0xff5a2418u, .focus = 0xffff8a3du, .pill = 0xff38201au, .switch_on = 0xffff6a2bu,
+        .switch_off = 0xff5c3a30u, .text = 0xfffff0e6u, .text_dim = 0xffc8a092u, .text_soft = 0xfff0d6c8u,
+        .hint = 0xffc8a092u, .gold = 0xffffc65cu, .danger = 0xffff8080u, .good = 0xff9fd68au,
+        .divider = 0xff482a22u, .cover_outline = 0xffff8a3du, .backdrop_tint = 0xffff9a6au, .backdrop = BACKDROP_LAMP,
+        .plain_selection = true,
+        .font_regular = "fonts/ChakraPetch-500.ttf", .font_bold = "fonts/ChakraPetch-700.ttf"},
+    [THEME_MIDNIGHT] = {
+        .bg = 0xff000000u, .bg_deep = 0xff000000u, .card = 0xff0c0c0eu, .card_soft = 0xe00c0c0eu,
+        .row_selected = 0xff1c1c22u, .focus = 0xffffffffu, .pill = 0xff141418u, .switch_on = 0xffffffffu,
+        .switch_off = 0xff333338u, .text = 0xfff2f2f2u, .text_dim = 0xff8a8a90u, .text_soft = 0xffcfcfd4u,
+        .hint = 0xff8a8a90u, .gold = 0xffe6c35cu, .danger = 0xffff6b6bu, .good = 0xff6fd38au,
+        .divider = 0xff1e1e22u, .cover_outline = 0xffffffffu, .backdrop_tint = 0xff0e0e10u, .backdrop = BACKDROP_FLAT,
+        .plain_selection = true,
+        .font_regular = "fonts/Inter-400.ttf", .font_bold = "fonts/Inter-600.ttf"},
+    [THEME_SILVER] = {
+        .bg = 0xffe6e8ecu, .bg_deep = 0xffd7dae0u, .card = 0xfff8f9fau, .card_soft = 0xf0f8f9fau,
+        .row_selected = 0xffdbe5f7u, .focus = 0xff1f5fd6u, .pill = 0xffdcdfe5u, .switch_on = 0xff1f5fd6u,
+        .switch_off = 0xffb8bdc7u, .text = 0xff1f2229u, .text_dim = 0xff59606cu, .text_soft = 0xff383d47u,
+        .hint = 0xff565d69u, .gold = 0xffc28a00u, .danger = 0xffc8352eu, .good = 0xff23864eu,
+        .divider = 0xffc9cdd5u, .cover_outline = 0xff1f5fd6u, .backdrop_tint = 0xffe6e8ecu, .backdrop = BACKDROP_FLAT,
+        .light = true,
+        .font_regular = "fonts/FiraSans-400.ttf", .font_bold = "fonts/FiraSans-600.ttf"},
+};
 #elif SwanStationPS5_STATION
 const char *const THEME_NAMES[THEME_COUNT] = {STATION_THEME_MAIN, STATION_THEME_LIGHT, "Dusk", "Granite", STATION_SHARED_THEME_NAMES};
 const char *const THEME_ABOUT[THEME_COUNT] = {

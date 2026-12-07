@@ -13,7 +13,20 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-#if SwanStationPS5_STATION
+#if defined(STATION_SUPERMODEL)
+/* Supermodel's shelf: its own themes, every one the cover flow of title screens (theme.c) */
+enum ThemeId
+{
+    THEME_MODEL3,   /* near-black with Sega's blue, on a wall and a dark floor */
+    THEME_REAL3D,   /* graphite and silver, a lit stage */
+    THEME_NEON,     /* synthwave: magenta grid floor, cyan accents */
+    THEME_SUNSET,   /* a racing dusk: warm red and orange under a lamp */
+    THEME_MIDNIGHT, /* true black for OLED screens, white accents */
+    THEME_SILVER,   /* light: a pale silver ground, Sega blue accents */
+    THEME_COUNT
+};
+#define THEME_DEFAULT THEME_MODEL3
+#elif SwanStationPS5_STATION
 /* YmirStation's own themes, one per shelf layout */
 enum ThemeId
 {
