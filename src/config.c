@@ -513,7 +513,7 @@ static bool config_apply(Settings *s, const char *path)
 #endif
             );
         else if (strcmp(key, "shelf_category") == 0)
-            s->shelf_category = atoi(value) % 16;
+            s->shelf_category = atoi(value) % 32;
         else if (strcmp(key, "button_map") == 0)
         {
             char *p = value;

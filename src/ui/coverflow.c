@@ -227,15 +227,19 @@ static struct
 
 static const char *const CATEGORY_NAMES[CAT_COUNT] = {
     "All games", "Recently played", "Favorites", "Multi-disc", "USA", "Europe", "Japan", "2+ players",
-    "SuperGrafx", "Cart", "Disc", "32X", "32X Disc"};
+    "SuperGrafx", "Cart", "Disc", "32X", "32X Disc", "Model 1", "Model 2", "Model 3", "System 32", "Real3D PRO-1000"};
 /* the order the chips come in (a category with no games isn't shown) */
 static const int CATEGORY_ORDER[CAT_COUNT] = {
-#if defined(STATION_MD)
+#if defined(STATION_EMBEDDED)
+    CAT_ALL, CAT_RECENT, CAT_FAVORITES, CAT_MODEL1, CAT_MODEL2, CAT_MODEL3, CAT_SYSTEM32, CAT_PRO1000, CAT_USA,
+    CAT_EUROPE, CAT_JAPAN, CAT_MULTI_DISC, CAT_MULTIPLAYER, CAT_SUPERGRAFX, CAT_CART, CAT_DISC, CAT_32X, CAT_32X_DISC,
+#elif defined(STATION_MD)
     CAT_ALL, CAT_RECENT, CAT_FAVORITES, CAT_USA, CAT_EUROPE, CAT_JAPAN, CAT_CART, CAT_DISC, CAT_32X, CAT_32X_DISC,
-    CAT_MULTI_DISC, CAT_MULTIPLAYER, CAT_SUPERGRAFX,
+    CAT_MULTI_DISC, CAT_MULTIPLAYER, CAT_SUPERGRAFX, CAT_MODEL1, CAT_MODEL2, CAT_MODEL3, CAT_SYSTEM32, CAT_PRO1000,
 #else
     CAT_ALL, CAT_RECENT, CAT_FAVORITES, CAT_MULTI_DISC, CAT_USA, CAT_EUROPE, CAT_JAPAN, CAT_MULTIPLAYER,
-    CAT_SUPERGRAFX, CAT_CART, CAT_DISC, CAT_32X, CAT_32X_DISC,
+    CAT_SUPERGRAFX, CAT_CART, CAT_DISC, CAT_32X, CAT_32X_DISC, CAT_MODEL1, CAT_MODEL2, CAT_MODEL3, CAT_SYSTEM32,
+    CAT_PRO1000,
 #endif
 };
 static const char *const SORT_NAMES[SORT_COUNT] = {"Title", "Recently played", "Most played",
@@ -320,6 +324,16 @@ static bool in_category(const Game *g, int category)
     case CAT_32X_DISC: return library_media(g) == LIBRARY_MD_32X_CD;
 #else
     case CAT_CART: case CAT_DISC: case CAT_32X: case CAT_32X_DISC: return false;
+#endif
+#if defined(STATION_EMBEDDED)
+    /* the board's family, whatever its stepping or variant ("Model 3 Step 2.1", "Model 2B", "System Multi 32") */
+    case CAT_MODEL1: return !strncmp(g->board, "Model 1", 7);
+    case CAT_MODEL2: return !strncmp(g->board, "Model 2", 7);
+    case CAT_MODEL3: return !strncmp(g->board, "Model 3", 7);
+    case CAT_SYSTEM32: return strstr(g->board, "System") && strstr(g->board, "32");
+    case CAT_PRO1000: return strstr(g->board, "PRO-") != NULL;
+#else
+    case CAT_MODEL1: case CAT_MODEL2: case CAT_MODEL3: case CAT_SYSTEM32: case CAT_PRO1000: return false;
 #endif
     default: return true;
     }

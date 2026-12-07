@@ -22,6 +22,11 @@ enum ShelfCategory
     CAT_DISC,
     CAT_32X,
     CAT_32X_DISC,
+    CAT_MODEL1, /* Supermodel's shelf: the arcade boards, each with its steppings and variants (Game.board) */
+    CAT_MODEL2,
+    CAT_MODEL3,
+    CAT_SYSTEM32,
+    CAT_PRO1000,
     CAT_COUNT
 };
 
