@@ -811,44 +811,65 @@ static const FlyerDir *flyer_dir(const char *dir)
     return d;
 }
 
-/* the flyer of a title in a folder: the same title (its first page, else its lowest), else the longest title that
- * starts the game's at a word ("daytona-usa-2" for "daytona-usa-2-battle-on-the-edge"; never "out-run" for
- * "out-run-2") */
+/* How well a flyer's title fits a game's, 0 for not at all. The same words or letters ("outrun-2" is "out-run-2"):
+ * best. Else they must start with the same words, one ending there ("daytona-usa" for "daytona-usa-special-edition",
+ * "virtua-fighter-3" for "virtua-fighter-3-team-battle") or both going on after three or more ("daytona-usa-2-battle-
+ * on-the-edge" for "daytona-usa-2-power-edition"), and never where a number follows on one side: "out-run" isn't
+ * "out-run-2"'s, "sega-rally" isn't "sega-rally-2"'s. */
+static int flyer_score(const char *flyer, const char *title)
+{
+    {
+        const char *x = flyer, *y = title;
+        for (;; ++x, ++y)
+        {
+            while (*x == '-')
+                ++x;
+            while (*y == '-')
+                ++y;
+            if (*x != *y || !*x)
+                break;
+        }
+        if (!*x && !*y)
+            return 1000;
+    }
+    int words = 0;
+    const char *x = flyer, *y = title;
+    for (;;)
+    {
+        const char *xe = strchr(x, '-'), *ye = strchr(y, '-');
+        const size_t xl = xe ? (size_t)(xe - x) : strlen(x), yl = ye ? (size_t)(ye - y) : strlen(y);
+        if (!xl || xl != yl || strncmp(x, y, xl))
+            break;
+        ++words;
+        x += xl + (xe ? 1 : 0);
+        y += yl + (ye ? 1 : 0);
+        if (!xe || !ye)
+            break;
+    }
+    /* where they part: what follows on each side */
+    const bool x_end = !*x, y_end = !*y;
+    if (x_end && y_end)
+        return 1000;
+    if ((!x_end && isdigit((unsigned char)*x)) || (!y_end && isdigit((unsigned char)*y)))
+        return 0;
+    if (x_end || y_end)
+        return words >= 1 && (x_end ? strlen(flyer) : strlen(title)) >= 4 ? 100 + words : 0;
+    return words >= 3 ? words : 0;
+}
+
+/* the best flyer of a title in a folder (its first page, else its lowest) */
 static bool flyer_for(const FlyerDir *d, const char *slug, char *out, size_t size)
 {
     const Flyer *best = NULL;
-    size_t best_len = 0;
-    const size_t n = strlen(slug);
+    int best_score = 0;
     for (int i = 0; i < d->count; ++i)
     {
         const Flyer *f = &d->flyers[i];
-        const size_t len = strlen(f->slug);
-        /* the same words, or the same letters ("outrun-2" is "out-run-2") */
-        bool exact = len == n && !strcmp(f->slug, slug);
-        if (!exact)
-        {
-            const char *x = f->slug, *y = slug;
-            for (;; ++x, ++y)
-            {
-                while (*x == '-')
-                    ++x;
-                while (*y == '-')
-                    ++y;
-                if (*x != *y || !*x)
-                    break;
-            }
-            exact = !*x && !*y;
-        }
-        /* a shorter title, but not before a number: "sega-rally" isn't "sega-rally-2"'s */
-        const bool starts = len < n && slug[len] == '-' && !isdigit((unsigned char)slug[len + 1]) &&
-                            !strncmp(f->slug, slug, len) && len >= 4;
-        if (!exact && !starts)
-            continue;
-        const size_t score = exact ? n + 1 : len;
-        if (!best || score > best_len || (score == best_len && f->page < best->page))
+        const int score = flyer_score(f->slug, slug);
+        if (score > best_score || (score && score == best_score && f->page < best->page))
         {
             best = f;
-            best_len = score;
+            best_score = score;
         }
     }
     if (best)
@@ -890,6 +911,65 @@ static bool flyer_of_game(const char *base, const char *file_name, char *out, si
     }
     SDL_UnlockMutex(flyer_lock);
     return found;
+}
+
+/* every flyer that fits the game (each page, each variant) for the picker: the best first */
+static int flyers_of_game_all(const char *base, const char *file_name, char (*out)[SwanStationPS5_PATH_MAX], int max)
+{
+    EmbedGame info;
+    if (max <= 0 || !file_name || !file_name[0] || !embed_game_info(file_name, &info))
+        return 0;
+    char slugs[2][96];
+    flyer_slug(info.title, slugs[0], sizeof(slugs[0]));
+    flyer_slug(info.set, slugs[1], sizeof(slugs[1]));
+    static const char *const DIRS[] = {"media/flyers", "media/flyer", "media", "flyers"};
+    int scores[64];
+    int pages[64];
+    int count = 0;
+    if (max > 64)
+        max = 64;
+    if (!flyer_lock)
+        return 0;
+    SDL_LockMutex(flyer_lock);
+    for (size_t k = 0; k < sizeof(DIRS) / sizeof(DIRS[0]); ++k)
+    {
+        char dir[SwanStationPS5_PATH_MAX];
+        path_join(dir, sizeof(dir), base, DIRS[k]);
+        if (!dir_exists_cached(dir))
+            continue;
+        const FlyerDir *d = flyer_dir(dir);
+        for (int i = 0; d && i < d->count; ++i)
+        {
+            int score = flyer_score(d->flyers[i].slug, slugs[0]);
+            if (slugs[1][0])
+            {
+                const int by_set = flyer_score(d->flyers[i].slug, slugs[1]);
+                score = by_set > score ? by_set : score;
+            }
+            if (!score)
+                continue;
+            /* in order: higher score, then lower page */
+            int at = count;
+            while (at > 0 && (scores[at - 1] < score || (scores[at - 1] == score && pages[at - 1] > d->flyers[i].page)))
+                --at;
+            if (at >= max)
+                continue;
+            const int last = count < max ? count : max - 1;
+            for (int j = last; j > at; --j)
+            {
+                memcpy(out[j], out[j - 1], SwanStationPS5_PATH_MAX);
+                scores[j] = scores[j - 1];
+                pages[j] = pages[j - 1];
+            }
+            path_join(out[at], SwanStationPS5_PATH_MAX, d->dir, d->flyers[i].file);
+            scores[at] = score;
+            pages[at] = d->flyers[i].page;
+            if (count < max)
+                ++count;
+        }
+    }
+    SDL_UnlockMutex(flyer_lock);
+    return count;
 }
 #endif
 
@@ -1091,9 +1171,9 @@ int covers_local_all(const char *folder, const char *file_name, const char *disc
         char *cut = strrchr(up_dir, '/');
         if (cut && cut != up_dir)
             *cut = '\0';
-        if (count < max && (flyer_of_game(folder, file_name, out[count], SwanStationPS5_PATH_MAX) ||
-                            (cut && flyer_of_game(up_dir, file_name, out[count], SwanStationPS5_PATH_MAX))))
-            ++count;
+        count += flyers_of_game_all(folder, file_name, out + count, max - count);
+        if (cut)
+            count += flyers_of_game_all(up_dir, file_name, out + count, max - count);
     }
 #endif
     char bases[2][SwanStationPS5_PATH_MAX];
