@@ -255,7 +255,7 @@ bool embedded_screenshot(int where, char *msg, size_t size)
         else
         {
             /* <root>/screenshots/<game>-<date>-<time>.png */
-            path_join(dir, sizeof(dir), app.paths.root, "screenshots");
+            path_join(dir, sizeof(dir), app.paths.root, STATION_SCREENSHOTS);
             char base[64] = "game";
             if (g)
                 str_copy(base, sizeof(base), g->set[0] ? g->set : g->id);
@@ -3637,7 +3637,7 @@ static void game_screen(PadState *pads)
     if (newly & BIT(BTN_SQUARE))
     {
         bool ok = play_screenshot();
-        app_toast(ok ? "Screenshot saved in " SwanStationPS5_DATA_ROOT "/screenshots" : "Could not save the screenshot");
+        app_toast(ok ? "Screenshot saved in " SwanStationPS5_DATA_ROOT "/" STATION_SCREENSHOTS : "Could not save the screenshot");
         sfx_play(ok ? SFX_SELECT : SFX_BACK);
     }
     if (newly & BIT(BTN_TRIANGLE))
@@ -4395,6 +4395,68 @@ int station_embedded_menu(const EmbedMenu *menu)
     return result;
 }
 
+#if defined(STATION_EMBEDDED)
+/* What an older build kept in <root>/station, moved up into <root> (the shelf's data folder is Supermodel's own now):
+ * each file and folder that isn't there yet, a folder that is merged into it, under Supermodel's names for the
+ * folders it has too (Screenshots, Log, Saves). Anything already there stays as it is, and so does its old copy. */
+static void move_merge(const char *from, const char *to)
+{
+    struct stat st;
+    if (stat(to, &st) != 0)
+    {
+        if (rename(from, to) != 0)
+            SwanStationPS5_log("data: could not move %s to %s (errno %d)", from, to, errno);
+        return;
+    }
+    if (!S_ISDIR(st.st_mode) || !path_is_dir(from))
+        return;
+    DIR *d = opendir(from);
+    if (!d)
+        return;
+    struct dirent *e;
+    while ((e = readdir(d)) != NULL)
+    {
+        if (!strcmp(e->d_name, ".") || !strcmp(e->d_name, ".."))
+            continue;
+        char a[SwanStationPS5_PATH_MAX], b[SwanStationPS5_PATH_MAX];
+        path_join(a, sizeof(a), from, e->d_name);
+        path_join(b, sizeof(b), to, e->d_name);
+        move_merge(a, b);
+    }
+    closedir(d);
+    rmdir(from); /* (only when all of it moved) */
+}
+
+static void embedded_move_old_data(const char *root)
+{
+    char old[SwanStationPS5_PATH_MAX];
+    path_join(old, sizeof(old), root, "station");
+    if (!path_is_dir(old))
+        return;
+    static const char *const renamed[][2] = {{"screenshots", STATION_SCREENSHOTS}, {"logs", "Log"}, {"saves", "Saves"},
+                                             {"states", "Saves"}, {"bios", "cache"}, {"cheats", "cache"}};
+    DIR *d = opendir(old);
+    if (!d)
+        return;
+    struct dirent *e;
+    while ((e = readdir(d)) != NULL)
+    {
+        if (!strcmp(e->d_name, ".") || !strcmp(e->d_name, ".."))
+            continue;
+        const char *name = e->d_name;
+        for (size_t i = 0; i < sizeof(renamed) / sizeof(renamed[0]); ++i)
+            if (!strcmp(name, renamed[i][0]))
+                name = renamed[i][1];
+        char a[SwanStationPS5_PATH_MAX], b[SwanStationPS5_PATH_MAX];
+        path_join(a, sizeof(a), old, e->d_name);
+        path_join(b, sizeof(b), root, name);
+        move_merge(a, b);
+    }
+    closedir(d);
+    rmdir(old);
+}
+#endif
+
 int station_embedded_run(char *path, size_t size)
 {
     int argc = 1;
@@ -4439,6 +4501,9 @@ int main(int argc, char **argv)
     */
     char root[SwanStationPS5_PATH_MAX];
     plat_default_root(root, sizeof(root));
+#if defined(STATION_EMBEDDED)
+    embedded_move_old_data(root);
+#endif
     config_paths(&app.paths, root);
 #if defined(STATION_EMBEDDED)
     str_copy(app.paths.games, sizeof(app.paths.games), embed_games_dir()); /* the host's ROM folder */

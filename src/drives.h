@@ -15,6 +15,10 @@ static const char *const drive_paths[DRIVE_COUNT] = {"/mnt/ext0", "/mnt/ext1", "
 #include <sys/stat.h>
 #include <fcntl.h>
 #include <unistd.h>
+#include <errno.h>
+#if !defined(_WIN32)
+#include <sys/statvfs.h>
+#endif
 #if defined(_WIN32)
 /* PC build: no /mnt drives (the library lives in SwanStationPS5_ROOT) */
 #elif defined(__linux__)
@@ -24,55 +28,71 @@ static const char *const drive_paths[DRIVE_COUNT] = {"/mnt/ext0", "/mnt/ext1", "
 extern int drives_fstatfs(int, struct statfs *) __asm__("_fstatfs");
 #endif
 
-static inline long long drive_free_mb(const char *path)
+/* A drive's free space and size, MB: its file system's numbers through an open folder (fstatfs), or failing that
+ * statvfs (inside Supermodel the first gave nothing). false when neither answers; drive_space_error says why. */
+static int drive_space_errno;   /* the last failure's errno, for the log */
+static const char *drive_space_step = "";
+static inline bool drive_space(const char *path, long long *free_mb, long long *total_mb)
 {
 #if defined(_WIN32)
-    (void)path;
-    return -1;
-}
+    (void)path, (void)free_mb, (void)total_mb;
+    return false;
 #else
     struct stat st;
     if (stat(path, &st) != 0 || !S_ISDIR(st.st_mode))
-        return -1;
-    struct statfs fs;
-    memset(&fs, 0, sizeof(fs));
+    {
+        drive_space_errno = errno, drive_space_step = "stat";
+        return false;
+    }
     int fd = open(path, O_RDONLY | O_DIRECTORY);
     if (fd < 0)
         fd = open(path, O_RDONLY); /* (inside another app its open may not know O_DIRECTORY) */
-    if (fd < 0)
-        return -1;
+    if (fd >= 0)
+    {
+        struct statfs fs;
+        memset(&fs, 0, sizeof(fs));
 #ifdef __linux__
-    int measured = fstatfs(fd, &fs);
+        const int measured = fstatfs(fd, &fs);
 #else
-    int measured = drives_fstatfs(fd, &fs);
+        const int measured = drives_fstatfs(fd, &fs);
 #endif
-    close(fd);
-    return measured == 0 ? (long long)((unsigned long long)fs.f_bavail * fs.f_bsize >> 20) : -1;
+        const int e = errno;
+        close(fd);
+        if (measured == 0 && fs.f_bsize > 0 && fs.f_blocks > 0)
+        {
+            *free_mb = (long long)((unsigned long long)fs.f_bavail * fs.f_bsize >> 20);
+            *total_mb = (long long)((unsigned long long)fs.f_blocks * fs.f_bsize >> 20);
+            return true;
+        }
+        drive_space_errno = measured == 0 ? 0 : e, drive_space_step = measured == 0 ? "fstatfs (no size)" : "fstatfs";
+    }
+    else
+        drive_space_errno = errno, drive_space_step = "open";
+    struct statvfs vfs;
+    memset(&vfs, 0, sizeof(vfs));
+    if (statvfs(path, &vfs) == 0 && vfs.f_blocks > 0)
+    {
+        const unsigned long long unit = vfs.f_frsize ? vfs.f_frsize : vfs.f_bsize;
+        *free_mb = (long long)((unsigned long long)vfs.f_bavail * unit >> 20);
+        *total_mb = (long long)((unsigned long long)vfs.f_blocks * unit >> 20);
+        return true;
+    }
+    return false;
+#endif
 }
-#endif
+
+/* the drive's free space, MB (-1 when it isn't there) */
+static inline long long drive_free_mb(const char *path)
+{
+    long long free_mb = -1, total_mb = -1;
+    return drive_space(path, &free_mb, &total_mb) ? free_mb : -1;
+}
 
 /* the drive's size, MB (-1 when it isn't there) */
 static inline long long drive_total_mb(const char *path)
 {
-#if defined(_WIN32)
-    (void)path;
-    return -1;
-#else
-    struct statfs fs;
-    memset(&fs, 0, sizeof(fs));
-    int fd = open(path, O_RDONLY | O_DIRECTORY);
-    if (fd < 0)
-        fd = open(path, O_RDONLY); /* (inside another app its open may not know O_DIRECTORY) */
-    if (fd < 0)
-        return -1;
-#ifdef __linux__
-    int measured = fstatfs(fd, &fs);
-#else
-    int measured = drives_fstatfs(fd, &fs);
-#endif
-    close(fd);
-    return measured == 0 ? (long long)((unsigned long long)fs.f_blocks * fs.f_bsize >> 20) : -1;
-#endif
+    long long free_mb = -1, total_mb = -1;
+    return drive_space(path, &free_mb, &total_mb) ? total_mb : -1;
 }
 
 static inline bool drive_usable(int d)

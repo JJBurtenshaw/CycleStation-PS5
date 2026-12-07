@@ -133,7 +133,7 @@ static const char *row_help(const Row *r)
 #define NO_FIELD -1, false
 
 static const char *const OFF_ON[] = {"Off", "On"};
-static const char *const SHOWN_HIDDEN[] = {"Shown", "Hidden"};
+static const char *const __attribute__((unused)) SHOWN_HIDDEN[] = {"Shown", "Hidden"};
 static const char *const CASE_SIZES[] = {"By cover", "All square", "All tall"};
 static const char *const RENDERERS[] = {"GPU (Recommended)", "CPU"};
 static const char *const INTERNAL[] = {"Native", "2x", "3x (720p)", "4x", "5x (1080p)", "6x (1440p)", "7x", "8x", "9x (4K)", "10x", "11x", "12x", "13x", "14x", "15x", "16x"};
@@ -390,6 +390,7 @@ static const Row LIBRARY[] = {
      APPLY_NOW, SP_STATS, true, NO_FIELD, NULL, 0, 0},
     {NULL, "Memory cards", "Every game's memory card: see the saves, export a card, import one.", K_ACTION,
      APPLY_NOW, SP_MEMCARDS, true, NO_FIELD, NULL, 0, 0},
+#if !defined(STATION_EMBEDDED) /* inside Supermodel: arcade games, none tagged (Unl) */
     {NULL, "Hide unlicensed games",
 #if defined(STATION_PCE) /* TurboStation: a name without a region is a homebrew or unlicensed release too (coverflow.c) */
      "Games released without the console maker's licence, tagged (Unl) in their file names, or from an unlicensed publisher named there ((Aetherbyte), (Games Express), (cabbage)), or with no region in their file names (no (USA), (Japan)...): On hides them all (from every category and from search). Nothing is deleted.",
@@ -397,6 +398,7 @@ static const Row LIBRARY[] = {
      "Games released without the console maker's licence, tagged (Unl) in their file names, or from an unlicensed publisher named there ((Aetherbyte), (Games Express), (cabbage)): On hides them all (from every category and from search). Nothing is deleted.",
 #endif
      K_TOGGLE, APPLY_NOW, SP_NONE, true, BOOL_FIELD(hide_unlicensed), SHOWN_HIDDEN, 2, 0},
+#endif
     {NULL, "Rescan library", "Looks for games added to " SwanStationPS5_DATA_ROOT "/games or a USB drive.", K_ACTION,
      APPLY_NOW, SP_RESCAN, true, NO_FIELD, NULL, 0, 0},
 };
@@ -927,10 +929,25 @@ static const Row __attribute__((unused)) STATION_CREDITS_FIRST[] = {
 static const Row CREDITS_PAGE[] = {
     CREDIT("Credits", SwanStationPS5_TITLE "-PS5", CREDITS_APP_AUTHOR, SwanStationPS5_TITLE "-PS5. GNU GPL v3 or later. Made with Anthropic's Claude, directed and tested on a PS5."),
     CREDIT(NULL, "Emulator", CREDITS_EMULATOR, CREDITS_EMULATOR_HELP),
+#if defined(STATION_SUPERMODEL)
+#define SUPERMODEL_TEAM "The team as Supermodel's source code names it (its files' copyright lines and README)."
+    CREDIT("Supermodel team", "Bart Trzynadlowski", "Supermodel", "Supermodel's primary author, from its start. " SUPERMODEL_TEAM),
+    CREDIT(NULL, "Nik Henson", "Supermodel", "Supermodel team member since 2011. " SUPERMODEL_TEAM),
+    CREDIT(NULL, "Ian Curtis", "Supermodel", "Supermodel team member, author of its new 3D engine. " SUPERMODEL_TEAM),
+    CREDIT(NULL, "Harry Tuttle", "Supermodel", "Supermodel team member. " SUPERMODEL_TEAM),
+    CREDIT(NULL, "Spindizzi", "Supermodel", "Supermodel team member. " SUPERMODEL_TEAM),
+    CREDIT(NULL, "Ville Linde", "Supermodel", "Original Supermodel team member. " SUPERMODEL_TEAM),
+    CREDIT(NULL, "Stefano Teso", "Supermodel", "Original Supermodel team member. " SUPERMODEL_TEAM),
+    CREDIT(NULL, "And contributors", "Thank you", "Many more helped: ElSemi, R. Belmont, Naibo Zhang, The Guru, the MAME team and others, thanked in Supermodel's README."),
+    CREDIT(NULL, "Region settings", "libretro's Supermodel", "The Model 3 games' NVRAM region settings (Model3/NvramSettings.h), from libretro's supermodel core. GNU GPL v3."),
+    CREDIT("Interface", "Shelf", "SwanStationPS5, by AngelXex", "The interface every Station app shares: github.com/darkxex/SwanStationPS5. GNU GPL v3 or later."),
+#endif
 #if defined(SwanStationPS5_CORE_YMIR)
     CREDIT(NULL, "PS5 port of Ymir", "YmirPS5, by Wamphyre", "Ymir runs on the PS5 the way YmirPS5 runs it."),
 #endif
+#if !defined(STATION_SUPERMODEL)
     CREDIT(NULL, "Interface", "SwanStationPS5, by AngelXex", "The interface every Station app shares: github.com/darkxex/SwanStationPS5. GNU GPL v3 or later."),
+#endif
     CREDIT(NULL, "3D case", "sodaraptor", "\"Hypnagogia Boundless Dreams Jewel Case\", on Sketchfab. CC BY 4.0; its printing replaced with the app's own art."),
     CREDIT(NULL, "Covers and pictures", "libretro-thumbnails", "Covers, title screens and gameplay pictures, downloaded as the shelf needs them."),
     CREDIT(NULL, "Bezels", "The Bezel Project", "The frames around the picture, downloaded when chosen."),
@@ -2943,7 +2960,8 @@ static void activate(const Row *r)
         drives_page_fill();
         if (!DRIVES_TAB.count)
         {
-            SwanStationPS5_log("settings: no drive's space could be read (/data: %lld MB free)", drive_free_mb("/data"));
+            SwanStationPS5_log("settings: no drive's space could be read (/data: %lld MB free; %s: errno %d)", drive_free_mb("/data"),
+                               drive_space_step, drive_space_errno);
             app_toast("The drives' space could not be read");
             sfx_play(SFX_BACK);
             return;

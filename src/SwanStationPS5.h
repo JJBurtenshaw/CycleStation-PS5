@@ -283,6 +283,10 @@ enum CoverStyle
     COVER_STYLE_COUNT
 };
 
+#ifndef STATION_SCREENSHOTS
+#define STATION_SCREENSHOTS "screenshots" /* below the root */
+#endif
+
 /* Data layout below the SwanStationPS5 root (default SwanStationPS5_DATA_ROOT on PS5). */
 typedef struct
 {

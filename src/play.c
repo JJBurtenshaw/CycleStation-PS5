@@ -153,7 +153,7 @@ bool play_screenshot(void)
     if (!png)
         return false;
     char dir[SwanStationPS5_PATH_MAX], name[160], path[SwanStationPS5_PATH_MAX];
-    path_join(dir, sizeof(dir), app.paths.root, "screenshots");
+    path_join(dir, sizeof(dir), app.paths.root, STATION_SCREENSHOTS);
     make_dirs(dir);
     struct tm tm;
     char when[32] = "0";

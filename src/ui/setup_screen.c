@@ -693,7 +693,7 @@ void setup_screen(uint32_t pressed)
         line(tr("A game's picture on the shelf, or its screenshot in Details, can be one you take:"), TH_TEXT, 24);
         line(tr("1. Play the game to the moment you want: its title screen for the shelf, the action for Details."), TH_TEXT_SOFT, 22);
         line(tr("2. Open the game menu ({L3} + {R3}) and choose Screenshot."), TH_TEXT_SOFT, 22);
-        line(tr("3. Choose Use on the shelf, Use in Details, or Just save it (a PNG in the screenshots folder)."), TH_TEXT_SOFT, 22);
+        line(tr("3. Choose Use on the shelf, Use in Details, or Just save it (a PNG in the Screenshots folder)."), TH_TEXT_SOFT, 22);
         line(tr("Only the game's picture is kept, without the black bars at its sides."), TH_TEXT_DIM, 22);
         break;
     }

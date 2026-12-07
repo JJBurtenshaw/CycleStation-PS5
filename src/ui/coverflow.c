@@ -293,6 +293,7 @@ static bool hidden_game(const Game *g)
 #if defined(STATION_EMBEDDED)
     if (g->set_hidden)
         return true; /* another set of a game on the shelf: offered as it starts (V) */
+    return false;    /* (no Hide unlicensed games inside Supermodel) */
 #endif
     if (!app.global.hide_unlicensed)
         return false;
@@ -523,6 +524,17 @@ const char *shelf_game_title(const Game *g)
 void shelf_folder_tag(const Game *g, char *out, size_t size)
 {
     const char *p = g->path;
+#if defined(STATION_EMBEDDED)
+    /* Supermodel's shelf: the game's own folder, as Details shows it ('/data/supermodel/ROMs'), or its NFS server */
+    if (!strncmp(p, "/nfs/", 5))
+    {
+        const char *server = p + 5, *end = strchr(server, '/');
+        snprintf(out, size, "%s: '%.*s'", tr("NFS share"), end ? (int)(end - server) : (int)strlen(server), server);
+    }
+    else
+        snprintf(out, size, "%s: '%s'", tr("Folder"), g->folder);
+    return;
+#endif
     int slashes = strncmp(p, "/mnt/", 5) == 0 ? 3 : 2; /* mounts: the first two parts, else the first */
     size_t n = 0;
     for (; p[n]; ++n)
@@ -1389,12 +1401,14 @@ static void draw_details(const Game *g, float t)
     /* where the game is read from: the games folder holding its own folder, e.g. /data/SwanStationPS5/games */
     char where[SwanStationPS5_PATH_MAX];
     str_copy(where, sizeof(where), g->folder);
+#if !defined(STATION_EMBEDDED) /* (Supermodel's: the ROMs folder itself, as the shelf's tag says) */
     {
         char *last = strrchr(where, '/');
         if (last && strcmp(last + 1, "games") != 0 && strcmp(last + 1, SwanStationPS5_TITLE) != 0 &&
             strcmp(last + 1, "PSXS5") != 0)
             *last = '\0'; /* a game's own folder: its parent is the games folder */
     }
+#endif
     /* what DuckStation's database knows: genre, release, players */
     const GameInfo *info = gamedb_get(g->serial);
     char released[160] = "", players[48] = "";
