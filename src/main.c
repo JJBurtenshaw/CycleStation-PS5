@@ -4190,6 +4190,25 @@ bool station_embedded_copy(const char *from, const char *to, EmbedProgressFn pro
 
 static bool embedded_started;
 
+void station_embedded_look(EmbedLook *out)
+{
+    memset(out, 0, sizeof(*out));
+    if (theme_current() < 0 || !theme.font_regular)
+        return;
+    const char *fonts[2] = {theme.font_regular, theme.font_bold};
+    char *dst[2] = {out->font_regular, out->font_bold};
+    for (int i = 0; i < 2; ++i)
+    {
+        if (fonts[i][0] == '/')
+            str_copy(dst[i], sizeof(out->font_regular), fonts[i]);
+        else
+            plat_asset_path(dst[i], sizeof(out->font_regular), fonts[i]);
+    }
+    out->pill = TH_PILL_A(0xf0);
+    out->text = TH_TEXT;
+    out->focus = TH_FOCUS;
+}
+
 int station_embedded_menu(const EmbedMenu *menu)
 {
     if (!embedded_started || !menu)

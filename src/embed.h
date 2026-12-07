@@ -63,6 +63,18 @@ enum
 };
 int station_embedded_menu(const EmbedMenu *menu);
 
+/* The shelf's look, for the host's own messages over a game (in the Station's style): the theme's fonts (whole paths,
+ * "" before the shelf has run) and colours (0xAARRGGBB). */
+typedef struct
+{
+    char font_regular[512];
+    char font_bold[512];
+    uint32_t pill;   /* a message's ground */
+    uint32_t text;   /* its text */
+    uint32_t focus;  /* the accent (its icon) */
+} EmbedLook;
+void station_embedded_look(EmbedLook *out);
+
 /* ---------------------------------------------------------------- the host's side */
 
 /* The host's Vulkan screen: the objects the interface draws with (as void*: VkInstance, VkPhysicalDevice, VkDevice,
