@@ -578,6 +578,9 @@ int app_nav_pad(void)
 
 /* Button presses for menus, with auto-repeat on directions and shoulders. Only the navigating controller counts: the
  * others are for playing. */
+static bool nav_held_ignored; /* back from the host: what is held as the shelf returns (the Cross that answered the host's
+                                * own box) is no press until it is let go */
+
 static uint32_t nav_pressed(const PadState *pads)
 {
     static uint32_t previous;
@@ -595,6 +598,11 @@ static uint32_t nav_pressed(const PadState *pads)
             held |= BIT(BTN_LEFT);
         if (pads[i].lx > 20000)
             held |= BIT(BTN_RIGHT);
+    }
+    if (nav_held_ignored)
+    {
+        nav_held_ignored = false;
+        previous = held;
     }
     uint32_t pressed = held & ~previous;
     const uint32_t dirs = BIT(BTN_UP) | BIT(BTN_DOWN) | BIT(BTN_LEFT) | BIT(BTN_RIGHT) |
@@ -4399,6 +4407,7 @@ int station_embedded_run(char *path, size_t size)
         app.quit_requested = false;
         SDL_FlushEvents(SDL_FIRSTEVENT, SDL_LASTEVENT);
         embedded_fade_in = 0.0f;
+        nav_held_ignored = true;
         goto resume;
     }
     if (embedded_started)
@@ -4410,6 +4419,7 @@ int station_embedded_run(char *path, size_t size)
         SDL_FlushEvents(SDL_FIRSTEVENT, SDL_LASTEVENT);
         SwanStationPS5_log("embedded: back on the shelf");
         embedded_fade_in = 1.0f;
+        nav_held_ignored = true;
         goto resume;
     }
     embedded_started = true;
