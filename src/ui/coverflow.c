@@ -662,8 +662,56 @@ static void make_backdrop(uint8_t *grey, int W, int H, int style, bool light)
         }
 }
 
+#if defined(STATION_SUPERMODEL)
+unsigned char *stbi_load(char const *filename, int *x, int *y, int *comp, int req_comp);
+void stbi_image_free(void *retval_from_stbi_load);
+
+/* a custom theme's own background picture (theme.wallpaper), loaded once for each theme that has one; NULL when it
+ * won't load */
+static PlatTexture *wallpaper_texture(void)
+{
+    static const char *loaded;
+    static PlatTexture *tex;
+    if (theme.wallpaper == loaded)
+        return tex;
+    if (tex)
+        plat_texture_free(tex);
+    tex = NULL;
+    loaded = theme.wallpaper;
+    if (!loaded)
+        return NULL;
+    int w = 0, h = 0, comp = 0;
+    unsigned char *px = stbi_load(loaded, &w, &h, &comp, 4);
+    if (px)
+    {
+        tex = plat_texture_create(px, w, h, true);
+        stbi_image_free(px);
+    }
+    else
+        SwanStationPS5_log("theme: its wallpaper %s won't load", loaded);
+    return tex;
+}
+#endif
+
 void shelf_backdrop(void)
 {
+#if defined(STATION_SUPERMODEL)
+    PlatTexture *wall = app.global.background == 2 ? NULL : wallpaper_texture();
+    if (wall)
+    {
+        /* filling the screen, its middle kept when its shape is not the screen's */
+        int tw = 1, th = 1;
+        plat_texture_size(wall, &tw, &th);
+        const float sw = (float)plat_width(), sh = (float)plat_height();
+        int cw = tw, ch = th;
+        if ((float)tw / th > sw / sh)
+            cw = (int)(th * sw / sh);
+        else
+            ch = (int)(tw * sh / sw);
+        plat_draw_texture_region(wall, (tw - cw) / 2, (th - ch) / 2, cw, ch, 0, 0, sw, sh, 0xffffffffu);
+        return;
+    }
+#endif
     enum { W = 1920, H = 1080 };
     static uint8_t *grey;
     static int made = -1; /* style * 2 + light */

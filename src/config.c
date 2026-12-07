@@ -251,7 +251,11 @@ static bool config_apply(Settings *s, const char *path)
         else if (strcmp(key, "theme") == 0)
         {
             int theme = atoi(value); /* a number that is not a theme (an older or newer file) leaves the default */
+#if defined(STATION_SUPERMODEL)
+            if (theme >= 0 && theme < THEME_MAX) /* (a custom theme's: kept, its file read once the shares are up) */
+#else
             if (theme >= 0 && theme < THEME_COUNT)
+#endif
                 s->theme = theme;
         }
         else if (strcmp(key, "hd_textures") == 0)

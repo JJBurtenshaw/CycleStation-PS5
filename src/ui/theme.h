@@ -86,7 +86,8 @@ typedef struct
     bool light;             /* dark text on a light ground */
     bool plain_selection;   /* no shadow, glow or border around the selected cover */
     bool faint_floor_shadow; /* a fainter patch under the 3D cases, for a lit floor */
-    const char *font_regular, *font_bold; /* assets/fonts/... */
+    const char *font_regular, *font_bold; /* assets/fonts/..., or a whole path (a custom theme's own font) */
+    const char *wallpaper;  /* a custom theme's background picture (a whole path), NULL for the drawn backdrop */
 } Theme;
 
 extern Theme theme;
@@ -97,6 +98,18 @@ extern const char *const THEME_ABOUT[THEME_COUNT]; /* a line about each, for the
 /* Colours, fonts and backdrop of a theme; reloads the fonts when they change. */
 void theme_apply(int id);
 int theme_current(void);
+#if defined(STATION_SUPERMODEL)
+/* Custom themes: <root>/themes/*.ini on the console and themes/*.ini on each NFS share, after the built-in ones
+ * (ids from THEME_COUNT up to THEME_MAX - 1). theme_scan_custom reads them again (and writes the example file
+ * into the console's folder the first time); theme_count is how many themes there are, built-in and custom. */
+#define THEME_CUSTOM_MAX 16
+#define THEME_MAX (THEME_COUNT + THEME_CUSTOM_MAX)
+extern const char *THEME_LABELS[THEME_MAX];
+void theme_scan_custom(const char *root);
+int theme_count(void);
+const char *theme_label(int id);
+const char *theme_about_line(int id);
+#endif
 
 /* colours, ARGB */
 #define TH_BG (theme.bg)                 /* screen background */

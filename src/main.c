@@ -4509,6 +4509,9 @@ int main(int argc, char **argv)
             SwanStationPS5_log("nfs: %s", nfs_error);
     }
     i18n_set(app.global.language);
+#if defined(STATION_SUPERMODEL)
+    theme_scan_custom(app.paths.root); /* (those on the shares once they are up: below, after the mount) */
+#endif
     theme_apply(app.global.theme);
     stats_load(app.paths.user);
     state_save_init();
@@ -4865,6 +4868,12 @@ resume:;
         rescan_async_poll();
         if (nfs_mount_finished() && !app.game)
         {
+#if defined(STATION_SUPERMODEL)
+            /* the shares' own themes, now they are up: the one chosen may be one of them */
+            theme_scan_custom(app.paths.root);
+            if (app.global.theme >= THEME_COUNT)
+                theme_apply(app.global.theme < theme_count() ? app.global.theme : THEME_DEFAULT);
+#endif
             nfs_rescan_from_mount = true;
             app_rescan();
             nfs_rescan_from_mount = false;

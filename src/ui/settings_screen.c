@@ -330,8 +330,13 @@ static const Row ACHIEVEMENTS[] = {
 };
 
 static const Row LIBRARY[] = {
+#if defined(STATION_SUPERMODEL)
+    {"Shelf", "Theme", "The look of " SwanStationPS5_TITLE ": colours, fonts and the shelf's background. Your own themes come after the built-in ones: .ini files in the themes folder of " SwanStationPS5_DATA_ROOT " or at the top of an NFS share (example.ini.txt there shows how).", K_CHOICE, APPLY_NOW, SP_THEME,
+     true, INT_FIELD(theme), (const char *const *)THEME_LABELS, THEME_COUNT, 0},
+#else
     {"Shelf", "Theme", "The look of " SwanStationPS5_TITLE ": colours, fonts and the shelf's background.", K_CHOICE, APPLY_NOW, SP_THEME,
      true, INT_FIELD(theme), THEME_NAMES, THEME_COUNT, 0},
+#endif
     /* the pre-rendered 3D box covers are no longer used: the covers are always flat
     {NULL, "Cover art", "Flat front covers, or 3D boxes.", K_CHOICE, APPLY_NOW, SP_NONE, true,
      INT_FIELD(cover_style), COVER_STYLES, 2, 0},
@@ -1128,6 +1133,26 @@ static void refresh_bios_rows(void)
         }
 }
 
+#if defined(STATION_SUPERMODEL)
+/* Settings > Library > Theme: the built-in themes and the custom ones, read again as Settings opens */
+static void refresh_theme_rows(void)
+{
+    theme_scan_custom(app.paths.root);
+    for (int t = 0; t < TAB_COUNT; ++t)
+        for (int k = 0; k < TABS[t].count; ++k)
+        {
+            Row *r = (Row *)&TABS[t].rows[k];
+            if (r->special == SP_THEME)
+                r->count = theme_count();
+        }
+    if (app.global.theme >= theme_count())
+    {
+        app.global.theme = THEME_DEFAULT; /* (its file is gone) */
+        theme_apply(app.global.theme);
+    }
+}
+#endif
+
 static void sync_framegen_rows(void)
 {
     for (int t = 0; t < TAB_COUNT; ++t)
@@ -1153,6 +1178,9 @@ void settings_opened(void)
         video_out_at_start = app.global.video_out;
     sync_framegen_rows();
     refresh_bios_rows();
+#if defined(STATION_SUPERMODEL)
+    refresh_theme_rows();
+#endif
     S.cursor = -1;
     S.remap = false;
     S.players = false;
@@ -2390,10 +2418,17 @@ static void draw_help(const Row *r)
     if (r->offset == (int)offsetof(Settings, theme) && y + 80 < top + 630)
     {
         /* the theme chosen: what it looks like */
+#if defined(STATION_SUPERMODEL)
+        const int t = app.global.theme;
+        text_draw_fit(x + 32, y, 24, FONT_BOLD, TH_TEXT, ALIGN_LEFT, w - 64, tr(theme_label(t)));
+        y += 38;
+        y += draw_wrapped_fit(x + 32, y, w - 64, 22, TH_TEXT_DIM, tr(theme_about_line(t)), top + 630 - y) + 20;
+#else
         const int t = app.global.theme >= 0 && app.global.theme < THEME_COUNT ? app.global.theme : 0;
         text_draw_fit(x + 32, y, 24, FONT_BOLD, TH_TEXT, ALIGN_LEFT, w - 64, tr(THEME_NAMES[t]));
         y += 38;
         y += draw_wrapped_fit(x + 32, y, w - 64, 22, TH_TEXT_DIM, tr(THEME_ABOUT[t]), top + 630 - y) + 20;
+#endif
     }
 #endif
     if (r->offset == (int)offsetof(Settings, video_out) && r->global_only && y + 110 < top + 630)
