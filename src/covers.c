@@ -748,11 +748,64 @@ bool covers_local_art(const char *folder, const char *file_name, const char *dis
             char mix[SwanStationPS5_PATH_MAX];
             path_join(mix, sizeof(mix), bases[l], "media/mix");
             path_join(dir, sizeof(dir), bases[l], "media/images");
+#if defined(STATION_SUPERMODEL)
+            /* (as StereoStation: without a media/mix folder, the mix is the picture named as the game, and the box
+             * front, when Skraper kept it there too, the one with the checksum after the name: that one alone) */
+            if (dir_exists_cached(dir))
+            {
+                const bool mix_apart = dir_exists_cached(mix);
+                for (int n = 0; n < count; ++n)
+                    if (names[n][0] && (mix_apart ? named_image(dir, names[n], out, size, kind, front_size)
+                                                  : hashed_image(dir, names[n], out, size, kind, front_size)))
+                        return true;
+            }
+#else
             if (dir_exists_cached(mix) && dir_exists_cached(dir))
                 for (int n = 0; n < count; ++n)
                     if (names[n][0] && named_image(dir, names[n], out, size, kind, front_size))
                         return true;
+#endif
         }
+#if defined(STATION_SUPERMODEL)
+        if (kind == LOCAL_ART_COVER)
+        {
+            /* Supermodel's shelf: what Skraper keeps beside an arcade game's set, said once a folder, then its mix (a
+             * flyer and screenshots in one picture) as the poster when it has no flyer */
+            static char logged[4][SwanStationPS5_PATH_MAX];
+            path_join(dir, sizeof(dir), bases[l], "media");
+            bool seen = false;
+            for (int k = 0; k < 4 && !seen; ++k)
+                seen = !strcmp(logged[k], dir);
+            if (!seen && dir_exists_cached(dir))
+            {
+                static int next_log;
+                str_copy(logged[next_log], sizeof(logged[0]), dir);
+                next_log = (next_log + 1) % 4;
+                char list[400] = "";
+                DIR *d = opendir(dir);
+                struct dirent *e;
+                while (d && (e = readdir(d)))
+                    if (e->d_name[0] != '.' && strlen(list) + strlen(e->d_name) + 3 < sizeof(list))
+                    {
+                        strcat(list, list[0] ? ", " : "");
+                        strcat(list, e->d_name);
+                    }
+                if (d)
+                    closedir(d);
+                SwanStationPS5_log("covers: %s holds: %s", dir, list[0] ? list : "(nothing)");
+            }
+            static const char *const MIXES[] = {"media/mixrbv2", "media/mixrbv1", "media/mix", "media/images"};
+            for (size_t m = 0; m < sizeof(MIXES) / sizeof(MIXES[0]); ++m)
+            {
+                path_join(dir, sizeof(dir), bases[l], MIXES[m]);
+                if (!dir_exists_cached(dir))
+                    continue;
+                for (int n = 0; n < count; ++n)
+                    if (names[n][0] && named_image(dir, names[n], out, size, kind, front_size))
+                        return true;
+            }
+        }
+#endif
         if (!LOCAL_SUFFIXES[kind][0])
             continue;
         path_join(dir, sizeof(dir), bases[l], "images");

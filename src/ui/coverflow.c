@@ -1507,6 +1507,17 @@ static void draw_info(const Game *g, float alpha)
     /* MegaStation: a cartridge says so */
     if (library_media(g) == LIBRARY_MD_CART || library_media(g) == LIBRARY_MD_32X)
         str_copy(discs, sizeof(discs), tr(library_media(g) == LIBRARY_MD_32X ? "32X cartridge" : "Cartridge"));
+#elif defined(STATION_SUPERMODEL)
+    {
+        /* an arcade game: how many versions (its sets), not discs */
+        int sets = 0;
+        for (int i = 0; g->set[0] && i < app.library.count; ++i)
+            sets += !strcmp(app.library.games[i].set, g->set);
+        if (sets > 1)
+            snprintf(discs, sizeof(discs), tr("%d versions"), sets);
+        else
+            str_copy(discs, sizeof(discs), tr("Arcade board"));
+    }
 #endif
     if (st)
     {
@@ -1519,6 +1530,9 @@ static void draw_info(const Game *g, float alpha)
     shelf_folder_tag(g, source, sizeof(source));
     const char *tags[6] = {shelf_region_name(g), g->serial[0] ? g->serial : STATION_NO_SERIAL_TAG,
                            discs, played_tag, when, source};
+#if defined(STATION_SUPERMODEL)
+    tags[0] = tags[1] = ""; /* an arcade game: no region or serial (its sets are its regions: the version menu) */
+#endif
     float widths[6], total = 0;
     for (int i = 0; i < 6; ++i)
         if (tags[i][0])
