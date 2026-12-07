@@ -14,6 +14,8 @@ static const Row SUPERMODEL_VERSION[] = {
 static const Row SUPERMODEL_COVERS_ALL[] = {
     {NULL, "Look for missing covers", "Goes through the whole library now, in the background, looking again for each game's title screen on the console and your NFS shares (Skraper's screenshottitle, or its screenshot when there's none). Folders added since are seen too. Another picture (a flyer, a logo) can be picked by hand: on the shelf, Details, then {Square}.", K_ACTION,
      APPLY_NOW, SP_COVERS_ALL, true, NO_FIELD, NULL, 0, 0, NULL},
+    {NULL, "Export pictures", "Puts every game's pictures kept on the console in one zip in /data/supermodel: the title screens and the shelf's pictures you picked (media/screenshottitle), gameplay pictures and saved screenshots (media/screenshot), cabinets (media/support), named as the shelf finds them. Unzip it into the folder that holds your ROMs, on your NFS share or another console, and the shelf there shows them.", K_ACTION,
+     APPLY_NOW, SP_EXPORT_ART, true, NO_FIELD, NULL, 0, 0, NULL},
 };
 
 static const Row SUPERMODEL_CREDITS[] = {

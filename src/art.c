@@ -23,6 +23,11 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#if defined(STATION_SUPERMODEL)
+#include <dirent.h>
+#include <time.h>
+#include "../third_party/miniz/miniz.h"
+#endif
 
 static const struct
 {
@@ -545,3 +550,127 @@ bool art_pending(const Game *g, int kind)
             return slots[i].state == ST_WAITING;
     return false;
 }
+
+#if defined(STATION_SUPERMODEL)
+/* Export pictures: every game's pictures kept on the console, in one zip laid out as the shelf looks for them beside
+ * the games (media/screenshottitle, media/screenshot, media/support), named as it matches them, to unzip in the ROMs
+ * folder of a share (or of another console). Those picked on the shelf (covers/custom/<Title_Name>) go in under the
+ * title; a game with one has no other title screen put in, so the pick wins wherever the zip is unzipped. */
+typedef struct
+{
+    mz_zip_archive zip;
+    char (*names)[160];
+    int count, cap;
+} Export;
+
+static void export_add(Export *x, const char *from, const char *name)
+{
+    struct stat st;
+    if (stat(from, &st) != 0 || !S_ISREG(st.st_mode) || st.st_size <= 0)
+        return;
+    for (int i = 0; i < x->count; ++i)
+        if (!strcmp(x->names[i], name))
+            return;
+    if (x->count == x->cap)
+    {
+        const int cap = x->cap ? x->cap * 2 : 256;
+        void *grown = realloc(x->names, (size_t)cap * sizeof(*x->names));
+        if (!grown)
+            return;
+        x->names = grown;
+        x->cap = cap;
+    }
+    if (!mz_zip_writer_add_file(&x->zip, name, from, NULL, 0, MZ_NO_COMPRESSION)) /* (pictures don't shrink) */
+    {
+        SwanStationPS5_log("art export: %s could not be added", from);
+        return;
+    }
+    str_copy(x->names[x->count++], sizeof(x->names[0]), name);
+}
+
+int art_export_zip(char *out, size_t size)
+{
+    const time_t now = time(NULL);
+    struct tm tm;
+    localtime_r(&now, &tm);
+    char name[96];
+    snprintf(name, sizeof(name), "supermodel-pictures-%04d%02d%02d-%02d%02d%02d.zip", tm.tm_year + 1900, tm.tm_mon + 1,
+             tm.tm_mday, tm.tm_hour, tm.tm_min, tm.tm_sec);
+    path_join(out, size, app.paths.root, name);
+    Export x;
+    memset(&x, 0, sizeof(x));
+    if (!mz_zip_writer_init_file(&x.zip, out, 0))
+    {
+        SwanStationPS5_log("art export: %s could not be written", out);
+        return -1;
+    }
+    char custom[SwanStationPS5_PATH_MAX], from[SwanStationPS5_PATH_MAX], to[256], set[160], key[80], file[200];
+    covers_custom_dir(custom, sizeof(custom));
+    static const char *const exts[] = {"png", "jpg", "jpeg"};
+    for (int i = 0; i < app.library.count; ++i)
+    {
+        const Game *g = &app.library.games[i];
+        covers_file_name(g, set, sizeof(set));
+        if (!set[0])
+            continue;
+        /* the shelf's picture picked on it: under the title, as it keeps it */
+        bool picked = false;
+        library_cover_key(g, key, sizeof(key));
+        for (int e = 0; e < 3; ++e)
+        {
+            snprintf(file, sizeof(file), "%s.%s", key, exts[e]);
+            path_join(from, sizeof(from), custom, file);
+            if (path_exists(from))
+            {
+                snprintf(to, sizeof(to), "media/screenshottitle/%s", file);
+                export_add(&x, from, to);
+                picked = true;
+                break;
+            }
+        }
+        /* the pictures the shelf keeps for Details, by set: title screen, gameplay, cabinet */
+        static const struct
+        {
+            int kind;
+            const char *folder;
+        } KEPT[] = {{ART_TITLE, "media/screenshottitle"}, {ART_SNAP, "media/screenshot"}, {ART_DISC, "media/support"}};
+        for (size_t k = 0; k < sizeof(KEPT) / sizeof(KEPT[0]); ++k)
+        {
+            if (KEPT[k].kind == ART_TITLE && picked)
+                continue;
+            art_path(g, KEPT[k].kind, from, sizeof(from));
+            snprintf(to, sizeof(to), "%s/%s.png", KEPT[k].folder, set);
+            export_add(&x, from, to);
+        }
+    }
+    /* the game menu's Just save it: Screenshots/<set>-<date>-<time>.png, as they are */
+    char shots[SwanStationPS5_PATH_MAX];
+    path_join(shots, sizeof(shots), app.paths.root, STATION_SCREENSHOTS);
+    DIR *d = opendir(shots);
+    if (d)
+    {
+        for (struct dirent *e; (e = readdir(d));)
+        {
+            const size_t n = strlen(e->d_name);
+            if (e->d_name[0] == '.' || n < 5 || strcmp(e->d_name + n - 4, ".png") || n > 150)
+                continue;
+            path_join(from, sizeof(from), shots, e->d_name);
+            snprintf(to, sizeof(to), "media/screenshot/%s", e->d_name);
+            export_add(&x, from, to);
+        }
+        closedir(d);
+    }
+    const bool ok = mz_zip_writer_finalize_archive(&x.zip);
+    mz_zip_writer_end(&x.zip);
+    const int count = x.count;
+    free(x.names);
+    if (!ok || !count)
+    {
+        remove(out);
+        SwanStationPS5_log("art export: %s", ok ? "no pictures to export" : "the zip could not be finished");
+        return ok ? 0 : -1;
+    }
+    SwanStationPS5_log("art export: %d pictures in %s", count, out);
+    return count;
+}
+#endif

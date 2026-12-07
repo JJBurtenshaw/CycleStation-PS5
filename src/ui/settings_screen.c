@@ -95,6 +95,7 @@ enum Special
     SP_DRIVES_PAGE,  /* opens the Drives page: each drive, its free space and size, its games (drives_page_fill) */
     SP_SETUP,        /* the first start's setup again (ui/setup_screen.c) */
     SP_COVERS_ALL,   /* looks for every game's missing cover now, in the background (covers_fetch_all) */
+    SP_EXPORT_ART,   /* Supermodel's shelf: every game's pictures in a zip of media/ folders (art_export_zip) */
     SP_COVERS_CLEAR, /* deletes the covers kept on the console (covers_clear_local, art_clear_local): {Cross} twice */
     SP_CREDIT,       /* Station: one line of that page: who (its labels[0]); the help says the rest */
     SP_HOST,         /* inside another app: one of the host's settings (embed_setting), its index in `base` */
@@ -2878,6 +2879,19 @@ static void activate(const Row *r)
                        "Type the folder name: games are looked for on /mnt/ext0/, /mnt/ext1/ and /mnt/usb0/ to /mnt/usb7/",
                        app.global.usb_folder, usb_folder_set);
         return;
+#if defined(STATION_SUPERMODEL)
+    case SP_EXPORT_ART:
+    {
+        char zip[SwanStationPS5_PATH_MAX], note[SwanStationPS5_PATH_MAX + 64];
+        const int n = art_export_zip(zip, sizeof(zip));
+        if (n > 0)
+            snprintf(note, sizeof(note), tr("%d pictures saved to %s"), n, zip);
+        app_toast_for(n > 0 ? note : n == 0 ? "No pictures on the console to export" : "Couldn't write the zip",
+                      n > 0 ? 6.0f : 2.5f);
+        sfx_play(n > 0 ? SFX_SELECT : SFX_BACK);
+        return;
+    }
+#endif
     case SP_COVERS_ALL:
 #if defined(STATION_SUPERMODEL)
         app_toast(covers_fetch_all(false) ? "Looking for every game's cover on the console and your shares"
