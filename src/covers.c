@@ -239,13 +239,21 @@ static uint8_t *downscale(uint8_t *src, int *w, int *h)
         for (int x = 0; x < nw; ++x)
         {
             int sx0 = x * *w / nw, sx1 = (x + 1) * *w / nw;
-            unsigned sum[4] = {0, 0, 0, 0}, n = 0;
+            /* colours weighted by their alpha: a logo's clear pixels (often black) don't darken its edges */
+            uint64_t sum[3] = {0, 0, 0};
+            unsigned alpha = 0, n = 0;
             for (int sy = sy0; sy < sy1; ++sy)
                 for (int sx = sx0; sx < sx1; ++sx, ++n)
-                    for (int c = 0; c < 4; ++c)
-                        sum[c] += src[((size_t)sy * *w + sx) * 4 + c];
-            for (int c = 0; c < 4; ++c)
-                dst[((size_t)y * nw + x) * 4 + c] = (uint8_t)(n ? sum[c] / n : 0);
+                {
+                    const uint8_t *p = src + ((size_t)sy * *w + sx) * 4;
+                    for (int c = 0; c < 3; ++c)
+                        sum[c] += (uint64_t)p[c] * p[3];
+                    alpha += p[3];
+                }
+            uint8_t *d = dst + ((size_t)y * nw + x) * 4;
+            for (int c = 0; c < 3; ++c)
+                d[c] = (uint8_t)(alpha ? sum[c] / alpha : 0);
+            d[3] = (uint8_t)(n ? alpha / n : 0);
         }
     }
     stbi_image_free(src);
@@ -336,7 +344,7 @@ static uint8_t *load_image_kept(const char *path, int *w, int *h)
     path_join(kept, sizeof(kept), dir, file);
     snprintf(file, sizeof(file), "%08x.txt", (unsigned)hash);
     path_join(stamp_path, sizeof(stamp_path), dir, file);
-    snprintf(stamp, sizeof(stamp), "%lld %lld", (long long)st.st_size, (long long)st.st_mtime);
+    snprintf(stamp, sizeof(stamp), "a %lld %lld", /* ("a": kept with its alpha) */ (long long)st.st_size, (long long)st.st_mtime);
     FILE *f = fopen(stamp_path, "r");
     if (f)
     {
@@ -377,13 +385,19 @@ static uint8_t *load_image_kept(const char *path, int *w, int *h)
             wrote = fwrite(bytes, 1, (size_t)st.st_size, out) == (size_t)st.st_size;
         else
         {
-            /* RGB: a cover has no transparency worth a quarter more */
-            uint8_t *rgb = malloc((size_t)*w * *h * 3);
+            /* RGB, unless the picture has see-through parts (a logo's, a cabinet's): then RGBA */
+            const size_t count = (size_t)*w * *h;
+            bool clear = false;
+            for (size_t i = 0; i < count && !clear; ++i)
+                clear = px[i * 4 + 3] < 255;
+            uint8_t *rgb = clear ? NULL : malloc(count * 3);
             size_t len = 0;
             void *png = NULL;
-            if (rgb)
+            if (clear)
+                png = tdefl_write_image_to_png_file_in_memory(px, *w, *h, 4, &len);
+            else if (rgb)
             {
-                for (size_t i = 0, n = (size_t)*w * *h; i < n; ++i)
+                for (size_t i = 0; i < count; ++i)
                     memcpy(rgb + i * 3, px + i * 4, 3);
                 png = tdefl_write_image_to_png_file_in_memory(rgb, *w, *h, 3, &len);
                 free(rgb);

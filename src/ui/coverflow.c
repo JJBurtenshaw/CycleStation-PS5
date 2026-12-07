@@ -928,6 +928,7 @@ static float details_grow(const Game *g, PlatTexture *tex, float det)
  * Details), it fades out as the game's cabinet (its "support" art, ART_DISC) fades and grows in; with no cabinet
  * picture, it grows towards the screen instead. `table`: where its bottom stands; `h`: a square case's height there */
 #define POSTER_STRIPS 12
+#define POSTER_MAX_W 0.95f /* the widest a picture stands, in its place's heights (clear of the next ones) */
 
 static int split_two_lines(float size, int weight, float maxw, const char *s, char *a, char *b, size_t n);
 
@@ -1011,17 +1012,19 @@ static void draw_poster(PlatTexture *tex, const Game *g, float cx, float table, 
     int tw = 0, th = 0;
     if (tex)
         plat_texture_size(tex, &tw, &th);
-    const float aspect = tex && th > 0 ? fminf(1.0f, fmaxf(0.55f, (float)tw / (float)th)) : 0.7f; /* a flyer's shape */
+    /* the picture as it is shaped (a flyer, a wide logo, a cabinet), no taller than a poster's place nor wider
+     * than POSTER_MAX_W of it, standing on the shelf; the made-up poster keeps a flyer's shape */
+    const float aspect = tex && th > 0 && tw > 0 ? (float)tw / (float)th : 0.7f;
     const float mid = table - h * 0.94f * case3d_snap_stretch() * 0.5f; /* (where it stands; it grows from there) */
-    const float ph = h * 0.94f * case3d_snap_stretch() * zoom, pw = ph * aspect;
-    table = mid + ph * 0.5f;
+    const float box = h * 0.94f * case3d_snap_stretch() * zoom;
+    const float ph = aspect > POSTER_MAX_W ? box * POSTER_MAX_W / aspect : box, pw = ph * aspect;
+    table = mid + box * 0.5f;
     const float top = table - ph, frame = fmaxf(3.0f, ph * 0.018f);
     if (ta > 0)
     {
         if (tex)
         {
-            poster_quad(NULL, cx, mid, -pw * 0.5f - frame, pw * 0.5f + frame, top - frame, table + frame, yaw,
-                        poster_tinted(0xff0b0b0eu, ptint), false, 0.0f);
+            /* no frame and nothing behind it: a flyer edge to edge, a logo's or cabinet's clear parts clear */
             poster_quad(tex, cx, mid, -pw * 0.5f, pw * 0.5f, top, table, yaw, ptint, false, 0.0f);
             if (reflections_on())
                 poster_quad(tex, cx, mid, -pw * 0.5f, pw * 0.5f, top, table, yaw, ptint, true, 0.40f);
