@@ -35,7 +35,7 @@ enum
     PG_SCREEN,
     PG_CONTROLS,
     PG_ONLINE,
-    PG_ARCADE, /* Supermodel's shelf: free play, and the in-game Screenshot for the shelf's pictures */
+    PG_ARCADE, /* Supermodel's shelf: the in-game Screenshot for the shelf's pictures */
     PG_COUNT
 };
 
@@ -55,19 +55,6 @@ static int page_step(int page) /* the page's place in PAGES */
     return 0;
 }
 
-/* Free play: the host's setting of that name (Supermodel: Start puts a coin in first), -1 when it has none */
-static int free_play_index(void)
-{
-#if defined(STATION_EMBEDDED)
-    for (int i = 0; i < embed_setting_count(); ++i)
-    {
-        EmbedSetting e;
-        if (embed_setting(i, &e) && e.name && strcmp(e.name, "Free play") == 0)
-            return i;
-    }
-#endif
-    return -1;
-}
 
 static struct
 {
@@ -122,7 +109,7 @@ static int rows_of(int page)
     case PG_CONTROLS: return 5; /* the game menu's buttons, how long they're held, its reminder, how long notices stay */
     case PG_ONLINE: return 4;   /* covers, update checks, the phone page */
     case PG_BIOS: return BIOS_CHOOSABLE + 1; /* each BIOS (where there is a choice) */
-    case PG_ARCADE: return 2;   /* free play */
+    case PG_ARCADE: return 1;   /* (only Continue) */
     default: return 1;
     }
 }
@@ -242,15 +229,6 @@ static void change(int delta)
             set_both_int(&app.global.notice_time, &app.settings.notice_time, v);
         }
         break;
-#if defined(STATION_EMBEDDED) /* (the host's settings: embed.h) */
-    case PG_ARCADE:
-    {
-        const int fp = free_play_index();
-        if (fp >= 0)
-            embed_setting_set(fp, embed_setting_get(fp) ? 0 : 1);
-        break;
-    }
-#endif
     case PG_ONLINE:
         if (U.row == 0)
             app.global.cover_download = app.settings.cover_download = !app.global.cover_download;
@@ -363,7 +341,7 @@ static void input(uint32_t pressed)
         return;
     }
     /* ✕ on a setting changes it (a switch turns); on a language or a theme, or on Continue, it goes on */
-    if ((U.page == PG_BIOS || U.page == PG_SCREEN || U.page == PG_CONTROLS || U.page == PG_ONLINE || U.page == PG_ARCADE) &&
+    if ((U.page == PG_BIOS || U.page == PG_SCREEN || U.page == PG_CONTROLS || U.page == PG_ONLINE) &&
         !on_continue() &&
         (pressed & BIT(BTN_CROSS)))
     {
@@ -522,7 +500,7 @@ void setup_screen(uint32_t pressed)
         draw_rrect(dx - (i == step ? 10 : 5), card_y + 34, i == step ? 20 : 10, 10, 5, i <= step ? TH_FOCUS : TH_PILL);
     }
     static const char *const TITLES[PG_COUNT] = {"Language", "Settings from your phone", "Theme", "Your games", "BIOS", "Screen and sound",
-                                                  "Game menu", "Online", "Arcade"};
+                                                  "Game menu", "Online", "Pictures"};
     static const int ICONS[PG_COUNT] = {ICON_LANGUAGE, ICON_WIFI, ICON_PALETTE, ICON_FOLDER, ICON_CPU, ICON_DEVICE_TV,
                                         ICON_DEVICE_GAMEPAD_2, ICON_WORLD, ICON_PHOTO};
     icon_draw(ICONS[U.page], card_x + 56, card_y + 78, 48, TH_FOCUS);
@@ -686,11 +664,6 @@ void setup_screen(uint32_t pressed)
 #if defined(STATION_EMBEDDED)
     case PG_ARCADE:
     {
-        line(tr("Free play: Start puts a coin in first, in every game. No coins needed."), TH_TEXT_DIM, 24);
-        line_y += 8;
-        const int fp = free_play_index();
-        row_switch(0, tr("Free play"), fp >= 0 && embed_setting_get(fp) != 0);
-        line_y += 24;
         text_draw_fit(card_x + 60, line_y, 28, FONT_BOLD, TH_TEXT, ALIGN_LEFT, card_w - 120, tr("Your own pictures"));
         line_y += 50;
         line(tr("A game's picture on the shelf, or its screenshot in Details, can be one you take:"), TH_TEXT, 24);
