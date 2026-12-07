@@ -98,6 +98,7 @@ enum Special
     SP_COVERS_CLEAR, /* deletes the covers kept on the console (covers_clear_local, art_clear_local): {Cross} twice */
     SP_CREDIT,       /* Station: one line of that page: who (its labels[0]); the help says the rest */
     SP_HOST,         /* inside another app: one of the host's settings (embed_setting), its index in `base` */
+    SP_HOST_ACTION,  /* the same, a single label: {Cross} does it ("Sure" as its label: {Cross} twice) */
 };
 
 typedef struct
@@ -1033,8 +1034,9 @@ static void host_rows(Tab *tab)
             continue;
         /* an Off/On choice is a toggle, as the shelf's own */
         const bool toggle = e.count == 2 && e.labels && !strcmp(e.labels[0], "Off") && !strcmp(e.labels[1], "On");
-        const Row r = {e.group, e.name, e.help, toggle ? K_TOGGLE : K_CHOICE, APPLY_NOW, SP_HOST, true, NO_FIELD,
-                       e.labels, e.count, i};
+        const bool action = e.count == 1;
+        const Row r = {e.group, e.name, e.help, action ? K_ACTION : toggle ? K_TOGGLE : K_CHOICE, APPLY_NOW,
+                       action ? SP_HOST_ACTION : SP_HOST, true, NO_FIELD, e.labels, e.count, i};
         rows[n++] = r;
     }
     tab->rows = rows;
@@ -1587,6 +1589,7 @@ static const char *value_label(const Row *r, char *buf, size_t size)
     switch (r->special)
     {
     case SP_COVERS_CLEAR: return clear_armed(r) ? tr("Are you sure? {Cross} again to clear") : "";
+    case SP_HOST_ACTION: return clear_armed(r) ? tr("Are you sure? {Cross} again") : "";
     case SP_LANGUAGE: return i18n_name(v);
     case SP_ACCOUNT:
         if (!ra_user()[0])
@@ -2721,7 +2724,7 @@ static void draw_rows(void)
                 r->special == SP_DRIVES_PAGE)
                 text_draw_fit(right - 50, ry + 24, 22, FONT_REGULAR, TH_TEXT_SOFT, ALIGN_RIGHT, w - 520,
                               value_label(r, buf, sizeof(buf)));
-            else if (r->special == SP_COVERS_CLEAR && clear_armed(r)) /* the second {Cross} to be sure */
+            else if ((r->special == SP_COVERS_CLEAR || r->special == SP_HOST_ACTION) && clear_armed(r)) /* the second {Cross} to be sure */
                 text_draw_fit(right - 50, ry + 24, 22, FONT_BOLD, TH_FOCUS, ALIGN_RIGHT, w - 520,
                               value_label(r, buf, sizeof(buf)));
             break;
@@ -2872,6 +2875,25 @@ static void activate(const Row *r)
         sfx_play(SFX_SELECT);
         app_toast(covers_fetch_all(false) ? "Looking for every missing cover" : "Already looking, or no network");
         return;
+#if defined(STATION_EMBEDDED)
+    case SP_HOST_ACTION:
+    {
+        const bool sure = r->labels && r->labels[0] && !strcmp(r->labels[0], "Sure");
+        if (sure && !clear_armed(r))
+        {
+            CLEAR.row = r;
+            CLEAR.until = plat_ticks_us() + 5000000u; /* five seconds to be sure */
+            sfx_play(SFX_CLICK);
+            return;
+        }
+        CLEAR.row = NULL;
+        sfx_play(SFX_SELECT);
+        const char *note = embed_setting_set(r->base, 0);
+        if (note && note[0])
+            app_toast(note);
+        return;
+    }
+#endif
     case SP_COVERS_CLEAR:
     {
         if (!clear_armed(r))

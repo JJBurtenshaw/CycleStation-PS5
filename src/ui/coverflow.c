@@ -75,14 +75,14 @@
 #define STACK_GAP 120.0f /* between further neighbours */
 #define SIDE_SCALE 0.74f
 #if defined(STATION_SUPERMODEL)
-#define CASE_SIDE_GAP 470.0f  /* Supermodel's posters, as StereoStation's arcade posters: clear of the selected one */
+#define CASE_SIDE_GAP 580.0f  /* Supermodel's posters: well clear of the selected one */
 #elif defined(STATION_MD) || defined(SwanStationPS5_CORE_YMIR)
 #define CASE_SIDE_GAP 440.0f  /* MegaStation's snap cases and YmirStation's Saturn cases: the first neighbours closer in */
 #else
 #define CASE_SIDE_GAP 520.0f  /* the same, with 3D cases: apart enough to see the side of the first neighbour */
 #endif
 #if defined(STATION_SUPERMODEL)
-#define CASE_STACK_GAP 150.0f /* (spread out to the screen's edges) */
+#define CASE_STACK_GAP 135.0f /* (spread out to the screen's edges) */
 #else
 #define CASE_STACK_GAP 125.0f
 #endif
@@ -985,7 +985,8 @@ static float details_grow(const Game *g, PlatTexture *tex, float det)
  * Turned like the cases beside the selected one, in the same perspective. As it starts (or Triangle opens it in
  * Details), it fades out as the game's cabinet (its "support" art, ART_DISC) fades and grows in; with no cabinet
  * picture, it grows towards the screen instead. `table`: where its bottom stands; `h`: a square case's height there */
-#define POSTER_STRIPS 12
+#define POSTER_STRIPS 32 /* columns: the texture's lines stay straight across a turned poster */
+#define POSTER_ROWS 8    /* and rows: each cell's two triangles bend them less (no perspective-correct UVs) */
 #define POSTER_SCALE 0.70f /* a picture's height, over a snap case's place: room around each */
 #define POSTER_MAX_H 720.0f /* the tallest a picture grows (Details, starting): clear of the header and Details' panel */
 
@@ -1028,7 +1029,7 @@ static void poster_quad(PlatTexture *tex, float cx, float mid, float x0, float x
                         uint32_t argb, bool mirror, float reach)
 {
     const float c = cosf(yaw), sn = sinf(yaw), dist = (poster_persp > 0.0f ? poster_persp : bottom - top) * 1.05f;
-    PlatVertex v[POSTER_STRIPS * 18];
+    static PlatVertex v[POSTER_STRIPS * (POSTER_ROWS * 6 + 12)];
     int n = 0;
     const uint32_t rgb = argb & 0x00ffffffu, a = (argb >> 24) & 0xffu, near_a = (uint32_t)(a * 0.36f);
     for (int i = 0; i < POSTER_STRIPS; ++i)
@@ -1054,11 +1055,21 @@ static void poster_quad(PlatTexture *tex, float cx, float mid, float x0, float x
         }
         const float vt = mirror ? 1.0f : 0.0f, vb = mirror ? 1.0f - reach : 1.0f;
         const uint32_t ct = mirror ? rgb | near_a << 24 : argb, cb = mirror ? rgb : argb;
-        const PlatVertex q[6] = {{xs[0], ys0[0], us[0], vt, ct}, {xs[1], ys0[1], us[1], vt, ct},
-                                 {xs[1], ys1[1], us[1], vb, cb}, {xs[0], ys0[0], us[0], vt, ct},
-                                 {xs[1], ys1[1], us[1], vb, cb}, {xs[0], ys1[0], us[0], vb, cb}};
-        memcpy(v + n, q, sizeof(q));
-        n += 6;
+        const int rows = tex && !mirror ? POSTER_ROWS : 1;
+        for (int r = 0; r < rows; ++r)
+        {
+            /* a vertical line of the poster keeps its depth: down it, the screen's y and the texture's v are linear */
+            const float f0 = (float)r / rows, f1 = (float)(r + 1) / rows;
+            const float ya0 = ys0[0] + (ys1[0] - ys0[0]) * f0, ya1 = ys0[0] + (ys1[0] - ys0[0]) * f1;
+            const float yb0 = ys0[1] + (ys1[1] - ys0[1]) * f0, yb1 = ys0[1] + (ys1[1] - ys0[1]) * f1;
+            const float v0 = vt + (vb - vt) * f0, v1 = vt + (vb - vt) * f1;
+            const uint32_t c0 = r == 0 ? ct : cb, c1 = cb;
+            const PlatVertex q[6] = {{xs[0], ya0, us[0], v0, c0}, {xs[1], yb0, us[1], v0, c0},
+                                     {xs[1], yb1, us[1], v1, c1}, {xs[0], ya0, us[0], v0, c0},
+                                     {xs[1], yb1, us[1], v1, c1}, {xs[0], ya1, us[0], v1, c1}};
+            memcpy(v + n, q, sizeof(q));
+            n += 6;
+        }
         if (!mirror)
         {
             /* the slanted top and bottom edges, smoothed: a pixel and a half more of the edge's own colour, fading out
