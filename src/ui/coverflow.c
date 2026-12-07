@@ -1091,6 +1091,17 @@ static void poster_quad(PlatTexture *tex, float cx, float mid, float x0, float x
     plat_draw_mesh(tex, v, n, NULL, 0);
 }
 
+/* the selected game starting (or opened in Details): how far its poster has given way to its cabinet, 0 to 1 */
+static float poster_go(void)
+{
+    float go = 0.0f;
+    if (S.launch_t > 0.0f)
+        go = fminf(S.launch_t / (POSTER_TIME * 0.9f), 1.0f);
+    /* Details: its cabinet or logo, unless Triangle asked for the title screen (case_open) */
+    go = fmaxf(go, S.details_t * (1.0f - S.case_open_t));
+    return go * go * (3.0f - 2.0f * go);
+}
+
 static void draw_poster(PlatTexture *tex, const Game *g, float cx, float table, float h, float yaw, uint32_t tint,
                         bool selected)
 {
@@ -1101,13 +1112,16 @@ static void draw_poster(PlatTexture *tex, const Game *g, float cx, float table, 
     float go = 0.0f;
     const int sel = selected_game();
     if (g && sel >= 0 && g == &app.library.games[sel])
+        go = poster_go();
+    else if (sel >= 0)
     {
-        if (S.launch_t > 0.0f)
-            go = fminf(S.launch_t / (POSTER_TIME * 0.9f), 1.0f);
-        /* Details: its cabinet or logo, unless Triangle asked for the title screen (case_open) */
-        go = fmaxf(go, S.details_t * (1.0f - S.case_open_t));
+        /* the others fade out as the selected game's cabinet comes (its kind asked only then: see below) */
+        const float others = poster_go();
+        if (others > 0.0f && poster_detail_kind(&app.library.games[sel]) >= 0)
+            tint = (tint & 0x00ffffffu) | (uint32_t)(((tint >> 24) & 0xffu) * (1.0f - others)) << 24;
+        if (!(tint >> 24))
+            return;
     }
-    go = go * go * (3.0f - 2.0f * go);
     /* with no cabinet or logo to give way to, the poster itself comes forward instead */
     /* (asked only while it comes: art_get loads the picture, and every poster on the shelf asking for two would
      * churn the art cache's slots, loading pictures again each frame) */
@@ -1184,13 +1198,14 @@ static void draw_poster(PlatTexture *tex, const Game *g, float cx, float table, 
     poster_persp = 0.0f;
     if (cabinet)
     {
-        /* its cabinet: from the poster's middle, growing from 60 % to the poster's height as it comes */
+        /* its cabinet: from the poster's middle, growing from 60 % to half again the poster's height as it comes
+         * (kept on the screen, under the title and over the hints) */
         PlatTexture *board = art_get(g, detail_kind);
         if (board)
         {
             int bw = 1, bh = 1;
             plat_texture_size(board, &bw, &bh);
-            const float size = ph * (0.6f + 0.4f * go), sc = fminf(size / bh, size * 1.3f / bw);
+            const float size = fminf(ph * (0.6f + 0.9f * go), plat_height() * 0.7f), sc = fminf(size / bh, size * 1.3f / bw);
             const float dw = bw * sc, dh = bh * sc;
             const uint32_t ba = (uint32_t)(((tint >> 24) & 0xffu) * go);
             plat_draw_texture(board, cx - dw * 0.5f, mid - dh * 0.5f, dw, dh, (tint & 0x00ffffffu) | ba << 24, true);
