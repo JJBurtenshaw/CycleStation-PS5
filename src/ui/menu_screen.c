@@ -128,8 +128,10 @@ static bool item_shown_now(int i)
 #if defined(STATION_EMBEDDED)
     if (i == MI_DISC || i == MI_AUTO || i == MI_CHEATS || i == MI_ACHIEVEMENTS || i == MI_GUIDE)
         return false;
-    if (i == MI_COIN || i == MI_TEST)
+    if (i == MI_COIN)
         return true;
+    if (i == MI_TEST) /* D-pad up held is the board's Test button */
+        return false;
     if (i == MI_SAVE || i == MI_LOAD)
         return embedded_host_active() ? embedded_host_can_save() : true;
 #else
