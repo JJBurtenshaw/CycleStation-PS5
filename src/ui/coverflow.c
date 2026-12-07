@@ -46,6 +46,11 @@
 
 #define CENTER_X 960.0f
 #define CENTER_Y 430.0f
+#if defined(STATION_SUPERMODEL)
+#define STATION_SUPERMODEL_SHELF 1
+#else
+#define STATION_SUPERMODEL_SHELF 0
+#endif
 #define FLOW_SHIFT 100.0f /* the cover row of the default layout sits lower, centred with its title and tags */
 #define COVER_H 500.0f
 /* YmirStation: the shelf's cases are as wide as each other, a tall one (a North American Saturn game's) about 1.75 times
@@ -96,7 +101,12 @@ static bool shelf_cases(void);
 /* Details: the game has a box back to turn the case round to (Triangle) */
 static bool has_back(const Game *g)
 {
+#if defined(STATION_SUPERMODEL)
+    (void)g;
+    return false; /* (the shelf's title screens have no back) */
+#else
     return g && shelf_cases() && app.global.art_backs && art_get(g, ART_BACK) != NULL;
+#endif
 }
 
 static float disc_time(void)
@@ -1310,6 +1320,9 @@ static int split_two_lines(float size, int weight, float maxw, const char *s, ch
     return 2;
 }
 
+#define SPLASH_TIME 1.8f /* Supermodel: the name as the app opens, seconds */
+#define SPLASH_FADE 0.6f /* the last of them, fading out */
+#define DETAILS_TEXT_END 436 /* Details: where the line about the game stops, the screenshot under it */
 static void draw_details(const Game *g, float t)
 {
     if (t <= 0.0f)
@@ -1353,19 +1366,27 @@ static void draw_details(const Game *g, float t)
     const int from = covers_source((int)(g - app.library.games));
     const char *cover_from = tr(COVER_FROM[from >= 0 && from <= COVER_FROM_DOWNLOAD ? from : 0]);
 #if defined(STATION_EMBEDDED)
-    /* an arcade game: its board, who made it and when */
-    char year[16] = "";
+    /* an arcade game: its board, who made it and when, and how many versions (its sets) */
+    char year[16] = "", versions[32] = "1";
     if (g->year > 0)
         snprintf(year, sizeof(year), "%d", g->year);
+    {
+        int sets = 0;
+        for (int i = 0; g->set[0] && i < app.library.count; ++i)
+            sets += !strcmp(app.library.games[i].set, g->set);
+        if (sets > 1)
+            snprintf(versions, sizeof(versions), "%d", sets);
+    }
+    (void)cover_from;
 #endif
     struct { const char *label; const char *value; int icon; } all_rows[] = {
 #if defined(STATION_EMBEDDED)
         {"Board", g->board[0] ? g->board : tr("Unknown"), ICON_CPU},
         {"Made by", g->maker[0] ? g->maker : tr("Unknown"), ICON_USER},
         {"Released", year[0] ? year : tr("Unknown"), ICON_CLOCK},
+        {"Versions", versions, ICON_CARDS},
         {"Played", played[0] ? played : tr("Not yet"), ICON_HISTORY},
         {"Folder", where, ICON_FOLDER},
-        {"Cover", cover_from, ICON_PHOTO},
 #else
         {"Serial", g->serial[0] ? g->serial : tr("Unknown"), ICON_CARDS},
         {"Region", shelf_region_name(g), ICON_WORLD},
@@ -1414,7 +1435,8 @@ static void draw_details(const Game *g, float t)
         const char *s = g->about;
         float ly = y + 92 + row_count * 44 + 6;
         const float size = 21, lw = w - 80;
-        while (*s && ly + size * 1.4f <= y + 446)
+        ly += 8; /* (apart from the rows) */
+        while (*s && ly + size * 1.4f <= y + DETAILS_TEXT_END)
         {
             /* the longest run of whole words that fits the width (a word too long for it is cut) */
             char line[240];
@@ -1437,6 +1459,15 @@ static void draw_details(const Game *g, float t)
         }
     }
 #endif
+#if defined(STATION_SUPERMODEL)
+    /* a moment of play (Skraper's screenshot): the shelf already shows the title screen */
+    {
+        const float ph = 300.0f, pw = ph * (4.0f / 3.0f), py = y + DETAILS_TEXT_END + 14;
+        const int kinds[1] = {ART_SNAP};
+        for (int k = 0; k < 1; ++k)
+        {
+            float px = x + (w - pw) * 0.5f;
+#else
     /* the title screen and a moment of play (downloaded with the covers) */
     {
         const float pw = (w - 80 - 16) * 0.5f, ph = pw * 0.75f, py = y + 452;
@@ -1444,6 +1475,7 @@ static void draw_details(const Game *g, float t)
         for (int k = 0; k < 2; ++k)
         {
             float px = x + 40 + k * (pw + 16);
+#endif
             PlatTexture *pic = art_get(g, kinds[k]);
             draw_rrect(px, py, pw, ph, TH_RADIUS_SMALL, argb_alpha(TH_BG_DEEP, t));
             if (pic)
@@ -1472,13 +1504,20 @@ static void draw_details(const Game *g, float t)
         config_load_game(&s, &app.global, own);
         tip_count = tips_for(g, &s, tips, 3);
     }
+#if defined(STATION_SUPERMODEL)
+    tip_count = 0; /* (no room under the screenshot; and the tips are about discs and their settings) */
+#endif
     for (int i = 0; i < tip_count; ++i)
     {
         float ty = y + 668 + i * 34;
         icon_draw(ICON_INFO_CIRCLE, x + 40, ty + 2, 24, argb_alpha(TH_GOLD, t));
         text_draw_fit(x + 76, ty, 19, FONT_REGULAR, argb_alpha(TH_TEXT_SOFT, t), ALIGN_LEFT, w - 116, tips[i]);
     }
+#if defined(STATION_SUPERMODEL)
+    const char *pick = tr("Choose a picture");
+#else
     const char *pick = tr("Choose a cover");
+#endif
     if (t > 0.5f)
         draw_pad_glyph(GLYPH_SQUARE, x + 54, y + h - 46, 28);
     text_draw(x + 78, y + h - 58, 22, FONT_REGULAR, argb_alpha(TH_TEXT, t), ALIGN_LEFT, pick);
@@ -2973,7 +3012,7 @@ void shelf_screen(uint32_t pressed)
                 app_toast("No new games found...");
             game = selected_game();
         }
-        if ((pressed & BIT(BTN_MENU)) && !S.details) /* YmirStation: the Saturn's Saves screen (saturn_saves.inc) */
+        if ((pressed & BIT(BTN_MENU)) && !S.details && !STATION_SUPERMODEL_SHELF) /* YmirStation: the Saturn's Saves screen (saturn_saves.inc) */
         {
             sfx_play(SFX_SELECT);
             memcards_open(SCREEN_LIBRARY);
@@ -3426,7 +3465,9 @@ void shelf_screen(uint32_t pressed)
     glyphs[count] = GLYPH_R3;
     labels[count++] = "Favorite";
     glyphs[count] = GLYPH_TOUCHPAD;
-#if defined(SwanStationPS5_STATION)
+#if defined(STATION_SUPERMODEL)
+    (void)0; /* (no Saves screen: Supermodel keeps its own save states and NVRAM, from a game's menu) */
+#elif defined(SwanStationPS5_STATION)
     labels[count++] = "Saves";
 #else
     labels[count++] = "M.Card";
@@ -3575,5 +3616,23 @@ void shelf_screen(uint32_t pressed)
         draw_rrect(x + 32, y + 56, w - 64, 12, 6, TH_DIVIDER);
         draw_rrect(x + 32, y + 56, fmaxf(12.0f, (w - 64) * fminf(S.quit_hold / QUIT_HOLD, 1.0f)), 12, 6, TH_DANGER);
     }
+#if defined(STATION_SUPERMODEL)
+    /* once, as the app opens: the name in the theme's colours over its background, fading out onto the shelf */
+    {
+        static float splash = SPLASH_TIME;
+        if (splash > 0.0f)
+        {
+            const float fade = fminf(splash / SPLASH_FADE, 1.0f), rise = 1.0f - fminf((SPLASH_TIME - splash) / 0.5f, 1.0f);
+            const float a = fade * fade * (3.0f - 2.0f * fade);
+            draw_rect(0, 0, plat_width(), plat_height(), argb_alpha(TH_BG | 0xff000000u, a));
+            const float cy = plat_height() * 0.5f - 60.0f + 12.0f * rise;
+            text_draw(CENTER_X, cy, 96, FONT_BOLD, argb_alpha(TH_TEXT, a), ALIGN_CENTER, SwanStationPS5_TITLE);
+            draw_rrect(CENTER_X - 90, cy + 128, 180, 6, 3, argb_alpha(TH_FOCUS, a));
+            text_draw(CENTER_X, cy + 156, 26, FONT_REGULAR, argb_alpha(TH_TEXT_DIM, a), ALIGN_CENTER,
+                      tr("Sega Model 1, Model 2, Model 3 and System 32"));
+            splash -= fminf(app.dt, 0.05f); /* (a long first frame doesn't skip it) */
+        }
+    }
+#endif
     app_draw_toast();
 }

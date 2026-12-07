@@ -54,6 +54,7 @@ static const StationSwap STATION_SWAPS[] = {
     DROP(LIBRARY, "Box backs"),
     DROP(LIBRARY, "Game logos"), /* (the shelf shows the title screens, which have the logo) */
     DROP(LIBRARY, "Spines"),
+    DROP(LIBRARY, "Cover lighting"), /* (no cases to light) */
 #if defined(STATION_JEWEL_ONLY) || defined(STATION_DVD_ONLY)
     DROP(LIBRARY, "Case size"),
 #endif
