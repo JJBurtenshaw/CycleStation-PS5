@@ -1081,8 +1081,10 @@ static void draw_poster(PlatTexture *tex, const Game *g, float cx, float table, 
     }
     go = go * go * (3.0f - 2.0f * go);
     /* with no cabinet or logo to give way to, the poster itself comes forward instead */
-    const int detail_kind = poster_detail_kind(g);
-    const bool cabinet = go > 0.0f && detail_kind >= 0;
+    /* (asked only while it comes: art_get loads the picture, and every poster on the shelf asking for two would
+     * churn the art cache's slots, loading pictures again each frame) */
+    const int detail_kind = go > 0.0f ? poster_detail_kind(g) : -1;
+    const bool cabinet = detail_kind >= 0;
     const float keep = cabinet ? 1.0f - go : 1.0f, zoom = cabinet ? 1.0f : 1.0f + 0.45f * go;
     const uint32_t ta = (uint32_t)(((tint >> 24) & 0xffu) * keep);
     const uint32_t ptint = (tint & 0x00ffffffu) | ta << 24;
