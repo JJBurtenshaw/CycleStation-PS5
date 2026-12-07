@@ -11,6 +11,9 @@
 #include "../i18n.h"
 #include "../platform/platform.h"
 #include "../remote.h"
+#if defined(STATION_EMBEDDED)
+#include "../embed.h"
+#endif
 #include "coverflow.h"
 #include "draw.h"
 #include "icons.h"
@@ -32,8 +35,39 @@ enum
     PG_SCREEN,
     PG_CONTROLS,
     PG_ONLINE,
+    PG_ARCADE, /* Supermodel's shelf: free play, and the in-game Screenshot for the shelf's pictures */
     PG_COUNT
 };
+
+/* the pages shown, in order: Supermodel's shelf has its own few (the host keeps the rest: BIOS, screen, game menu) */
+#if defined(STATION_SUPERMODEL)
+static const int PAGES[] = {PG_THEME, PG_GAMES, PG_ARCADE};
+#else
+static const int PAGES[] = {PG_LANGUAGE, PG_PHONE, PG_THEME, PG_GAMES, PG_BIOS, PG_SCREEN, PG_CONTROLS, PG_ONLINE};
+#endif
+#define PAGE_COUNT (int)(sizeof(PAGES) / sizeof(PAGES[0]))
+
+static int page_step(int page) /* the page's place in PAGES */
+{
+    for (int i = 0; i < PAGE_COUNT; ++i)
+        if (PAGES[i] == page)
+            return i;
+    return 0;
+}
+
+/* Free play: the host's setting of that name (Supermodel: Start puts a coin in first), -1 when it has none */
+static int free_play_index(void)
+{
+#if defined(STATION_EMBEDDED)
+    for (int i = 0; i < embed_setting_count(); ++i)
+    {
+        EmbedSetting e;
+        if (embed_setting(i, &e) && e.name && strcmp(e.name, "Free play") == 0)
+            return i;
+    }
+#endif
+    return -1;
+}
 
 static struct
 {
@@ -88,6 +122,7 @@ static int rows_of(int page)
     case PG_CONTROLS: return 5; /* the game menu's buttons, how long they're held, its reminder, how long notices stay */
     case PG_ONLINE: return 4;   /* covers, update checks, the phone page */
     case PG_BIOS: return BIOS_CHOOSABLE + 1; /* each BIOS (where there is a choice) */
+    case PG_ARCADE: return 2;   /* free play */
     default: return 1;
     }
 }
@@ -100,7 +135,7 @@ static bool on_continue(void)
 /* "Continue" has another meaning elsewhere (a game's, 続きから): the setup's own words */
 static const char *continue_label(void)
 {
-    return U.page + 1 == PG_COUNT ? tr("Finish")
+    return page_step(U.page) + 1 == PAGE_COUNT ? tr("Finish")
            : U.page == PG_PHONE   ? tr("Set up here instead")
            : i18n_get() == LANG_EN ? "Continue" : tr("Continue (setup)");
 }
@@ -113,8 +148,8 @@ static void set_both_int(int *global, int *current, int v)
 
 void setup_open(enum Screen back_to)
 {
-    U.page = PG_LANGUAGE;
-    U.row = app.global.language;
+    U.page = PAGES[0];
+    U.row = U.page == PG_LANGUAGE ? app.global.language : U.page == PG_THEME ? app.global.theme : 0;
     U.t = 0.0f;
     U.games_changed = false;
     U.back_to = back_to;
@@ -207,6 +242,13 @@ static void change(int delta)
             set_both_int(&app.global.notice_time, &app.settings.notice_time, v);
         }
         break;
+    case PG_ARCADE:
+    {
+        const int fp = free_play_index();
+        if (fp >= 0)
+            embed_setting_set(fp, embed_setting_get(fp) ? 0 : 1);
+        break;
+    }
     case PG_ONLINE:
         if (U.row == 0)
             app.global.cover_download = app.settings.cover_download = !app.global.cover_download;
@@ -287,10 +329,10 @@ static void input(uint32_t pressed)
     }
     if (pressed & (BIT(BTN_CIRCLE) | BIT(BTN_L1)))
     {
-        if (U.page > 0)
+        if (page_step(U.page) > 0)
         {
             sfx_play(SFX_BACK);
-            go_to(U.page - 1);
+            go_to(PAGES[page_step(U.page) - 1]);
         }
         return;
     }
@@ -319,7 +361,8 @@ static void input(uint32_t pressed)
         return;
     }
     /* ✕ on a setting changes it (a switch turns); on a language or a theme, or on Continue, it goes on */
-    if ((U.page == PG_BIOS || U.page == PG_SCREEN || U.page == PG_CONTROLS || U.page == PG_ONLINE) && !on_continue() &&
+    if ((U.page == PG_BIOS || U.page == PG_SCREEN || U.page == PG_CONTROLS || U.page == PG_ONLINE || U.page == PG_ARCADE) &&
+        !on_continue() &&
         (pressed & BIT(BTN_CROSS)))
     {
         change(1);
@@ -328,8 +371,8 @@ static void input(uint32_t pressed)
     if (pressed & (BIT(BTN_CROSS) | BIT(BTN_R1)))
     {
         sfx_play(SFX_SELECT);
-        if (U.page + 1 < PG_COUNT)
-            go_to(U.page + 1);
+        if (page_step(U.page) + 1 < PAGE_COUNT)
+            go_to(PAGES[page_step(U.page) + 1]);
         else
             finish(false);
     }
@@ -470,19 +513,20 @@ void setup_screen(uint32_t pressed)
     card_bottom = card_y + card_h;
 
     /* where in the setup: a dot for each page */
-    for (int i = 0; i < PG_COUNT; ++i)
+    const int step = page_step(U.page);
+    for (int i = 0; i < PAGE_COUNT; ++i)
     {
-        const float dx = CENTER_X + (i - (PG_COUNT - 1) * 0.5f) * 30.0f;
-        draw_rrect(dx - (i == U.page ? 10 : 5), card_y + 34, i == U.page ? 20 : 10, 10, 5, i <= U.page ? TH_FOCUS : TH_PILL);
+        const float dx = CENTER_X + (i - (PAGE_COUNT - 1) * 0.5f) * 30.0f;
+        draw_rrect(dx - (i == step ? 10 : 5), card_y + 34, i == step ? 20 : 10, 10, 5, i <= step ? TH_FOCUS : TH_PILL);
     }
     static const char *const TITLES[PG_COUNT] = {"Language", "Settings from your phone", "Theme", "Your games", "BIOS", "Screen and sound",
-                                                  "Game menu", "Online"};
+                                                  "Game menu", "Online", "Arcade"};
     static const int ICONS[PG_COUNT] = {ICON_LANGUAGE, ICON_WIFI, ICON_PALETTE, ICON_FOLDER, ICON_CPU, ICON_DEVICE_TV,
-                                        ICON_DEVICE_GAMEPAD_2, ICON_WORLD};
+                                        ICON_DEVICE_GAMEPAD_2, ICON_WORLD, ICON_PHOTO};
     icon_draw(ICONS[U.page], card_x + 56, card_y + 78, 48, TH_FOCUS);
     text_draw(card_x + 124, card_y + 76, 40, FONT_BOLD, TH_TEXT, ALIGN_LEFT, tr(TITLES[U.page]));
     char buf[600];
-    snprintf(buf, sizeof(buf), tr("Welcome to %s. Step %d of %d."), SwanStationPS5_TITLE, U.page + 1, PG_COUNT);
+    snprintf(buf, sizeof(buf), tr("Welcome to %s. Step %d of %d."), SwanStationPS5_TITLE, step + 1, PAGE_COUNT);
     text_draw_fit(card_x + card_w - 56, card_y + 90, 22, FONT_REGULAR, TH_TEXT_DIM, ALIGN_RIGHT, 520, buf);
     line_y = card_y + 160;
 
@@ -637,12 +681,28 @@ void setup_screen(uint32_t pressed)
         if (app.global.remote)
             phone_code();
         break;
+    case PG_ARCADE:
+    {
+        line(tr("Free play: Start puts a coin in first, in every game. No coins needed."), TH_TEXT_DIM, 24);
+        line_y += 8;
+        const int fp = free_play_index();
+        row_switch(0, tr("Free play"), fp >= 0 && embed_setting_get(fp) != 0);
+        line_y += 24;
+        text_draw_fit(card_x + 60, line_y, 28, FONT_BOLD, TH_TEXT, ALIGN_LEFT, card_w - 120, tr("Your own pictures"));
+        line_y += 50;
+        line(tr("A game's picture on the shelf, or its screenshot in Details, can be one you take:"), TH_TEXT, 24);
+        line(tr("1. Play the game to the moment you want: its title screen for the shelf, the action for Details."), TH_TEXT_SOFT, 22);
+        line(tr("2. Open the game menu ({L3} + {R3}) and choose Screenshot."), TH_TEXT_SOFT, 22);
+        line(tr("3. Choose Use on the shelf, Use in Details, or Just save it (a PNG in the screenshots folder)."), TH_TEXT_SOFT, 22);
+        line(tr("Only the game's picture is kept, without the black bars at its sides."), TH_TEXT_DIM, 22);
+        break;
+    }
     default: break;
     }
     continue_row();
 
     /* the hints: what ✕ does on this row, Left / Right where they change something, R1 always on, ○ back */
-    const bool last = U.page + 1 == PG_COUNT, setting = !on_continue() && (U.page >= PG_SCREEN || U.page == PG_BIOS);
+    const bool last = step + 1 == PAGE_COUNT, setting = !on_continue() && (U.page >= PG_SCREEN || U.page == PG_BIOS);
     int glyphs[5], n = 0;
     const char *labels[5];
     glyphs[n] = GLYPH_CROSS;
@@ -660,7 +720,7 @@ void setup_screen(uint32_t pressed)
         glyphs[n] = GLYPH_R1;
         labels[n++] = "Next";
     }
-    if (U.page)
+    if (step)
     {
         glyphs[n] = GLYPH_CIRCLE;
         labels[n++] = "Back";

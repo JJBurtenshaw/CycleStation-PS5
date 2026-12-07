@@ -4706,7 +4706,20 @@ int main(int argc, char **argv)
             started_from_argument = app.screen == SCREEN_GAME;
         }
     }
-#if defined(STATION_EMBEDDED)
+#if defined(STATION_SUPERMODEL)
+    /* Supermodel's few setup pages (theme, games, free play and the Screenshot how-to): once, then from Settings */
+    char setup_done[SwanStationPS5_PATH_MAX];
+    path_join(setup_done, sizeof(setup_done), app.paths.root, "setup-done");
+    (void)first_start;
+    const bool setup_due = !path_exists(setup_done) || app.global.setup_next_start;
+    if (setup_due && !app.storage_error[0])
+    {
+        FILE *done = fopen(setup_done, "w");
+        if (done)
+            fclose(done);
+    }
+    if (setup_due && !app.storage_error[0] && app.screen == SCREEN_LIBRARY)
+#elif defined(STATION_EMBEDDED)
     (void)first_start; /* no setup: the host's settings and folders */
     if (false)
 #else
