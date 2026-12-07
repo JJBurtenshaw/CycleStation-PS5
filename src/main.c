@@ -4080,9 +4080,15 @@ bool station_embedded_copy(const char *from, const char *to, EmbedProgressFn pro
     }
     if (stat(to, &dst) == 0 && dst.st_size == src.st_size)
         return true; /* copied before */
+    if (progress)
+        progress(0, (uint64_t)src.st_size, user); /* its size shows at once */
+    SwanStationPS5_log("embedded: copy %s (%lld bytes): opening", from, (long long)src.st_size);
+    const uint64_t copy_t0 = plat_ticks_us();
+    nfs_copy_through(true); /* (a big file's read-ahead thread kept Sega Rally 2's copy from starting) */
     FILE *in = fopen(from, "rb");
     if (!in)
     {
+        nfs_copy_through(false);
         snprintf(error, size, "can't read %s (%s)", from, strerror(errno));
         return false;
     }
@@ -4119,6 +4125,9 @@ bool station_embedded_copy(const char *from, const char *to, EmbedProgressFn pro
             ok = false;
             break;
         }
+        if (done == 0)
+            SwanStationPS5_log("embedded: copy %s: the first %zu bytes after %.1f s", from, got,
+                               (plat_ticks_us() - copy_t0) / 1e6);
         done += got;
         if (progress && !progress(done, total, user))
         {
@@ -4128,6 +4137,7 @@ bool station_embedded_copy(const char *from, const char *to, EmbedProgressFn pro
     }
     free(buffer);
     fclose(in);
+    nfs_copy_through(false);
     if (fclose(out) != 0 && ok)
     {
         snprintf(error, size, "writing %s failed", part);
@@ -4205,9 +4215,8 @@ int station_embedded_run(char *path, size_t size)
     embedded_picked = false;
     if (embedded_started && embedded_menu)
     {
-        /* the in-game menu (station_embedded_menu), over the host's paused game */
-        plat_audio_open(UI_RATE);
-        plat_audio_clear();
+        /* the in-game menu (station_embedded_menu), over the host's paused game: silent (the host's game keeps the
+         * console's sound device) */
         app.quit_requested = false;
         SDL_FlushEvents(SDL_FIRSTEVENT, SDL_LASTEVENT);
         embedded_fade_in = 0.0f;
@@ -4907,7 +4916,8 @@ resume:;
 #if defined(STATION_EMBEDDED)
     /* back to the host: a game to run, or the player left; everything stays for the next call */
     config_save(&app.global, app.paths.config);
-    plat_audio_close();
+    if (!embedded_menu)
+        plat_audio_close();
     SwanStationPS5_log_flush();
     if (embedded_menu)
         return embedded_menu_result;
