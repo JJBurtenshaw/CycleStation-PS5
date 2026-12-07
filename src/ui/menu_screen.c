@@ -20,6 +20,10 @@
 #include "stb_image.h"
 
 #include <SDL2/SDL.h>
+#if defined(STATION_EMBEDDED)
+#include "../embed.h"
+int app_embedded_menu_end(int result); /* main.c: the in-game menu over the host's game ends with this */
+#endif
 
 #include <math.h>
 #include <stdio.h>
@@ -38,6 +42,8 @@ enum Item
     MI_ACHIEVEMENTS,
     MI_MANUAL,
     MI_GUIDE,
+    MI_COIN, /* Supermodel's shelf (STATION_EMBEDDED): the arcade board's coin and test buttons */
+    MI_TEST,
     MI_SETTINGS,
     MI_RESET,
     MI_QUIT,
@@ -119,6 +125,17 @@ static bool item_shown(int i)
 static bool item_shown_now(int i)
 {
     int unlocked, total;
+#if defined(STATION_EMBEDDED)
+    if (i == MI_DISC || i == MI_AUTO || i == MI_CHEATS || i == MI_ACHIEVEMENTS || i == MI_GUIDE)
+        return false;
+    if (i == MI_COIN || i == MI_TEST)
+        return true;
+    if (i == MI_SAVE || i == MI_LOAD)
+        return embedded_host_active() ? embedded_host_can_save() : true;
+#else
+    if (i == MI_COIN || i == MI_TEST)
+        return false;
+#endif
 #if defined(SwanStationPS5_STATION)
     if (i == MI_CHEATS || i == MI_ACHIEVEMENTS) /* the PS1's cheat library; achievements later (ra_init) */
         return false;
@@ -315,7 +332,14 @@ void menu_screen(uint32_t pressed)
             {
                 play_save_thumb(st);
                 snprintf(msg, sizeof(msg), tr("Saved to slot %d"), app.settings.state_slot);
+#if defined(STATION_EMBEDDED)
+                /* the menu stays: its toast and the slot's new picture show */
+                plat_texture_free(thumbs[app.settings.state_slot]);
+                thumbs[app.settings.state_slot] = NULL;
+                thumbs_loaded[app.settings.state_slot] = false;
+#else
                 app.screen = SCREEN_GAME;
+#endif
             }
             else
                 snprintf(msg, sizeof(msg), tr("Couldn't save to slot %d"), app.settings.state_slot);
@@ -403,8 +427,21 @@ void menu_screen(uint32_t pressed)
             sfx_play(SFX_SELECT);
             app_open_settings(SCREEN_MENU);
             return;
+#if defined(STATION_EMBEDDED)
+        case MI_COIN:
+        case MI_TEST:
+            sfx_play(SFX_SELECT);
+            app_embedded_menu_end(M.cursor == MI_COIN ? EMBED_MENU_COIN : EMBED_MENU_TEST);
+            app.screen = SCREEN_GAME;
+            return;
+#endif
         case MI_RESET:
             state_save_flush();
+#if defined(STATION_EMBEDDED)
+            host_reset();
+            app.screen = SCREEN_GAME;
+            return;
+#endif
             if (app.md_bios_reload && app.game && app.game_index >= 0)
             {
                 /* a BIOS is read when a game starts: start it again with the one just chosen */
@@ -421,6 +458,13 @@ void menu_screen(uint32_t pressed)
             app.screen = SCREEN_GAME;
             return;
         case MI_QUIT:
+#if defined(STATION_EMBEDDED)
+            app_save_settings();
+            sfx_play(SFX_BACK);
+            app_embedded_menu_end(EMBED_MENU_QUIT);
+            app.screen = SCREEN_GAME;
+            return;
+#endif
             app_save_settings();
             sfx_play(SFX_BACK);
             app_stop_game();
@@ -459,7 +503,11 @@ void menu_screen(uint32_t pressed)
         /* the serial and the storage, as pills like the shelf's (the second wraps if it does not fit) */
         char folder[64];
         shelf_folder_tag(g, folder, sizeof(folder));
+#if defined(STATION_EMBEDDED)
+        const char *tags[2] = {g->board, folder}; /* its arcade board, as on the shelf */
+#else
         const char *tags[2] = {g->serial[0] ? g->serial : STATION_NO_SERIAL_TAG, folder};
+#endif
         const float limit = px + pw - 40, pill_h = 38;
         float tx = cx, ty = cy + 64;
         for (int i = 0; i < 2; ++i)
@@ -494,6 +542,7 @@ void menu_screen(uint32_t pressed)
         {"Disc", ICON_DISC},
         {"Cheats", ICON_CODE},           {"Achievements", ICON_TROPHY},
         {"Manual", ICON_BOOKS},          {"Guide", ICON_FILE_TEXT},
+        {"Insert coin", ICON_PLUS},      {"Test menu", ICON_CPU},
         {"Settings", ICON_ADJUSTMENTS},
         {"Reset", ICON_REFRESH},         {"Quit to shelf", ICON_DOOR_EXIT},
     };

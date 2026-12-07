@@ -63,6 +63,65 @@ static char embedded_path[SwanStationPS5_PATH_MAX];
 static char embedded_set[SwanStationPS5_PATH_MAX]; /* the set picked in the game's version menu (coverflow.c) */
 static bool embedded_picked;
 static float embedded_fade_in; /* 1 just back from a game: black, fading out */
+/* the in-game menu over the host's game (station_embedded_menu): the host's side, what it ends with, and the game's
+ * picture behind it */
+static const EmbedMenu *embedded_menu;
+static int embedded_menu_result;
+static PlatTexture *embedded_backdrop;
+
+bool embedded_host_active(void)
+{
+    return embedded_menu != NULL;
+}
+
+bool embedded_host_can_save(void)
+{
+    return embedded_menu && embedded_menu->save_states;
+}
+
+int app_embedded_menu_end(int result)
+{
+    embedded_menu_result = result;
+    return result;
+}
+
+bool embedded_host_save_state(const char *path)
+{
+    return embedded_menu && embedded_menu->save_states && embedded_menu->save_state &&
+           embedded_menu->save_state(path, embedded_menu->user);
+}
+
+bool embedded_host_load_state(const char *path)
+{
+    if (!embedded_menu || !embedded_menu->save_states || !embedded_menu->load_state ||
+        !embedded_menu->load_state(path, embedded_menu->user))
+        return false;
+    embedded_menu_result = EMBED_MENU_LOADED;
+    return true;
+}
+
+void embedded_host_reset(void)
+{
+    if (embedded_menu && embedded_menu->reset)
+        embedded_menu->reset(embedded_menu->user);
+}
+
+bool embedded_host_capture(uint8_t *rgba, int w, int h)
+{
+    const EmbedMenu *m = embedded_menu;
+    if (!m || !m->frame || m->width <= 0 || m->height <= 0)
+        return false;
+    for (int y = 0; y < h; ++y)
+    {
+        const uint8_t *row = m->frame + (size_t)((y * 2 + 1) * m->height / (2 * h)) * m->width * 4;
+        for (int x = 0; x < w; ++x)
+        {
+            memcpy(&rgba[((size_t)y * w + x) * 4], row + (size_t)((x * 2 + 1) * m->width / (2 * w)) * 4, 4);
+            rgba[((size_t)y * w + x) * 4 + 3] = 255;
+        }
+    }
+    return true;
+}
 #endif
 static bool sound_low_reset; /* a game started: Low sound delay back to one frame (see the pacing) */
 
@@ -1692,6 +1751,18 @@ static BlackFramePhase black_frame_phase;
 
 void app_draw_game(uint8_t dim)
 {
+#if defined(STATION_EMBEDDED)
+    /* the host's game, paused under its in-game menu: its picture as it was */
+    if (embedded_menu)
+    {
+        draw_rect(0, 0, (float)plat_width(), (float)plat_height(), 0xff000000u);
+        if (embedded_backdrop)
+            plat_draw_texture(embedded_backdrop, 0, 0, (float)plat_width(), (float)plat_height(), 0xffffffffu, true);
+        if (dim < 255)
+            draw_rect(0, 0, (float)plat_width(), (float)plat_height(), argb_alpha(0xff000000u, 1.0f - dim / 255.0f));
+        return;
+    }
+#endif
     int w, h, fmt;
     size_t pitch;
     bool fresh;
@@ -4075,11 +4146,68 @@ bool station_embedded_copy(const char *from, const char *to, EmbedProgressFn pro
 
 static bool embedded_started;
 
+int station_embedded_menu(const EmbedMenu *menu)
+{
+    if (!embedded_started || !menu)
+        return EMBED_MENU_RESUME;
+    int index = menu->game_path && menu->game_path[0] ? game_for_launch_path(menu->game_path) : -1;
+    if (index < 0 && menu->game_path && menu->game_path[0])
+    {
+        /* a copy of a game on an NFS share: the shelf's game of the same file */
+        const char *slash = strrchr(menu->game_path, '/');
+        const char *name = slash ? slash + 1 : menu->game_path;
+        for (int i = 0; i < app.library.count && index < 0; ++i)
+        {
+            const char *own = strrchr(app.library.games[i].path, '/');
+            if (strcmp(own ? own + 1 : app.library.games[i].path, name) == 0)
+                index = i;
+        }
+    }
+    if (index < 0)
+        index = app.global.last_game;
+    if (index < 0 || index >= app.library.count)
+    {
+        SwanStationPS5_log("embedded: the in-game menu: %s isn't on the shelf", menu->game_path ? menu->game_path : "");
+        return EMBED_MENU_RESUME;
+    }
+    embedded_menu = menu;
+    embedded_menu_result = EMBED_MENU_RESUME;
+    embedded_backdrop = menu->frame && menu->width > 0 && menu->height > 0
+                            ? plat_texture_create(menu->frame, menu->width, menu->height, true)
+                            : NULL;
+    app.game = &app.library.games[index];
+    app.game_index = index;
+    app.settings = app.global;
+    menu_open();
+    SwanStationPS5_log("embedded: the in-game menu over %s", shelf_game_title(app.game));
+    char unused[8];
+    station_embedded_run(unused, sizeof(unused));
+    const int result = embedded_menu_result;
+    plat_texture_free(embedded_backdrop);
+    embedded_backdrop = NULL;
+    embedded_menu = NULL;
+    app.game = NULL;
+    app.screen = SCREEN_LIBRARY;
+    app.settings = app.global;
+    SwanStationPS5_log("embedded: the in-game menu closed (%d)", result);
+    return result;
+}
+
 int station_embedded_run(char *path, size_t size)
 {
     int argc = 1;
     char *argv[] = {(char *)SwanStationPS5_NAME, NULL};
     embedded_picked = false;
+    if (embedded_started && embedded_menu)
+    {
+        /* the in-game menu (station_embedded_menu), over the host's paused game */
+        plat_audio_open(UI_RATE);
+        plat_audio_clear();
+        app.quit_requested = false;
+        SDL_FlushEvents(SDL_FIRSTEVENT, SDL_LASTEVENT);
+        embedded_fade_in = 0.0f;
+        goto resume;
+    }
     if (embedded_started)
     {
         /* back from the host's game, or from its menu: the shelf as it was left */
@@ -4405,6 +4533,9 @@ resume:;
         /* a game for the host: the last frame (the shelf's black one, coverflow.c's start_black) stays on screen
          * while the host loads it; the shelf isn't drawn again until the game is over */
         if (embedded_picked)
+            break;
+        /* the in-game menu closed: back to the host's game */
+        if (embedded_menu && (app.screen == SCREEN_GAME || app.screen == SCREEN_LIBRARY))
             break;
 #endif
         uint64_t now = plat_ticks_us();
@@ -4752,6 +4883,9 @@ resume:;
         toast_render();
         draw_speed_icon();
 #if defined(STATION_EMBEDDED)
+        /* the in-game menu just closed: the game's picture, not a black frame, until the host draws again */
+        if (embedded_menu && app.screen == SCREEN_GAME)
+            app_draw_game(255);
         /* back from the host's game: the shelf fades in from the black it left on */
         if (embedded_fade_in > 0.0f)
         {
@@ -4770,6 +4904,8 @@ resume:;
     config_save(&app.global, app.paths.config);
     plat_audio_close();
     SwanStationPS5_log_flush();
+    if (embedded_menu)
+        return embedded_menu_result;
     if (embedded_picked)
     {
         str_copy(path, size, embedded_path);

@@ -29,6 +29,30 @@ typedef bool (*EmbedProgressFn)(uint64_t done, uint64_t total, void *user);
 bool station_embedded_copy(const char *from, const char *to, EmbedProgressFn progress, void *user, char *error,
                            size_t size);
 
+/* The in-game menu (L3+R3 held in the host's game): the Station's own, over the paused game's picture, until the player
+ * resumes or leaves. Save state, Load state and Reset are done through the host's functions while it shows; what the
+ * game should do next is returned (EMBED_MENU_*). The shelf must have run first (station_embedded_run). */
+typedef struct
+{
+    const char *game_path;   /* the path station_embedded_run handed over */
+    const uint8_t *frame;    /* the game's picture as shown (R, G, B, A bytes, the screen's size), NULL for none */
+    int width, height;
+    bool save_states;        /* the game's board can save its state */
+    bool (*save_state)(const char *path, void *user);
+    bool (*load_state)(const char *path, void *user);
+    void (*reset)(void *user);
+    void *user;
+} EmbedMenu;
+enum
+{
+    EMBED_MENU_RESUME,  /* back to the game */
+    EMBED_MENU_QUIT,    /* the game ends: back to the shelf */
+    EMBED_MENU_COIN,    /* back to the game with a coin inserted */
+    EMBED_MENU_TEST,    /* back to the game in the board's test menu */
+    EMBED_MENU_LOADED,  /* a state was loaded: back to the game */
+};
+int station_embedded_menu(const EmbedMenu *menu);
+
 /* ---------------------------------------------------------------- the host's side */
 
 /* The host's Vulkan screen: the objects the interface draws with (as void*: VkInstance, VkPhysicalDevice, VkDevice,
