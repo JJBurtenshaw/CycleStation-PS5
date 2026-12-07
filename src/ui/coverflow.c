@@ -1028,7 +1028,7 @@ static void poster_quad(PlatTexture *tex, float cx, float mid, float x0, float x
                         uint32_t argb, bool mirror, float reach)
 {
     const float c = cosf(yaw), sn = sinf(yaw), dist = (poster_persp > 0.0f ? poster_persp : bottom - top) * 1.05f;
-    PlatVertex v[POSTER_STRIPS * 6];
+    PlatVertex v[POSTER_STRIPS * 18];
     int n = 0;
     const uint32_t rgb = argb & 0x00ffffffu, a = (argb >> 24) & 0xffu, near_a = (uint32_t)(a * 0.36f);
     for (int i = 0; i < POSTER_STRIPS; ++i)
@@ -1059,6 +1059,23 @@ static void poster_quad(PlatTexture *tex, float cx, float mid, float x0, float x
                                  {xs[1], ys1[1], us[1], vb, cb}, {xs[0], ys1[0], us[0], vb, cb}};
         memcpy(v + n, q, sizeof(q));
         n += 6;
+        if (!mirror)
+        {
+            /* the slanted top and bottom edges, smoothed: a pixel and a half more of the edge's own colour, fading out
+             * (the screen has no multisampling, and a picture's edge is otherwise a staircase) */
+            const float fe = 1.5f;
+            const uint32_t clear = rgb;
+            const PlatVertex t6[6] = {{xs[0], ys0[0] - fe, us[0], vt, clear}, {xs[1], ys0[1] - fe, us[1], vt, clear},
+                                      {xs[1], ys0[1], us[1], vt, ct},         {xs[0], ys0[0] - fe, us[0], vt, clear},
+                                      {xs[1], ys0[1], us[1], vt, ct},         {xs[0], ys0[0], us[0], vt, ct}};
+            const PlatVertex b6[6] = {{xs[0], ys1[0], us[0], vb, cb},         {xs[1], ys1[1], us[1], vb, cb},
+                                      {xs[1], ys1[1] + fe, us[1], vb, clear}, {xs[0], ys1[0], us[0], vb, cb},
+                                      {xs[1], ys1[1] + fe, us[1], vb, clear}, {xs[0], ys1[0] + fe, us[0], vb, clear}};
+            memcpy(v + n, t6, sizeof(t6));
+            n += 6;
+            memcpy(v + n, b6, sizeof(b6));
+            n += 6;
+        }
     }
     plat_draw_mesh(tex, v, n, NULL, 0);
 }
