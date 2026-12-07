@@ -1026,7 +1026,10 @@ static void host_rows(Tab *tab)
         EmbedSetting e;
         if (!embed_setting(i, &e) || strcmp(e.tab, tab->name))
             continue;
-        const Row r = {e.group, e.name, e.help, K_CHOICE, APPLY_NOW, SP_HOST, true, NO_FIELD, e.labels, e.count, i};
+        /* an Off/On choice is a toggle, as the shelf's own */
+        const bool toggle = e.count == 2 && e.labels && !strcmp(e.labels[0], "Off") && !strcmp(e.labels[1], "On");
+        const Row r = {e.group, e.name, e.help, toggle ? K_TOGGLE : K_CHOICE, APPLY_NOW, SP_HOST, true, NO_FIELD,
+                       e.labels, e.count, i};
         rows[n++] = r;
     }
     tab->rows = rows;
