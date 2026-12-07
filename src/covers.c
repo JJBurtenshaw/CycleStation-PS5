@@ -740,6 +740,24 @@ bool covers_local_art(const char *folder, const char *file_name, const char *dis
                 if (names[n][0] && named_image(dir, names[n], out, size, kind, front_size))
                     return true;
         }
+#if defined(STATION_SUPERMODEL)
+        /* Supermodel's shelf: flyers the player saved themselves, ahead of Skraper's choice ("<set>.jpg", or
+         * "<set> <checksum>.jpg" as Skraper names them) */
+        if (kind == LOCAL_ART_COVER)
+        {
+            static const char *const FLYERS[] = {"media/flyers", "media/flyer", "flyers"};
+            for (size_t f = 0; f < sizeof(FLYERS) / sizeof(FLYERS[0]); ++f)
+            {
+                path_join(dir, sizeof(dir), bases[l], FLYERS[f]);
+                if (!dir_exists_cached(dir))
+                    continue;
+                for (int n = 0; n < count; ++n)
+                    if (names[n][0] && (named_image(dir, names[n], out, size, kind, front_size) ||
+                                        hashed_image(dir, names[n], out, size, kind, front_size)))
+                        return true;
+            }
+        }
+#endif
         /* Skraper's media/images: in its RetroPie and Recalbox defaults the "4 images mix" (a cover, a screenshot and a
          * logo in one picture), so not a cover; with a media/mix folder beside it, the mix went there and images holds
          * the box (Skraper's Recalbox layout with Box 2D chosen) */
@@ -1736,7 +1754,12 @@ int covers_clear_local(void)
     if (SDL_AtomicGet(&fetch_all_running))
         return -1;
     /* the downloaded covers (by serial, by name, looked at in the picker) and the copies of scraped art */
+#if defined(STATION_EMBEDDED)
+    /* Supermodel's shelf: the covers picked by hand too */
+    static const char *const covers_dirs[] = {"default", "3d", "boxart", "online", "custom"};
+#else
     static const char *const covers_dirs[] = {"default", "3d", "boxart", "online"};
+#endif
     char dir[SwanStationPS5_PATH_MAX];
     int removed = 0;
     for (size_t i = 0; i < sizeof(covers_dirs) / sizeof(covers_dirs[0]); ++i)

@@ -360,7 +360,11 @@ static const Row LIBRARY[] = {
      APPLY_NOW, SP_NONE, true, BOOL_FIELD(art_spines), OFF_ON, 2, 0},
     {NULL, "Look for every missing cover", "Goes through the whole library now, in the background, downloading each game's cover that isn't here yet (the shelf only fetches the ones near the cursor). A cover that still can't be found can be picked by hand: on the shelf, Details, then {Square}, where Search online lists box art with names like the game's.", K_ACTION,
      APPLY_NOW, SP_COVERS_ALL, true, NO_FIELD, NULL, 0, 0},
+#if defined(STATION_EMBEDDED)
+    {NULL, "Clear all local covers", "Deletes the covers and pictures this app keeps on the console: the ones it downloaded, its copies of art scraped beside your games, and the covers you picked by hand. They are fetched again from your share or the internet as the shelf needs them. Your own images in the covers folder and the bezels stay. {Cross}, then {Cross} again to be sure.", K_ACTION,
+#else
     {NULL, "Clear all local covers", "Deletes the covers and pictures this app keeps on the console: the ones it downloaded and its copies of art scraped beside your games. They are fetched again from your share or the internet as the shelf needs them. Covers you picked by hand, your own images in the covers folder and the bezels stay. {Cross}, then {Cross} again to be sure.", K_ACTION,
+#endif
      APPLY_NOW, SP_COVERS_CLEAR, true, NO_FIELD, NULL, 0, 0},
 #if SwanStationPS5_STATION
     {NULL, "Background", "Original: the theme's own background. Cover colour: the background takes on the colours of the selected game's cover. Black: pure black, for OLED screens (with a dark theme such as Midnight).",
