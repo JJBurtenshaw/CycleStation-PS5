@@ -242,6 +242,7 @@ static void change(int delta)
             set_both_int(&app.global.notice_time, &app.settings.notice_time, v);
         }
         break;
+#if defined(STATION_EMBEDDED) /* (the host's settings: embed.h) */
     case PG_ARCADE:
     {
         const int fp = free_play_index();
@@ -249,6 +250,7 @@ static void change(int delta)
             embed_setting_set(fp, embed_setting_get(fp) ? 0 : 1);
         break;
     }
+#endif
     case PG_ONLINE:
         if (U.row == 0)
             app.global.cover_download = app.settings.cover_download = !app.global.cover_download;
@@ -681,6 +683,7 @@ void setup_screen(uint32_t pressed)
         if (app.global.remote)
             phone_code();
         break;
+#if defined(STATION_EMBEDDED)
     case PG_ARCADE:
     {
         line(tr("Free play: Start puts a coin in first, in every game. No coins needed."), TH_TEXT_DIM, 24);
@@ -697,6 +700,7 @@ void setup_screen(uint32_t pressed)
         line(tr("Only the game's picture is kept, without the black bars at its sides."), TH_TEXT_DIM, 22);
         break;
     }
+#endif
     default: break;
     }
     continue_row();
