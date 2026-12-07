@@ -45,6 +45,7 @@ enum Item
     MI_COIN, /* Supermodel's shelf (STATION_EMBEDDED): the arcade board's coin and test buttons */
     MI_TEST,
     MI_BUTTONS, /* Supermodel's shelf: the game's buttons, changed (buttons_page) */
+    MI_SCREENS, /* Supermodel's shelf, a game on two screens (Multi 32): the left one alone, or both */
     MI_SHOT,    /* Supermodel's shelf: the game's picture kept, for the shelf, Details or a file (shot_page) */
     MI_SETTINGS,
     MI_RESET,
@@ -142,6 +143,8 @@ static bool item_shown_now(int i)
         return true;
     if (i == MI_SHOT)
         return embedded_host_active();
+    if (i == MI_SCREENS)
+        return embedded_screens() > 0;
     if (i == MI_BUTTONS)
         return embedded_buttons_count() > 0;
     if (i == MI_TEST) /* D-pad up held is the board's Test button */
@@ -149,7 +152,7 @@ static bool item_shown_now(int i)
     if (i == MI_SAVE || i == MI_LOAD)
         return embedded_host_active() ? embedded_host_can_save() : true;
 #else
-    if (i == MI_COIN || i == MI_TEST || i == MI_BUTTONS || i == MI_SHOT)
+    if (i == MI_COIN || i == MI_TEST || i == MI_BUTTONS || i == MI_SHOT || i == MI_SCREENS)
         return false;
 #endif
 #if defined(SwanStationPS5_STATION)
@@ -466,6 +469,15 @@ void menu_screen(uint32_t pressed)
         M.auto_choice = (M.auto_choice + (right ? 1 : autos - 1)) % autos;
         sfx_play(SFX_CLICK);
     }
+#if defined(STATION_EMBEDDED)
+    if (M.cursor == MI_SCREENS && embedded_screens() > 0 && (left || right))
+    {
+        const bool both = embedded_screens() != 2;
+        embedded_screens_set(both);
+        app_toast(both ? tr("Both screens") : tr("Left screen only"));
+        sfx_play(SFX_CLICK);
+    }
+#endif
     int discs = host_disc_count();
     if (M.cursor == MI_DISC && discs > 1 && (left || right))
     {
@@ -610,6 +622,14 @@ void menu_screen(uint32_t pressed)
             M.button_y = 0;
             M.button_scroll = 0;
             return;
+        case MI_SCREENS:
+        {
+            const bool both = embedded_screens() != 2;
+            embedded_screens_set(both);
+            app_toast(both ? tr("Both screens") : tr("Left screen only"));
+            sfx_play(SFX_CLICK);
+            return;
+        }
         case MI_SHOT:
             sfx_play(SFX_SELECT);
             M.shot = true;
@@ -732,6 +752,7 @@ void menu_screen(uint32_t pressed)
         {"Manual", ICON_BOOKS},          {"Guide", ICON_FILE_TEXT},
         {"Insert coin", ICON_PLUS},      {"Test menu", ICON_CPU},
         {"Buttons", ICON_DEVICE_GAMEPAD_2},
+        {"Screens", ICON_DEVICE_TV},
         {"Screenshot", ICON_PHOTO},
         {"Settings", ICON_ADJUSTMENTS},
         {"Reset", ICON_REFRESH},         {"Quit to shelf", ICON_DOOR_EXIT},
@@ -782,6 +803,14 @@ void menu_screen(uint32_t pressed)
                 value[0] = '\0';
             }
         }
+#if defined(STATION_EMBEDDED)
+        else if (i == MI_SCREENS)
+        {
+            str_copy(value, sizeof(value), embedded_screens() == 2 ? tr("Both") : tr("Left only"));
+            draw_choice(x + w - 16, y + 12, 42, 22, TH_PILL, TH_TEXT_SOFT, value);
+            value[0] = '\0';
+        }
+#endif
         else if (i == MI_DISC)
         {
             snprintf(value, sizeof(value), tr("%d of %d"), M.disc_choice + 1, discs);

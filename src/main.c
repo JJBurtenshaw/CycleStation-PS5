@@ -85,6 +85,23 @@ int embedded_buttons_count(void)
     return embedded_menu && embedded_menu->button_count ? embedded_menu->button_count(embedded_menu->user) : 0;
 }
 
+static int embedded_screens_now; /* as chosen while the menu is open (the host's value is as it opened) */
+
+int embedded_screens(void)
+{
+    if (!embedded_menu || !embedded_menu->screens_set || embedded_menu->screens <= 0)
+        return 0;
+    return embedded_screens_now ? embedded_screens_now : embedded_menu->screens;
+}
+
+void embedded_screens_set(bool both)
+{
+    if (embedded_screens() <= 0)
+        return;
+    embedded_screens_now = both ? 2 : 1;
+    embedded_menu->screens_set(both, embedded_menu->user);
+}
+
 const char *embedded_button_name(int index)
 {
     const char *name = embedded_menu && embedded_menu->button_name ? embedded_menu->button_name(index, embedded_menu->user)
@@ -188,6 +205,9 @@ bool embedded_screenshot(int where, char *msg, size_t size)
         if (y0 + h > m->height)
             h = m->height - y0;
     }
+    /* Left only chosen while the menu is open: the picture still shows both screens, so keep the left one's half */
+    if (m->screens == 2 && embedded_screens_now == 1)
+        w /= 2;
     uint8_t *rgb = w > 0 && h > 0 ? malloc((size_t)w * h * 3) : NULL;
     if (!rgb)
     {
@@ -4344,6 +4364,7 @@ int station_embedded_menu(const EmbedMenu *menu)
         return EMBED_MENU_RESUME;
     }
     embedded_menu = menu;
+    embedded_screens_now = 0;
     embedded_menu_result = EMBED_MENU_RESUME;
     embedded_backdrop = menu->frame && menu->width > 0 && menu->height > 0
                             ? plat_texture_create(menu->frame, menu->width, menu->height, true)
