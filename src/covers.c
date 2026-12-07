@@ -1460,6 +1460,16 @@ static uint8_t *produce(const Slot *job, int *w, int *h, bool *placeholder, int 
                 *source = COVER_FROM_SCRAPED;
                 return px;
             }
+#if defined(STATION_SUPERMODEL)
+            /* or named as the shelf keeps the pictures picked on it (covers/custom/Dead_or_Alive.png), copied to the
+             * games' media folders (screenshottitle...) to share them */
+            if (covers_local_art(job->folder, job->key, job->legacy, LOCAL_ART_COVER, local, sizeof(local)) &&
+                (px = load_image_kept(local, w, h)) != NULL)
+            {
+                *source = COVER_FROM_SCRAPED;
+                return px;
+            }
+#endif
         }
     }
     if (job->serial[0] && !ART_BY_NAME) /* YmirStation: no Saturn covers by serial (xlenore's are PlayStation ones) */
