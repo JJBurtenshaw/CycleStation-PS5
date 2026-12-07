@@ -1531,7 +1531,9 @@ static void draw_info(const Game *g, float alpha)
     const char *tags[6] = {shelf_region_name(g), g->serial[0] ? g->serial : STATION_NO_SERIAL_TAG,
                            discs, played_tag, when, source};
 #if defined(STATION_SUPERMODEL)
-    tags[0] = tags[1] = ""; /* an arcade game: no region or serial (its sets are its regions: the version menu) */
+    /* an arcade game: its board, not a region (its sets are its regions: the version menu), and no serial */
+    tags[0] = g->board;
+    tags[1] = "";
 #endif
     float widths[6], total = 0;
     for (int i = 0; i < 6; ++i)

@@ -1467,6 +1467,7 @@ static void host_titles(Library *lib)
         str_copy(g->set, sizeof(g->set), info.set[0] ? info.set : g->path);
         str_copy(g->version, sizeof(g->version), info.version);
         str_copy(g->maker, sizeof(g->maker), info.maker);
+        str_copy(g->board, sizeof(g->board), info.board);
         g->year = info.year;
         g->set_rank = info.rank * 2 + (strncmp(g->path, "/nfs/", 5) == 0);
         g->set_hidden = false;

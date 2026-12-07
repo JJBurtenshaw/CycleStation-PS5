@@ -22,6 +22,7 @@ typedef struct
     char set[96];      /* the game's key: the sets of one game share it */
     char version[96];  /* this set's version ("Japan, Revision A"; "" for none) */
     char maker[48];
+    char board[32];    /* the arcade board, shown under its name */
     int year;
     int set_rank;      /* the host's order of the game's sets (its parent set first), then the console's before a share's */
     bool set_hidden;   /* one of the game's other sets: not on the shelf */
