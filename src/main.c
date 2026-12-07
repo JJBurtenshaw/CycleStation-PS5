@@ -60,6 +60,7 @@
 #include "embed.h"
 /* Inside another app (src/embed.h): the game picked on the shelf, handed to the host by station_embedded_run */
 static char embedded_path[SwanStationPS5_PATH_MAX];
+static char embedded_set[SwanStationPS5_PATH_MAX]; /* the set picked in the game's version menu (coverflow.c) */
 static bool embedded_picked;
 static float embedded_fade_in; /* 1 just back from a game: black, fading out */
 #endif
@@ -2832,6 +2833,13 @@ static const char *menu_combo_hint(void)
                                         : "Hold {Touchpad} + {R3} to open the game menu.";
 }
 
+#if defined(STATION_EMBEDDED)
+void app_embedded_set(const char *path)
+{
+    str_copy(embedded_set, sizeof(embedded_set), path ? path : "");
+}
+#endif
+
 void app_start_game(int index, bool resume)
 {
     if (index < 0 || index >= app.library.count)
@@ -2842,7 +2850,8 @@ void app_start_game(int index, bool resume)
     const Game *g = &app.library.games[index];
 #if defined(STATION_EMBEDDED)
     /* the host runs it: the shelf remembers it and hands it over (station_embedded_run) */
-    str_copy(embedded_path, sizeof(embedded_path), g->path);
+    str_copy(embedded_path, sizeof(embedded_path), embedded_set[0] ? embedded_set : g->path);
+    embedded_set[0] = '\0';
     embedded_picked = true;
     app.global.last_game = index;
     config_save(&app.global, app.paths.config);

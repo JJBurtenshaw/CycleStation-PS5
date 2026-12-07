@@ -55,10 +55,20 @@ bool embed_present_rgba(const uint32_t *pixels, int width, int height, int pitch
 double embed_display_hz(void);
 const char *embed_describe(void); /* "3840x2160 @ 119.88 Hz" */
 
-/* The games: the folder the shelf lists (the host's ROM folder), and a game's title by its file's path; false when
- * the host doesn't know the file as a game (it is left off the shelf: a BIOS or a part of another set). */
+/* The games: the folder the shelf lists (the host's ROM folder), and what the host knows of a game by its file's path;
+ * false when it doesn't know the file as a game (it is left off the shelf: a BIOS or a part of another set). The sets
+ * of one game (its releases and revisions) share `set`: one game on the shelf, its sets offered as it starts. */
+typedef struct
+{
+    char title[96];   /* the game's name, without its version */
+    char set[96];     /* the same for each of the game's sets */
+    char version[96]; /* this set's ("Japan, Revision A"), "" for none */
+    char maker[48];
+    int year;         /* 0 unknown */
+    int rank;         /* the order of the game's sets: 0 its main (parent) set */
+} EmbedGame;
 const char *embed_games_dir(void);
-bool embed_game_title(const char *path, char *title, size_t size);
+bool embed_game_info(const char *path, EmbedGame *out);
 /* The host's NFS share, nfs://server/export/folder of its ROM sets ("" for none): the shelf's Settings > System > NFS
  * shares when it has none of its own (src/nfs/nfs.h); their games are listed with the local ones. A game picked there
  * has a /nfs/... path: the host copies it with station_embedded_copy. */

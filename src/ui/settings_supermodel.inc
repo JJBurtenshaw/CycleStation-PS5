@@ -6,20 +6,6 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-static const Row SUPERMODEL_LAUNCH[] = {
-    {NULL, "Disc animation", "When a game starts, its disc slides out of the case and spins.",
-     K_TOGGLE, APPLY_NOW, SP_NONE, true, BOOL_FIELD(disc_animation), OFF_ON, 2, 0, NULL},
-};
-
-#if defined(STATION_CASE_CHOICE)
-static const char *const SUPERMODEL_CASE_STYLES[] = {"Jewel case", "DVD case", "By cover"};
-
-static const Row SUPERMODEL_CASES[] = {
-    {NULL, "Case style", "The cases on the shelf: CD jewel cases (and tall ones, as Case size says), DVD cases, or by cover: a DVD-shaped cover gets a DVD case, a tall one a tall case, a square one a jewel case.",
-     K_CHOICE, APPLY_NOW, SP_NONE, true, INT_FIELD(case_style), SUPERMODEL_CASE_STYLES, 3, 0, NULL},
-};
-#endif
-
 static const Row SUPERMODEL_VERSION[] = {
     {SwanStationPS5_TITLE, "Version", "Supermodel-PS5's shelf: StubStation's interface by JJBurtenshaw, for Supermodel's games. Supermodel's own settings are in its menu: the {Touchpad} in a game.",
      K_INFO, APPLY_NOW, SP_VERSION, true, NO_FIELD, NULL, 0, 0, NULL},
@@ -41,7 +27,13 @@ static const Row SUPERMODEL_PEOPLE[] = {
 
 static const StationSwap STATION_SWAPS[] = {
     DROP(LIBRARY, "Memory cards"),
-    SWAP(LIBRARY, "Disc animation", SUPERMODEL_LAUNCH),
+    /* the games are posters (coverflow.c's draw_poster): no cases, discs or boxes */
+    DROP(LIBRARY, "Disc animation"),
+    DROP(LIBRARY, "Disc in tray"),
+    DROP(LIBRARY, "Jewel cases"),
+    DROP(LIBRARY, "Case size"),
+    DROP(LIBRARY, "Box backs"),
+    DROP(LIBRARY, "Spines"),
 #if defined(STATION_JEWEL_ONLY) || defined(STATION_DVD_ONLY)
     DROP(LIBRARY, "Case size"),
 #endif
@@ -78,7 +70,4 @@ static const StationSwap STATION_SWAPS[] = {
 
 static const StationAdd STATION_ADDS[] = {
     ADD(ABOUT, true, STATION_CREDITS_FIRST),
-#if defined(STATION_CASE_CHOICE)
-    ADD(LIBRARY, false, SUPERMODEL_CASES),
-#endif
 };

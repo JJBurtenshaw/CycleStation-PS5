@@ -69,17 +69,24 @@
 #define SIDE_GAP 400.0f  /* centre to the first neighbour */
 #define STACK_GAP 120.0f /* between further neighbours */
 #define SIDE_SCALE 0.74f
-#if defined(STATION_MD) || defined(SwanStationPS5_CORE_YMIR)
+#if defined(STATION_SUPERMODEL)
+#define CASE_SIDE_GAP 470.0f  /* Supermodel's posters, as StereoStation's arcade posters: clear of the selected one */
+#elif defined(STATION_MD) || defined(SwanStationPS5_CORE_YMIR)
 #define CASE_SIDE_GAP 440.0f  /* MegaStation's snap cases and YmirStation's Saturn cases: the first neighbours closer in */
 #else
 #define CASE_SIDE_GAP 520.0f  /* the same, with 3D cases: apart enough to see the side of the first neighbour */
 #endif
+#if defined(STATION_SUPERMODEL)
+#define CASE_STACK_GAP 150.0f /* (spread out to the screen's edges) */
+#else
 #define CASE_STACK_GAP 125.0f
+#endif
 #define BUZZ_TIME 0.09f /* a press at the end of the shelf (or with a single game) buzzes the controller this long */
 #define NUDGE_SPEED 4.2f /* the knock a left or right press gives the case, radians per second (a spring brings it back) */
 #define SIDE_YAW 0.45f   /* the jewel cases beside the selected one turn towards it (radians) */
 #define SIDE_SQUEEZE 1.0f /* the covers beside the selected one keep their width */
 #define LAUNCH_TIME 0.5f /* the fade to black */
+#define POSTER_TIME 1.0f /* Supermodel's shelf: a poster's fade to its cabinet, before the fade to black */
 #define QUIT_HOLD 2.0f   /* seconds O is held on the shelf to close the app */
 #define DISC_TIME 0.95f  /* before it, with the disc animation: the disc slides out and spins up */
 #define CASE_SPIN_START 0.8f /* with the 3D cases: when the CD starts to spin (the sound of the disc starts then) */
@@ -145,6 +152,10 @@ static bool launch_is_cart(int game)
 
 static bool launch_animated(int game)
 {
+#if defined(STATION_SUPERMODEL)
+    (void)game;
+    return true; /* the poster gives way to its cabinet (draw_poster) */
+#endif
     return launch_is_cart(game) ? app.global.cart_animation : app.global.disc_animation;
 }
 
@@ -162,6 +173,9 @@ static int selected_game(void);
 
 static float launch_total(void)
 {
+#if defined(STATION_SUPERMODEL)
+    return POSTER_TIME + LAUNCH_TIME;
+#endif
     return launch_animated(selected_game()) ? disc_time() + LAUNCH_TIME : LAUNCH_TIME;
 }
 
@@ -262,6 +276,10 @@ static bool unlicensed_name(const char *name)
 
 static bool hidden_game(const Game *g)
 {
+#if defined(STATION_EMBEDDED)
+    if (g->set_hidden)
+        return true; /* another set of a game on the shelf: offered as it starts (V) */
+#endif
     if (!app.global.hide_unlicensed)
         return false;
 #if defined(STATION_PCE)
@@ -843,6 +861,9 @@ static int station_case_style(void)
 /* a square case's height on the shelf, over COVER_H (see TALL_CASE_H) */
 static float case_base(void)
 {
+#if defined(STATION_SUPERMODEL)
+    return 0.86f; /* (StereoStation's: its posters as tall as a snap case) */
+#endif
 #if defined(STATION_BOXES)
     /* CycleStation: cardboard boxes, a North American one BOX_SHELF_H * COVER_H high */
     case3d_boxes(true);
@@ -886,6 +907,166 @@ static float details_grow(const Game *g, PlatTexture *tex, float det)
 #endif
 }
 
+#if defined(STATION_SUPERMODEL)
+/* Supermodel's shelf, as StereoStation's arcade games: each game stands on the shelf as a poster in a thin black frame,
+ * its flyer (the cover art: Skraper's box2dfront and the like), or, with none, one made from its name, maker and year.
+ * Turned like the cases beside the selected one, in the same perspective. As it starts (or Triangle opens it in
+ * Details), it fades out as the game's cabinet (its "support" art, ART_DISC) fades and grows in; with no cabinet
+ * picture, it grows towards the screen instead. `table`: where its bottom stands; `h`: a square case's height there */
+#define POSTER_STRIPS 12
+
+static int split_two_lines(float size, int weight, float maxw, const char *s, char *a, char *b, size_t n);
+
+/* a colour darkened as the shelf's tint darkens a case beside the selected one */
+static uint32_t poster_tinted(uint32_t argb, uint32_t tint)
+{
+    uint32_t out = 0;
+    for (int shift = 0; shift < 32; shift += 8)
+        out |= ((((argb >> shift) & 0xffu) * ((tint >> shift) & 0xffu)) / 255u) << shift;
+    return out;
+}
+
+/* Details' Triangle: a poster has nothing to open but its cabinet's picture (the "support" art), which few have */
+static bool poster_has_cabinet(const Game *g)
+{
+    return g && (art_get(g, ART_DISC) != NULL || art_pending(g, ART_DISC));
+}
+
+/* a quad of the poster's plane, turned by `yaw` about its middle: x from x0 to x1 (pixels from its middle), y from top to
+ * bottom (pixels), in strips so the picture's perspective holds; `mirror`: its reflection below the bottom edge */
+static void poster_quad(PlatTexture *tex, float cx, float mid, float x0, float x1, float top, float bottom, float yaw,
+                        uint32_t argb, bool mirror, float reach)
+{
+    const float c = cosf(yaw), sn = sinf(yaw), dist = (bottom - top) * 1.05f;
+    PlatVertex v[POSTER_STRIPS * 6];
+    int n = 0;
+    const uint32_t rgb = argb & 0x00ffffffu, a = (argb >> 24) & 0xffu, near_a = (uint32_t)(a * 0.36f);
+    for (int i = 0; i < POSTER_STRIPS; ++i)
+    {
+        float xs[2], ys0[2], ys1[2], us[2];
+        for (int e = 0; e < 2; ++e)
+        {
+            const float f = (float)(i + e) / POSTER_STRIPS, x = x0 + (x1 - x0) * f;
+            const float px = x * c, pz = -x * sn, persp = dist / (dist - pz);
+            xs[e] = cx + px * persp;
+            const float ht = (mid - top) * persp, hb = (bottom - mid) * persp;
+            if (mirror)
+            {
+                ys0[e] = mid + hb + 4.0f;
+                ys1[e] = ys0[e] + (ht + hb) * reach;
+            }
+            else
+            {
+                ys0[e] = mid - ht;
+                ys1[e] = mid + hb;
+            }
+            us[e] = f;
+        }
+        const float vt = mirror ? 1.0f : 0.0f, vb = mirror ? 1.0f - reach : 1.0f;
+        const uint32_t ct = mirror ? rgb | near_a << 24 : argb, cb = mirror ? rgb : argb;
+        const PlatVertex q[6] = {{xs[0], ys0[0], us[0], vt, ct}, {xs[1], ys0[1], us[1], vt, ct},
+                                 {xs[1], ys1[1], us[1], vb, cb}, {xs[0], ys0[0], us[0], vt, ct},
+                                 {xs[1], ys1[1], us[1], vb, cb}, {xs[0], ys1[0], us[0], vb, cb}};
+        memcpy(v + n, q, sizeof(q));
+        n += 6;
+    }
+    plat_draw_mesh(tex, v, n, NULL, 0);
+}
+
+static void draw_poster(PlatTexture *tex, const Game *g, float cx, float table, float h, float yaw, uint32_t tint,
+                        bool selected)
+{
+    case3d_skip(); /* (the case's launch or scan set for it: no case is drawn) */
+    if (tex == no_cover_icon())
+        tex = NULL;
+    /* the selected game starting (or opened in Details): the poster goes, its cabinet comes */
+    float go = 0.0f;
+    const int sel = selected_game();
+    if (g && sel >= 0 && g == &app.library.games[sel])
+    {
+        if (S.launch_t > 0.0f)
+            go = fminf(S.launch_t / (POSTER_TIME * 0.9f), 1.0f);
+        go = fmaxf(go, S.case_open_t);
+    }
+    go = go * go * (3.0f - 2.0f * go);
+    /* with no cabinet picture to give way to, the poster itself comes forward instead */
+    const bool cabinet = go > 0.0f && poster_has_cabinet(g);
+    const float keep = cabinet ? 1.0f - go : 1.0f, zoom = cabinet ? 1.0f : 1.0f + 0.45f * go;
+    const uint32_t ta = (uint32_t)(((tint >> 24) & 0xffu) * keep);
+    const uint32_t ptint = (tint & 0x00ffffffu) | ta << 24;
+    int tw = 0, th = 0;
+    if (tex)
+        plat_texture_size(tex, &tw, &th);
+    const float aspect = tex && th > 0 ? fminf(1.0f, fmaxf(0.55f, (float)tw / (float)th)) : 0.7f; /* a flyer's shape */
+    const float mid = table - h * 0.94f * case3d_snap_stretch() * 0.5f; /* (where it stands; it grows from there) */
+    const float ph = h * 0.94f * case3d_snap_stretch() * zoom, pw = ph * aspect;
+    table = mid + ph * 0.5f;
+    const float top = table - ph, frame = fmaxf(3.0f, ph * 0.018f);
+    if (ta > 0)
+    {
+        if (tex)
+        {
+            poster_quad(NULL, cx, mid, -pw * 0.5f - frame, pw * 0.5f + frame, top - frame, table + frame, yaw,
+                        poster_tinted(0xff0b0b0eu, ptint), false, 0.0f);
+            poster_quad(tex, cx, mid, -pw * 0.5f, pw * 0.5f, top, table, yaw, ptint, false, 0.0f);
+            if (reflections_on())
+                poster_quad(tex, cx, mid, -pw * 0.5f, pw * 0.5f, top, table, yaw, ptint, true, 0.40f);
+        }
+        else
+        {
+            /* made from its name (flat, narrowed as it turns): a dark sheet, a band of the theme's colour, ARCADE, the
+             * name, the maker and the year */
+            const float w = pw * fmaxf(0.3f, fabsf(cosf(yaw))), x = cx - w * 0.5f;
+            draw_rrect(x - frame, top - frame, w + frame * 2, ph + frame * 2, 4, poster_tinted(0xff0b0b0eu, ptint));
+            draw_rrect(x, top, w, ph, 2, poster_tinted(0xff17151cu, ptint));
+            draw_rrect(x, top + ph * 0.10f, w, ph * 0.07f, 0, poster_tinted(TH_FOCUS | 0xff000000u, ptint));
+            const float inner = w * 0.84f;
+            if (inner > 40.0f)
+            {
+                text_draw_fit(cx, top + ph * 0.105f, ph * 0.045f, FONT_BOLD, poster_tinted(0xff0b0b0eu, ptint),
+                              ALIGN_CENTER, inner, "ARCADE");
+                char a[128], b[128];
+                const float size = ph * 0.075f;
+                const int lines = split_two_lines(size, FONT_BOLD, inner, g ? display_title(g) : "", a, b, sizeof(a));
+                const float ty = top + ph * (lines == 2 ? 0.36f : 0.42f);
+                text_draw_fit(cx, ty, size, FONT_BOLD, poster_tinted(0xfff4f1eau, ptint), ALIGN_CENTER, inner, a);
+                if (lines == 2)
+                    text_draw_fit(cx, ty + size * 1.2f, size, FONT_BOLD, poster_tinted(0xfff4f1eau, ptint),
+                                  ALIGN_CENTER, inner, b);
+                if (g && (g->maker[0] || g->year))
+                {
+                    char made[96];
+                    if (g->maker[0] && g->year)
+                        snprintf(made, sizeof(made), "%s  \xc2\xb7  %d", g->maker, g->year);
+                    else if (g->maker[0])
+                        str_copy(made, sizeof(made), g->maker);
+                    else
+                        snprintf(made, sizeof(made), "%d", g->year);
+                    text_draw_fit(cx, top + ph * 0.84f, ph * 0.04f, FONT_REGULAR, poster_tinted(0xffb8b2c4u, ptint),
+                                  ALIGN_CENTER, inner, made);
+                }
+            }
+        }
+    }
+    if (cabinet)
+    {
+        /* its cabinet: from the poster's middle, growing from 60 % to the poster's height as it comes */
+        PlatTexture *board = art_get(g, ART_DISC);
+        if (board)
+        {
+            int bw = 1, bh = 1;
+            plat_texture_size(board, &bw, &bh);
+            const float size = ph * (0.6f + 0.4f * go), sc = fminf(size / bh, size * 1.3f / bw);
+            const float dw = bw * sc, dh = bh * sc;
+            const uint32_t ba = (uint32_t)(((tint >> 24) & 0xffu) * go);
+            plat_draw_texture(board, cx - dw * 0.5f, mid - dh * 0.5f, dw, dh, (tint & 0x00ffffffu) | ba << 24, true);
+        }
+    }
+    if (selected && go < 0.5f)
+        draw_ach_badge(g, cx + pw * 0.5f, table, 20);
+}
+#endif
+
 /* `h`: the height of the case's place on the shelf (COVER_H at the front), `cy` its middle */
 static void draw_case(PlatTexture *tex, const Game *g, float cx, float cy, float h, float yaw, float pitch,
                       uint32_t tint, bool selected)
@@ -907,6 +1088,11 @@ static void draw_case(PlatTexture *tex, const Game *g, float cx, float cy, float
     case3d_lighting(app.global.case_lighting);
     case3d_floor_shadow(theme.faint_floor_shadow ? 0.45f : 1.0f); /* Grayrat, Saturn: a fainter patch on the floor */
     case3d_matte(tex == no_cover_icon()); /* the picture of a game without a cover is lit like paper */
+#if defined(STATION_SUPERMODEL)
+    (void)w, (void)pitch;
+    draw_poster(tex, g, cx, table, h, yaw, tint, selected);
+    return;
+#endif
 #if defined(STATION_BOXES)
     /* CycleStation: its cardboard box, a Super Famicom cartridge coming out of a Japanese game's */
     case3d_box(g && region_of(g) == 3 ? 2 : 1);
@@ -1160,11 +1346,21 @@ static void draw_details(const Game *g, float t)
     /* beside it, on its right: Triangle opens or closes the case */
     if (!shelf_cases())
         return;
+#if defined(STATION_SUPERMODEL)
+    if (!poster_has_cabinet(g))
+        return; /* (no cabinet picture to show) */
+#endif
     const float next = x + 78 + text_width(22, FONT_REGULAR, pick) + 56; /* where the next button's glyph goes */
     if (t > 0.5f)
         draw_pad_glyph(GLYPH_TRIANGLE, next + 14, y + h - 46, 28);
     text_draw_fit(next + 38, y + h - 58, 22, FONT_REGULAR, argb_alpha(TH_TEXT, t), ALIGN_LEFT,
-                  x + w - 24 - (next + 38), tr(S.case_open ? "Close case" : "Open case"));
+                  x + w - 24 - (next + 38), tr(
+#if defined(STATION_SUPERMODEL)
+                       S.case_open ? "Hide cabinet" : "Show cabinet"
+#else
+                       S.case_open ? "Close case" : "Open case"
+#endif
+                       ));
 }
 
 /* Category chips along the top; the highlight slides between them. */
@@ -2105,6 +2301,44 @@ static void draw_launch_disc(int game, float d, float t)
 
 static bool start_black; /* the frame in which the game starts: all black, with the loading text */
 
+#if defined(STATION_EMBEDDED)
+/* Inside another app (Supermodel): a game's sets (its releases and revisions: one game on the shelf, library.c's
+ * host_titles), a menu of them as it starts, on the best one or the one picked last time, as StereoStation's arcade
+ * games' */
+#define MAX_SETS 10
+static struct
+{
+    bool open;
+    float t;
+    int game, count, choice;
+    int picked_game, picked; /* the last pick: the game's index + 1 (0 none), the set's place */
+    int index[MAX_SETS];     /* the sets' library indices, best first */
+} V;
+
+/* the game's sets, best first; how many */
+static int game_sets_of(int game)
+{
+    const Game *g = &app.library.games[game];
+    V.count = 0;
+    if (!g->set[0])
+        return 0;
+    for (int i = 0; i < app.library.count && V.count < MAX_SETS; ++i)
+    {
+        const Game *o = &app.library.games[i];
+        if (strcmp(o->set, g->set))
+            continue;
+        int at = V.count++; /* in order of rank */
+        while (at > 0 && app.library.games[V.index[at - 1]].set_rank > o->set_rank)
+        {
+            V.index[at] = V.index[at - 1];
+            --at;
+        }
+        V.index[at] = i;
+    }
+    return V.count;
+}
+#endif
+
 /* X on a game: offers Continue when it has a quick-resume save, else starts it. `ask` false: it starts from the
  * beginning, with no Continue box. `silent`: without the click of the button press. */
 static void play_game(int game, bool ask, bool silent)
@@ -2113,6 +2347,19 @@ static void play_game(int game, bool ask, bool silent)
         return;
     const Game *g = &app.library.games[game];
     S.details = false;
+#if defined(STATION_EMBEDDED)
+    app_embedded_set(NULL);
+    if (ask && game_sets_of(game) >= 2)
+    {
+        /* which version: the one picked last time for this game, else the best */
+        V.choice = V.picked_game == game + 1 && V.picked < V.count ? V.picked : 0;
+        V.game = game;
+        V.open = true;
+        if (!silent)
+            sfx_play(SFX_SELECT);
+        return;
+    }
+#endif
     if (ask && app.global.quick_resume && !ra_hardcore() && play_has_resume(g, &S.resume_age))
     {
         /* offer to continue */
@@ -2322,6 +2569,10 @@ static void filter_draw(void)
 
 bool shelf_idle(void)
 {
+#if defined(STATION_EMBEDDED)
+    if (V.open)
+        return false;
+#endif
     return !S.dialog && S.launch_t <= 0.0f && !S.starting && !P.open && !F.open;
 }
 
@@ -2390,7 +2641,11 @@ void shelf_screen(uint32_t pressed)
     }
     /* O pressed with the shelf free: only such a press can start the hold-to-exit */
     const bool circle_on_shelf =
-        (pressed & BIT(BTN_CIRCLE)) && !(S.dialog || S.details || P.open || F.open || S.launch_t > 0.0f);
+        (pressed & BIT(BTN_CIRCLE)) && !(S.dialog || S.details || P.open || F.open || S.launch_t > 0.0f
+#if defined(STATION_EMBEDDED)
+                                         || V.open
+#endif
+                                        );
 
     /* ------------------------------------------------ input */
     if (P.open)
@@ -2403,6 +2658,31 @@ void shelf_screen(uint32_t pressed)
         filter_input(pressed);
         pressed = 0;
     }
+#if defined(STATION_EMBEDDED)
+    if (V.open)
+    {
+        if (pressed & (BIT(BTN_UP) | BIT(BTN_DOWN)))
+        {
+            V.choice = (V.choice + ((pressed & BIT(BTN_DOWN)) ? 1 : V.count - 1)) % V.count;
+            sfx_play(SFX_CLICK);
+        }
+        if (pressed & BIT(BTN_CROSS))
+        {
+            V.open = false;
+            V.picked_game = V.game + 1;
+            V.picked = V.choice;
+            play_game(V.game, false, true); /* (clears the set: it's given after) */
+            app_embedded_set(app.library.games[V.index[V.choice]].path);
+            sfx_play(SFX_SELECT);
+        }
+        if (pressed & BIT(BTN_CIRCLE))
+        {
+            V.open = false;
+            sfx_play(SFX_BACK);
+        }
+        pressed = 0;
+    }
+#endif
     if (S.dialog)
     {
         if (pressed & (BIT(BTN_LEFT) | BIT(BTN_RIGHT) | BIT(BTN_UP) | BIT(BTN_DOWN)))
@@ -2526,7 +2806,11 @@ void shelf_screen(uint32_t pressed)
             sfx_play(SFX_SELECT);
         }
         /* Details: Triangle opens or closes the case; O closes Details */
-        if (details_was_open && S.details && game >= 0 && (pressed & BIT(BTN_TRIANGLE)) && !S.dialog && shelf_cases())
+        if (details_was_open && S.details && game >= 0 && (pressed & BIT(BTN_TRIANGLE)) && !S.dialog && shelf_cases()
+#if defined(STATION_SUPERMODEL)
+            && poster_has_cabinet(&app.library.games[game])
+#endif
+        )
         {
             S.case_open = !S.case_open;
             sfx_play(S.case_open ? SFX_SELECT : SFX_BACK);
@@ -2673,7 +2957,9 @@ void shelf_screen(uint32_t pressed)
         const float before = S.launch_t;
         S.launch_t = fminf(S.launch_t + app.dt, launch_total());
         if (shelf_cases() && launch_animated(game) && before < CASE_SPIN_START && S.launch_t >= CASE_SPIN_START
-#if defined(STATION_PCE)
+#if defined(STATION_SUPERMODEL)
+            && false /* a poster: no disc spins up */
+#elif defined(STATION_PCE)
             && (game < 0 || library_media(&app.library.games[game]) == 1) /* a HuCard doesn't spin up */
 #elif defined(STATION_MD)
             && (game < 0 || library_media(&app.library.games[game]) == LIBRARY_MD_CD ||
@@ -3048,6 +3334,38 @@ void shelf_screen(uint32_t pressed)
         }
     }
 
+#if defined(STATION_EMBEDDED)
+    /* a game's versions (V) */
+    V.t = fminf(fmaxf(V.t + (V.open ? app.dt : -app.dt) * 8.0f, 0.0f), 1.0f);
+    if (V.t > 0.0f && V.count > 0 && V.game >= 0 && V.game < app.library.count)
+    {
+        const float t = V.t, e = 1.0f - (1.0f - t) * (1.0f - t);
+        draw_rect(0, 0, plat_width(), plat_height(), argb_alpha(0xc0000000u, t));
+        const float w = 860, row = 64, h = 130 + V.count * row + 30, x = CENTER_X - w * 0.5f,
+                    y = plat_height() * 0.5f - h * 0.5f + (1.0f - e) * 40;
+        draw_rrect(x, y, w, h, TH_RADIUS, argb_alpha(TH_CARD, t));
+        text_draw_fit(x + 40, y + 30, 32, FONT_BOLD, argb_alpha(TH_TEXT, t), ALIGN_LEFT, w - 80,
+                      shelf_game_title(&app.library.games[V.game]));
+        text_draw(x + 40, y + 78, 22, FONT_REGULAR, argb_alpha(TH_TEXT_DIM, t), ALIGN_LEFT, tr("Which version?"));
+        for (int i = 0; i < V.count; ++i)
+        {
+            const Game *set = &app.library.games[V.index[i]];
+            const float ry = y + 120 + i * row;
+            const bool on = i == V.choice;
+            draw_rrect(x + 30, ry, w - 60, row - 10, TH_RADIUS_SMALL, argb_alpha(on ? TH_ROW_SELECTED : TH_PILL, t));
+            if (on)
+                draw_rrect_outline(x + 30, ry, w - 60, row - 10, TH_RADIUS_SMALL, 3, argb_alpha(TH_FOCUS, t));
+            const char *slash = strrchr(set->path, '/');
+            char file[160];
+            snprintf(file, sizeof(file), "%s%s", strncmp(set->path, "/nfs/", 5) ? "" : "NFS  \xc2\xb7  ",
+                     slash ? slash + 1 : set->path);
+            const float file_w = text_width(20, FONT_REGULAR, file);
+            text_draw_fit(x + 56, ry + 13, 26, FONT_BOLD, argb_alpha(TH_TEXT, t), ALIGN_LEFT, w - 140 - file_w,
+                          set->version[0] ? set->version : tr("Original"));
+            text_draw(x + w - 56, ry + 16, 20, FONT_REGULAR, argb_alpha(TH_TEXT_DIM, t), ALIGN_RIGHT, file);
+        }
+    }
+#endif
     picker_draw();
     filter_draw();
     if (start_black)

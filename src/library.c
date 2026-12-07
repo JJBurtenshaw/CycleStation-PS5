@@ -1449,23 +1449,45 @@ static void drop_same_path(Library *lib)
 
 #if defined(STATION_EMBEDDED)
 /* Inside another app: the host names its games (Supermodel: Games.xml's titles); a file it doesn't know as a game (a
- * BIOS, a part of another set) is left off the shelf. */
+ * BIOS, a part of another set) is left off the shelf. A game's sets (its regions and revisions) are one game on the
+ * shelf: its best set (the host's first, the console's before a share's), the others hidden and offered as it starts. */
 static void host_titles(Library *lib)
 {
     int kept = 0;
     for (int i = 0; i < lib->count; ++i)
     {
-        char title[sizeof(lib->games[i].title)];
-        if (!embed_game_title(lib->games[i].path, title, sizeof(title)))
+        EmbedGame info;
+        memset(&info, 0, sizeof(info));
+        if (!embed_game_info(lib->games[i].path, &info))
             continue;
         if (kept != i)
             lib->games[kept] = lib->games[i];
-        str_copy(lib->games[kept].title, sizeof(lib->games[kept].title), title);
+        Game *g = &lib->games[kept];
+        str_copy(g->title, sizeof(g->title), info.title);
+        str_copy(g->set, sizeof(g->set), info.set[0] ? info.set : g->path);
+        str_copy(g->version, sizeof(g->version), info.version);
+        str_copy(g->maker, sizeof(g->maker), info.maker);
+        g->year = info.year;
+        g->set_rank = info.rank * 2 + (strncmp(g->path, "/nfs/", 5) == 0);
+        g->set_hidden = false;
         ++kept;
     }
     if (kept != lib->count)
         SwanStationPS5_log("library: %d files that are not games left off the shelf", lib->count - kept);
     lib->count = kept;
+    int hidden = 0;
+    for (int i = 0; i < lib->count; ++i)
+        for (int k = 0; k < lib->count && !lib->games[i].set_hidden; ++k)
+        {
+            const Game *a = &lib->games[i], *b = &lib->games[k];
+            if (k != i && !strcmp(a->set, b->set) && (b->set_rank < a->set_rank || (b->set_rank == a->set_rank && k < i)))
+            {
+                lib->games[i].set_hidden = true;
+                ++hidden;
+            }
+        }
+    if (hidden)
+        SwanStationPS5_log("library: %d other sets of games kept for their games' version menus", hidden);
 }
 #endif
 

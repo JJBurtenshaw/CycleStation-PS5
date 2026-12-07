@@ -37,6 +37,8 @@ float case3d_tall_stretch(void);
 float case3d_max_stretch(void);
 /* MegaStation: a cartridge's snap case's height over a jewel case's */
 float case3d_snap_stretch(void);
+/* What was set for the next case (its launch, its disc scan...) dropped: none is drawn (a poster instead: coverflow.c) */
+void case3d_skip(void);
 
 /* A case's depth over a jewel case's, for its stretch (case3d_stretch): a tall case is twice as thick. */
 float case3d_thickness(float stretch);
