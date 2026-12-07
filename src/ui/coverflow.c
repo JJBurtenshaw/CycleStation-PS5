@@ -1703,7 +1703,20 @@ static void pick_where(int i, char *out, size_t size)
     else if (P.origin[i] == PICK_DOWNLOADED)
         snprintf(out, size, "%s \xc2\xb7 %s", tr("Downloaded"), pick_storage(P.files[i]));
     else if (P.origin[i] == PICK_SCRAPED)
+    {
+#if defined(STATION_EMBEDDED)
+        /* which of Skraper's kinds: its folder's name (box2dfront, mixrbv2, screenshot...) */
+        char kind[64] = "";
+        const char *end = strrchr(P.files[i], '/'), *start = end;
+        while (start && start > P.files[i] && start[-1] != '/')
+            --start;
+        if (end && start && end - start < (long)sizeof(kind))
+            snprintf(kind, sizeof(kind), "%.*s", (int)(end - start), start);
+        snprintf(out, size, "%s \xc2\xb7 %s \xc2\xb7 %s", tr("Scraped art"), kind, pick_storage(P.files[i]));
+#else
         snprintf(out, size, "%s \xc2\xb7 %s", tr("Scraped art"), pick_storage(P.files[i]));
+#endif
+    }
     else
         str_copy(out, size, pick_storage(P.files[i]));
 }
@@ -1818,9 +1831,16 @@ static void picker_open(int game)
         const Game *sg = &app.library.games[game];
         char file_name[160];
         covers_file_name(sg, file_name, sizeof(file_name));
+#if defined(STATION_EMBEDDED)
+        /* Supermodel's shelf: every picture Skraper has of it, whatever its kind (flyer, mix, screenshot, marquee...) */
+        const int found = covers_local_all(sg->folder, file_name, sg->disc_name, P.files + P.count, PICK_MAX - P.count);
+        for (int i = 0; i < found; ++i)
+            P.origin[P.count++] = PICK_SCRAPED;
+#else
         if (P.count < PICK_MAX && covers_local_art(sg->folder, file_name, sg->disc_name, LOCAL_ART_COVER,
                                                    P.files[P.count], SwanStationPS5_PATH_MAX))
             P.origin[P.count++] = PICK_SCRAPED;
+#endif
     }
     /* the covers SwanStationPS5 downloaded for it (flat, 3D, by name) */
     const char *serial = app.library.games[game].serial;

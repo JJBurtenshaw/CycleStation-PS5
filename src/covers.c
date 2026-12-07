@@ -823,6 +823,67 @@ bool covers_local_art(const char *folder, const char *file_name, const char *dis
     return false;
 }
 
+/* a file of a folder that is the game's picture: "<name>.<image>" or "<name> <checksum>.<image>" */
+static bool picture_of(const char *file, const char *name)
+{
+    const size_t n = strlen(name);
+    if (!n || strncasecmp(file, name, n) != 0 || !covers_is_image(file))
+        return false;
+    const char *rest = file + n;
+    if (*rest == '.')
+        return !strchr(rest + 1, '.');
+    if (*rest != ' ')
+        return false;
+    size_t hex = 0;
+    for (++rest; isxdigit((unsigned char)rest[hex]); ++hex)
+        ;
+    return hex == 32 && rest[hex] == '.';
+}
+
+int covers_local_all(const char *folder, const char *file_name, const char *disc_name, char (*out)[SwanStationPS5_PATH_MAX],
+                     int max)
+{
+    int count = 0;
+    if (!folder || !folder[0])
+        return 0;
+    char bases[2][SwanStationPS5_PATH_MAX];
+    str_copy(bases[0], sizeof(bases[0]), folder);
+    str_copy(bases[1], sizeof(bases[1]), folder);
+    char *up = strrchr(bases[1], '/');
+    const int levels = up && up != bases[1] ? 2 : 1;
+    if (up)
+        *up = '\0';
+    for (int l = 0; l < levels && count < max; ++l)
+    {
+        char media[SwanStationPS5_PATH_MAX];
+        path_join(media, sizeof(media), bases[l], "media");
+        DIR *d = opendir(media);
+        if (!d)
+            continue;
+        char kinds[32][64];
+        int nk = 0;
+        struct dirent *e;
+        while ((e = readdir(d)) && nk < 32)
+            if (e->d_name[0] != '.' && strcasecmp(e->d_name, "videos") && strcasecmp(e->d_name, "manuals") &&
+                strlen(e->d_name) < sizeof(kinds[0]))
+                str_copy(kinds[nk++], sizeof(kinds[0]), e->d_name);
+        closedir(d);
+        for (int k = 0; k < nk && count < max; ++k)
+        {
+            char dir[SwanStationPS5_PATH_MAX];
+            path_join(dir, sizeof(dir), media, kinds[k]);
+            DIR *kd = opendir(dir);
+            if (!kd)
+                continue;
+            while ((e = readdir(kd)) && count < max)
+                if ((file_name && picture_of(e->d_name, file_name)) || (disc_name && picture_of(e->d_name, disc_name)))
+                    path_join(out[count++], SwanStationPS5_PATH_MAX, dir, e->d_name);
+            closedir(kd);
+        }
+    }
+    return count;
+}
+
 void covers_custom_dir(char *out, size_t size)
 {
     path_join(out, size, paths.covers, "custom");
