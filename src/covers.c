@@ -902,7 +902,7 @@ static void flyers_forget(void)
         SDL_UnlockMutex(flyer_lock);
 }
 
-static bool flyer_of_game(const char *base, const char *file_name, char *out, size_t size)
+__attribute__((unused)) static bool flyer_of_game(const char *base, const char *file_name, char *out, size_t size)
 {
     EmbedGame info;
     if (!file_name || !file_name[0] || !embed_game_info(file_name, &info))
@@ -1040,18 +1040,17 @@ bool covers_local_art(const char *folder, const char *file_name, const char *dis
     for (int l = 0; l < levels; ++l)
     {
 #if defined(STATION_SUPERMODEL)
-        /* Supermodel's shelf: the art chosen in Settings > Library > Shelf art (cover_style) first: 1 the logo, 2 the
-         * cabinet, 3 the title screen, from Skraper's folders; then (and for 0) the flyers the player saved, and the
-         * rest of the flyer chain below */
-        if (kind == LOCAL_ART_COVER && style >= 1 && style <= 3)
+        /* Supermodel's shelf: each game's title screen (Skraper's screenshottitle), or with none its screenshot, the
+         * shelf's pictures all the same shape; with neither, the shelf makes one from its name (draw_poster). Flyers,
+         * logos and other art are picked by hand (Details, then Square). */
+        if (kind == LOCAL_ART_COVER)
         {
-            static const char *const KIND_DIRS[3][4] = {{"media/wheels", "media/wheel", "media/marquee", "media/logos"},
-                                                        {"media/support", "media/cabinets", "media/cabinet", NULL},
-                                                        {"media/screenshottitle", "media/titlescreens", "media/titles",
-                                                         NULL}};
-            for (int k = 0; k < 4 && KIND_DIRS[style - 1][k]; ++k)
+            static const char *const SHOTS[] = {"media/screenshottitle", "media/titlescreens", "media/titles",
+                                                "media/screenshot",      "media/screenshots",  "media/snap",
+                                                "media/snaps"};
+            for (size_t k = 0; k < sizeof(SHOTS) / sizeof(SHOTS[0]); ++k)
             {
-                path_join(dir, sizeof(dir), bases[l], KIND_DIRS[style - 1][k]);
+                path_join(dir, sizeof(dir), bases[l], SHOTS[k]);
                 if (!dir_exists_cached(dir))
                     continue;
                 for (int n = 0; n < count; ++n)
@@ -1059,9 +1058,8 @@ bool covers_local_art(const char *folder, const char *file_name, const char *dis
                                         hashed_image(dir, names[n], out, size, kind, front_size)))
                         return true;
             }
+            continue;
         }
-        if (kind == LOCAL_ART_COVER && flyer_of_game(bases[l], file_name, out, size))
-            return true;
 #endif
         for (int d = 0; d < 8 && LOCAL_DIRS[kind][d]; ++d)
         {

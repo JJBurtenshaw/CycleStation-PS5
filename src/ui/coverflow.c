@@ -928,7 +928,7 @@ static float details_grow(const Game *g, PlatTexture *tex, float det)
  * Details), it fades out as the game's cabinet (its "support" art, ART_DISC) fades and grows in; with no cabinet
  * picture, it grows towards the screen instead. `table`: where its bottom stands; `h`: a square case's height there */
 #define POSTER_STRIPS 12
-#define POSTER_MAX_W 0.95f /* the widest a picture stands, in its place's heights (clear of the next ones) */
+#define POSTER_MAX_H 720.0f /* the tallest a picture grows (Details, starting): clear of the header and Details' panel */
 
 static int split_two_lines(float size, int weight, float maxw, const char *s, char *a, char *b, size_t n);
 
@@ -945,6 +945,19 @@ static uint32_t poster_tinted(uint32_t argb, uint32_t tint)
 static bool poster_has_cabinet(const Game *g)
 {
     return g && (art_get(g, ART_DISC) != NULL || art_pending(g, ART_DISC));
+}
+
+/* what Details (and the game starting) shows in the picture's place: the cabinet (ART_DISC), or with none the
+ * game's logo (Skraper's wheel, ART_LOGO); -1 for neither */
+static int poster_detail_kind(const Game *g)
+{
+    if (!g)
+        return -1;
+    if (poster_has_cabinet(g))
+        return ART_DISC;
+    if (art_get(g, ART_LOGO) != NULL || art_pending(g, ART_LOGO))
+        return ART_LOGO;
+    return -1;
 }
 
 /* a quad of the poster's plane, turned by `yaw` about its middle: x from x0 to x1 (pixels from its middle), y from top to
@@ -1001,39 +1014,45 @@ static void draw_poster(PlatTexture *tex, const Game *g, float cx, float table, 
     {
         if (S.launch_t > 0.0f)
             go = fminf(S.launch_t / (POSTER_TIME * 0.9f), 1.0f);
-        go = fmaxf(go, S.case_open_t);
+        /* Details: its cabinet or logo, unless Triangle asked for the title screen (case_open) */
+        go = fmaxf(go, S.details_t * (1.0f - S.case_open_t));
     }
     go = go * go * (3.0f - 2.0f * go);
-    /* with no cabinet picture to give way to, the poster itself comes forward instead */
-    const bool cabinet = go > 0.0f && poster_has_cabinet(g);
+    /* with no cabinet or logo to give way to, the poster itself comes forward instead */
+    const int detail_kind = poster_detail_kind(g);
+    const bool cabinet = go > 0.0f && detail_kind >= 0;
     const float keep = cabinet ? 1.0f - go : 1.0f, zoom = cabinet ? 1.0f : 1.0f + 0.45f * go;
     const uint32_t ta = (uint32_t)(((tint >> 24) & 0xffu) * keep);
     const uint32_t ptint = (tint & 0x00ffffffu) | ta << 24;
     int tw = 0, th = 0;
     if (tex)
         plat_texture_size(tex, &tw, &th);
-    /* the picture as it is shaped (a flyer, a wide logo, a cabinet), no taller than a poster's place nor wider
-     * than POSTER_MAX_W of it, standing on the shelf; the made-up poster keeps a flyer's shape */
-    const float aspect = tex && th > 0 && tw > 0 ? (float)tw / (float)th : 0.7f;
-    const float mid = table - h * 0.94f * case3d_snap_stretch() * 0.5f; /* (where it stands; it grows from there) */
-    const float box = h * 0.94f * case3d_snap_stretch() * zoom;
-    const float ph = aspect > POSTER_MAX_W ? box * POSTER_MAX_W / aspect : box, pw = ph * aspect;
-    table = mid + box * 0.5f;
-    const float top = table - ph, frame = fmaxf(3.0f, ph * 0.018f);
+    /* every picture the same size: a 4:3 screen (the title screens), centred on the screen's middle as the
+     * selected one is; one of another shape (picked by hand) fitted inside it */
+    const float box = fminf(h * 0.94f * case3d_snap_stretch() * zoom, POSTER_MAX_H), box_w = box * (4.0f / 3.0f);
+    const float aspect = tex && th > 0 && tw > 0 ? (float)tw / (float)th : 4.0f / 3.0f;
+    const bool fill = aspect > 1.15f && aspect < 1.6f;
+    const float pw = fill ? box_w : fminf(box_w, box * aspect), ph = fill ? box : pw / aspect;
+    const float mid = plat_height() * 0.5f;
+    table = mid + ph * 0.5f;
+    const float top = table - ph;
     if (ta > 0)
     {
-        if (tex)
+        /* a slight drop shadow: layers a little larger each, a little lower, fading out */
+        const uint32_t sa = (ta * 22u) / 255u;
+        for (int i = 6; i >= 1; --i)
         {
-            /* no frame and nothing behind it: a flyer edge to edge, a logo's or cabinet's clear parts clear */
-            poster_quad(tex, cx, mid, -pw * 0.5f, pw * 0.5f, top, table, yaw, ptint, false, 0.0f);
-            if (reflections_on())
-                poster_quad(tex, cx, mid, -pw * 0.5f, pw * 0.5f, top, table, yaw, ptint, true, 0.40f);
+            const float grow = i * 3.0f, drop = 10.0f + i * 1.5f;
+            poster_quad(NULL, cx, mid, -pw * 0.5f - grow, pw * 0.5f + grow, top - grow + drop, table + grow + drop,
+                        yaw, (sa << 24) | 0x000000u, false, 0.0f);
         }
+        if (tex)
+            poster_quad(tex, cx, mid, -pw * 0.5f, pw * 0.5f, top, table, yaw, ptint, false, 0.0f);
         else
         {
             /* made from its name (flat, narrowed as it turns): a dark sheet, a band of the theme's colour, ARCADE, the
              * name, the maker and the year */
-            const float w = pw * fmaxf(0.3f, fabsf(cosf(yaw))), x = cx - w * 0.5f;
+            const float w = pw * fmaxf(0.3f, fabsf(cosf(yaw))), x = cx - w * 0.5f, frame = fmaxf(3.0f, ph * 0.018f);
             draw_rrect(x - frame, top - frame, w + frame * 2, ph + frame * 2, 4, poster_tinted(0xff0b0b0eu, ptint));
             draw_rrect(x, top, w, ph, 2, poster_tinted(0xff17151cu, ptint));
             draw_rrect(x, top + ph * 0.10f, w, ph * 0.07f, 0, poster_tinted(TH_FOCUS | 0xff000000u, ptint));
@@ -1068,7 +1087,7 @@ static void draw_poster(PlatTexture *tex, const Game *g, float cx, float table, 
     if (cabinet)
     {
         /* its cabinet: from the poster's middle, growing from 60 % to the poster's height as it comes */
-        PlatTexture *board = art_get(g, ART_DISC);
+        PlatTexture *board = art_get(g, detail_kind);
         if (board)
         {
             int bw = 1, bh = 1;
@@ -1409,8 +1428,8 @@ static void draw_details(const Game *g, float t)
     if (!shelf_cases())
         return;
 #if defined(STATION_SUPERMODEL)
-    if (!poster_has_cabinet(g))
-        return; /* (no cabinet picture to show) */
+    if (poster_detail_kind(g) < 0)
+        return; /* (no cabinet or logo to show) */
 #endif
     const float next = x + 78 + text_width(22, FONT_REGULAR, pick) + 56; /* where the next button's glyph goes */
     if (t > 0.5f)
@@ -1418,7 +1437,8 @@ static void draw_details(const Game *g, float t)
     text_draw_fit(next + 38, y + h - 58, 22, FONT_REGULAR, argb_alpha(TH_TEXT, t), ALIGN_LEFT,
                   x + w - 24 - (next + 38), tr(
 #if defined(STATION_SUPERMODEL)
-                       S.case_open ? "Hide cabinet" : "Show cabinet"
+                       !S.case_open ? "Show title screen"
+                       : poster_detail_kind(g) == ART_DISC ? "Show cabinet" : "Show logo"
 #else
                        S.case_open ? "Close case" : "Open case"
 #endif
@@ -1614,7 +1634,11 @@ static void draw_info(const Game *g, float alpha)
 
     /* Settings > Library > Game logos: the game's logo from another frontend's art (Skraper's wheel), in the room
      * right of the name and the tags, set in from the screen's edge; none when there's too little room */
+#if defined(STATION_SUPERMODEL)
+    PlatTexture *logo = NULL; /* (the title screens below have it) */
+#else
     PlatTexture *logo = app.global.art_logos && app.global.local_art ? art_get(g, ART_LOGO) : NULL;
+#endif
     if (logo)
     {
         const float used = fmaxf(CENTER_X + fminf(tw, 1500) * 0.5f, CENTER_X + (total - 10) * 0.5f);
@@ -2906,7 +2930,7 @@ void shelf_screen(uint32_t pressed)
         /* Details: Triangle opens or closes the case; O closes Details */
         if (details_was_open && S.details && game >= 0 && (pressed & BIT(BTN_TRIANGLE)) && !S.dialog && shelf_cases()
 #if defined(STATION_SUPERMODEL)
-            && poster_has_cabinet(&app.library.games[game])
+            && poster_detail_kind(&app.library.games[game]) >= 0
 #endif
         )
         {
