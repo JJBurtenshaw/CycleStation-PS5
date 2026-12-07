@@ -438,7 +438,11 @@ PlatTexture *art_get(const Game *g, int kind)
             snprintf(src, sizeof(src), "%s.src", path);
             slot->verify = app.global.local_art && path_exists(src); /* (on the console: no trip to a share) */
         }
+#if defined(STATION_SUPERMODEL)
+        else if (kind < ART_DISC && kind == ART_BEZEL &&
+#else
         else if (kind < ART_DISC && (kind == ART_BEZEL || app.global.cover_download) &&
+#endif
                  cheats_best_in_index(g, KINDS[library_media(g)][kind].index, slot->name, sizeof(slot->name)))
         {
             SwanStationPS5_log("art: %s %s -> %s", KINDS[0][kind].folder, g->title, slot->name);

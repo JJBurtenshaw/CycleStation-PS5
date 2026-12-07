@@ -1667,7 +1667,11 @@ void covers_start(const Library *lib, const Paths *p, const Settings *settings)
     ++generation;
     paths = *p;
     style = settings->cover_style;
+#if defined(STATION_SUPERMODEL)
+    download_enabled = false; /* the PlayStation's cover sites have no arcade flyers: the share's own art only */
+#else
     download_enabled = settings->cover_download && net_available();
+#endif
     local_art_enabled = settings->local_art;
     covers_local_forget(); /* a rescan (and every restart of the covers): the art folders are looked for again */
     network_failures = 0;

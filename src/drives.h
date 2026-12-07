@@ -38,6 +38,8 @@ static inline long long drive_free_mb(const char *path)
     memset(&fs, 0, sizeof(fs));
     int fd = open(path, O_RDONLY | O_DIRECTORY);
     if (fd < 0)
+        fd = open(path, O_RDONLY); /* (inside another app its open may not know O_DIRECTORY) */
+    if (fd < 0)
         return -1;
 #ifdef __linux__
     int measured = fstatfs(fd, &fs);
@@ -59,6 +61,8 @@ static inline long long drive_total_mb(const char *path)
     struct statfs fs;
     memset(&fs, 0, sizeof(fs));
     int fd = open(path, O_RDONLY | O_DIRECTORY);
+    if (fd < 0)
+        fd = open(path, O_RDONLY); /* (inside another app its open may not know O_DIRECTORY) */
     if (fd < 0)
         return -1;
 #ifdef __linux__

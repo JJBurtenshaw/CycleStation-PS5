@@ -44,6 +44,7 @@ enum Item
     MI_GUIDE,
     MI_COIN, /* Supermodel's shelf (STATION_EMBEDDED): the arcade board's coin and test buttons */
     MI_TEST,
+    MI_BUTTONS, /* Supermodel's shelf: the game's buttons, changed (buttons_page) */
     MI_SETTINGS,
     MI_RESET,
     MI_QUIT,
@@ -86,6 +87,9 @@ static struct
     int auto_choice; /* which auto-save, newest first */
     int cheat_cursor;
     float cheat_y, cheat_scroll;
+    bool buttons;          /* the Buttons page is open */
+    int button_cursor;     /* its row: a button, or the last one, Reset */
+    float button_y, button_scroll;
 } M;
 
 /* how long the menu takes to come up, in the log (the first L3+R3 of a game waited seconds on an NFS share) */
@@ -101,6 +105,7 @@ void menu_open(void)
     M.sel_y = 0;
     M.disc_choice = host_disc_index();
     M.auto_choice = 0;
+    M.buttons = false;
     forget_thumbs();
     play_save_resume(true); /* the menu is a good moment: nothing is moving */
     const double resume_ms = (plat_ticks_us() - opened_us) / 1000.0;
@@ -130,12 +135,14 @@ static bool item_shown_now(int i)
         return false;
     if (i == MI_COIN)
         return true;
+    if (i == MI_BUTTONS)
+        return embedded_buttons_count() > 0;
     if (i == MI_TEST) /* D-pad up held is the board's Test button */
         return false;
     if (i == MI_SAVE || i == MI_LOAD)
         return embedded_host_active() ? embedded_host_can_save() : true;
 #else
-    if (i == MI_COIN || i == MI_TEST)
+    if (i == MI_COIN || i == MI_TEST || i == MI_BUTTONS)
         return false;
 #endif
 #if defined(SwanStationPS5_STATION)
@@ -262,8 +269,98 @@ static void draw_slots(float x, float y, float w, bool active)
     plat_set_clip(0, 0, 0, 0);
 }
 
+#if defined(STATION_EMBEDDED)
+/* The game's buttons: each one's pad button, changed with {Left} and {Right} at once (kept for the game by the host),
+ * and Reset to defaults at the end. {Circle} goes back to the menu. */
+static void buttons_page(uint32_t pressed)
+{
+    static const char *const PAD[] = EMBED_PAD_BUTTONS;
+    const int count = embedded_buttons_count(), rows = count + 1;
+    if (M.button_cursor >= rows)
+        M.button_cursor = rows - 1;
+    const int before = M.button_cursor;
+    if (pressed & BIT(BTN_DOWN))
+        M.button_cursor = (M.button_cursor + 1) % rows;
+    if (pressed & BIT(BTN_UP))
+        M.button_cursor = (M.button_cursor + rows - 1) % rows;
+    if (M.button_cursor != before)
+        sfx_play(SFX_CLICK);
+    const bool left = pressed & BIT(BTN_LEFT), right = pressed & BIT(BTN_RIGHT);
+    if (M.button_cursor < count && (left || right || (pressed & BIT(BTN_CROSS))))
+    {
+        int c = embedded_button_get(M.button_cursor);
+        c = c < 0 ? 0 : (c + (left ? EMBED_PAD_BUTTON_COUNT - 1 : 1)) % EMBED_PAD_BUTTON_COUNT;
+        embedded_button_set(M.button_cursor, c);
+        sfx_play(SFX_CLICK);
+    }
+    else if (M.button_cursor == count && (pressed & BIT(BTN_CROSS)))
+    {
+        embedded_buttons_reset();
+        app_toast("Buttons back to their defaults");
+        sfx_play(SFX_SELECT);
+    }
+    if (pressed & (BIT(BTN_CIRCLE) | BIT(BTN_MENU)))
+    {
+        M.buttons = false;
+        sfx_play(SFX_BACK);
+        return;
+    }
+
+    app_draw_game(105);
+    const float pw = 760, px = 0;
+    draw_rect(px, 0, pw, plat_height(), TH_BG_A(0xf0));
+    draw_rect(px + pw, 0, 3, plat_height(), TH_DIVIDER);
+    text_draw(px + 48, 56, 40, FONT_BOLD, TH_TEXT, ALIGN_LEFT, tr("Buttons"));
+    if (app.game)
+        text_draw_fit(px + 48, 110, 24, FONT_REGULAR, TH_TEXT_DIM, ALIGN_LEFT, pw - 96, shelf_game_title(app.game));
+    const float row_h = 72, top = 170, x = px + 32, w = pw - 64;
+    const float view = plat_height() - top - 120;
+    const float sel = top + M.button_cursor * row_h;
+    /* keep the selected row in view */
+    float scroll_target = M.button_scroll;
+    if (sel - scroll_target + row_h > top + view)
+        scroll_target = sel + row_h - (top + view);
+    if (sel - scroll_target < top)
+        scroll_target = sel - top;
+    if (scroll_target < 0)
+        scroll_target = 0;
+    anim_approach(&M.button_scroll, scroll_target, app.dt, TH_SNAP);
+    if (M.button_y == 0)
+        M.button_y = sel;
+    anim_approach(&M.button_y, sel, app.dt, TH_SNAP);
+    draw_rrect(x, M.button_y - M.button_scroll, w, row_h - 8, TH_RADIUS_SMALL, TH_ROW_SELECTED);
+    draw_rrect_outline(x, M.button_y - M.button_scroll, w, row_h - 8, TH_RADIUS_SMALL, 3, TH_FOCUS);
+    for (int i = 0; i < rows; ++i)
+    {
+        const float y = top + i * row_h - M.button_scroll;
+        if (y < top - row_h || y > top + view)
+            continue;
+        if (i == count)
+        {
+            icon_draw(ICON_REFRESH, x + 22, y + 16, 32, TH_FOCUS);
+            text_draw(x + 74, y + 17, 28, FONT_REGULAR, TH_TEXT, ALIGN_LEFT, tr("Reset to defaults"));
+            continue;
+        }
+        text_draw_fit(x + 24, y + 17, 28, FONT_REGULAR, TH_TEXT, ALIGN_LEFT, w * 0.55f, embedded_button_name(i));
+        const int c = embedded_button_get(i);
+        draw_choice(x + w - 16, y + 12, 42, 22, TH_PILL, TH_TEXT_SOFT, c >= 0 ? tr(PAD[c]) : tr("Other"));
+    }
+    static const int glyphs[] = {GLYPH_CROSS, GLYPH_CIRCLE};
+    static const char *const labels[] = {"Change", "Back"};
+    app_draw_hints(glyphs, labels, 2, NULL);
+    app_draw_toast();
+}
+#endif
+
 void menu_screen(uint32_t pressed)
 {
+#if defined(STATION_EMBEDDED)
+    if (M.buttons)
+    {
+        buttons_page(pressed);
+        return;
+    }
+#endif
     /* ------------------------------------------------ input */
     int before = M.cursor;
     int step = (pressed & BIT(BTN_DOWN)) ? 1 : (pressed & BIT(BTN_UP)) ? -1 : 0;
@@ -430,6 +527,13 @@ void menu_screen(uint32_t pressed)
             app_open_settings(SCREEN_MENU);
             return;
 #if defined(STATION_EMBEDDED)
+        case MI_BUTTONS:
+            sfx_play(SFX_SELECT);
+            M.buttons = true;
+            M.button_cursor = 0;
+            M.button_y = 0;
+            M.button_scroll = 0;
+            return;
         case MI_COIN:
         case MI_TEST:
             sfx_play(SFX_SELECT);
@@ -545,6 +649,7 @@ void menu_screen(uint32_t pressed)
         {"Cheats", ICON_CODE},           {"Achievements", ICON_TROPHY},
         {"Manual", ICON_BOOKS},          {"Guide", ICON_FILE_TEXT},
         {"Insert coin", ICON_PLUS},      {"Test menu", ICON_CPU},
+        {"Buttons", ICON_DEVICE_GAMEPAD_2},
         {"Settings", ICON_ADJUSTMENTS},
         {"Reset", ICON_REFRESH},         {"Quit to shelf", ICON_DOOR_EXIT},
     };

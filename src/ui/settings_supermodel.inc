@@ -59,6 +59,8 @@ static const StationSwap STATION_SWAPS[] = {
     DROP(SYSTEM, "Unlock /data with etaHEN"),
     SWAP(SYSTEM, "Who's playing", SUPERMODEL_PEOPLE),
     DROP(SOUND, "Sound delay"),
+    DROP(LIBRARY, "Download missing covers"),
+    DROP(LIBRARY, "Look for every missing cover"),
     SWAP(ABOUT, "Version", SUPERMODEL_VERSION),
     DROP(ABOUT, "BIOS"),
     DROP(ABOUT, "Setup at next start"),

@@ -2878,6 +2878,8 @@ static void activate(const Row *r)
         drives_page_fill();
         if (!DRIVES_TAB.count)
         {
+            SwanStationPS5_log("settings: no drive's space could be read (/data: %lld MB free)", drive_free_mb("/data"));
+            app_toast("The drives' space could not be read");
             sfx_play(SFX_BACK);
             return;
         }

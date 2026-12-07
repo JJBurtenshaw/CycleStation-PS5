@@ -79,6 +79,35 @@ bool embedded_host_can_save(void)
     return embedded_menu && embedded_menu->save_states;
 }
 
+int embedded_buttons_count(void)
+{
+    return embedded_menu && embedded_menu->button_count ? embedded_menu->button_count(embedded_menu->user) : 0;
+}
+
+const char *embedded_button_name(int index)
+{
+    const char *name = embedded_menu && embedded_menu->button_name ? embedded_menu->button_name(index, embedded_menu->user)
+                                                                   : NULL;
+    return name ? name : "";
+}
+
+int embedded_button_get(int index)
+{
+    return embedded_menu && embedded_menu->button_get ? embedded_menu->button_get(index, embedded_menu->user) : -1;
+}
+
+void embedded_button_set(int index, int choice)
+{
+    if (embedded_menu && embedded_menu->button_set)
+        embedded_menu->button_set(index, choice, embedded_menu->user);
+}
+
+void embedded_buttons_reset(void)
+{
+    if (embedded_menu && embedded_menu->buttons_reset)
+        embedded_menu->buttons_reset(embedded_menu->user);
+}
+
 bool embedded_host_in_test(void)
 {
     return embedded_menu && embedded_menu->in_test;

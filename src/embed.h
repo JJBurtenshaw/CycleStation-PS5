@@ -43,7 +43,16 @@ typedef struct
     void (*reset)(void *user);
     void *user;
     bool in_test;            /* the game is in its board's test menu: Test menu leaves it */
+    /* the game's buttons (Buttons in the menu): how many, each one's name, and which of the pad's it is (an index in
+     * EMBED_PAD_BUTTONS' order, -1 for another); setting one is kept for the game; reset: the defaults again */
+    int (*button_count)(void *user);
+    const char *(*button_name)(int index, void *user);
+    int (*button_get)(int index, void *user);
+    void (*button_set)(int index, int choice, void *user);
+    void (*buttons_reset)(void *user);
 } EmbedMenu;
+#define EMBED_PAD_BUTTONS {"Cross", "Circle", "Square", "Triangle", "L1", "R1", "L2", "R2", "None"}
+#define EMBED_PAD_BUTTON_COUNT 9
 enum
 {
     EMBED_MENU_RESUME,  /* back to the game */
