@@ -1272,7 +1272,21 @@ static void draw_details(const Game *g, float t)
                                              "The covers folder", "Downloaded (libretro-thumbnails)"};
     const int from = covers_source((int)(g - app.library.games));
     const char *cover_from = tr(COVER_FROM[from >= 0 && from <= COVER_FROM_DOWNLOAD ? from : 0]);
+#if defined(STATION_EMBEDDED)
+    /* an arcade game: its board, who made it and when */
+    char year[16] = "";
+    if (g->year > 0)
+        snprintf(year, sizeof(year), "%d", g->year);
+#endif
     struct { const char *label; const char *value; int icon; } all_rows[] = {
+#if defined(STATION_EMBEDDED)
+        {"Board", g->board[0] ? g->board : tr("Unknown"), ICON_CPU},
+        {"Made by", g->maker[0] ? g->maker : tr("Unknown"), ICON_USER},
+        {"Released", year[0] ? year : tr("Unknown"), ICON_CLOCK},
+        {"Played", played[0] ? played : tr("Not yet"), ICON_HISTORY},
+        {"Folder", where, ICON_FOLDER},
+        {"Cover", cover_from, ICON_PHOTO},
+#else
         {"Serial", g->serial[0] ? g->serial : tr("Unknown"), ICON_CARDS},
         {"Region", shelf_region_name(g), ICON_WORLD},
 #if !SwanStationPS5_STATION /* the Saturn's game list has titles and product numbers only */
@@ -1288,6 +1302,7 @@ static void draw_details(const Game *g, float t)
 #endif
         {"Folder", where, ICON_FOLDER},
         {"Cover", cover_from, ICON_PHOTO},
+#endif
     };
     /* no Serial row for a system without serials (unless the game's name carried one), no Discs row for a cartridge */
     struct { const char *label; const char *value; int icon; } rows[sizeof(all_rows) / sizeof(all_rows[0])];
@@ -1312,6 +1327,36 @@ static void draw_details(const Game *g, float t)
         text_draw_fit(x + 310, ry, 22, FONT_BOLD, argb_alpha(TH_TEXT, t), ALIGN_LEFT, w - 350,
                       rows[i].value);
     }
+#if defined(STATION_EMBEDDED)
+    /* a line about the game, under the rows (wrapped, as many lines as fit above the pictures) */
+    if (g->about[0])
+    {
+        const char *s = g->about;
+        float ly = y + 92 + row_count * 44 + 6;
+        const float size = 21, lw = w - 80;
+        while (*s && ly + size * 1.4f <= y + 446)
+        {
+            /* the longest run of whole words that fits the width (a word too long for it is cut) */
+            char line[240];
+            size_t fit = strlen(s);
+            for (;;)
+            {
+                str_copy(line, fit + 1 < sizeof(line) ? fit + 1 : sizeof(line), s);
+                if (fit <= 1 || text_width(size, FONT_REGULAR, line) <= lw)
+                    break;
+                size_t sp = fit - 1;
+                while (sp > 0 && s[sp] != ' ')
+                    --sp;
+                fit = sp ? sp : fit - 1;
+            }
+            text_draw(x + 40, ly, size, FONT_REGULAR, argb_alpha(TH_TEXT_SOFT, t), ALIGN_LEFT, line);
+            ly += size * 1.4f;
+            s += fit;
+            while (*s == ' ')
+                ++s;
+        }
+    }
+#endif
     /* the title screen and a moment of play (downloaded with the covers) */
     {
         const float pw = (w - 80 - 16) * 0.5f, ph = pw * 0.75f, py = y + 452;

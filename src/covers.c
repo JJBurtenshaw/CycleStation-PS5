@@ -1026,7 +1026,26 @@ bool covers_local_art(const char *folder, const char *file_name, const char *dis
     for (int l = 0; l < levels; ++l)
     {
 #if defined(STATION_SUPERMODEL)
-        /* Supermodel's shelf: the Arcade Flyer Archive's flyers the player saved, first */
+        /* Supermodel's shelf: the art chosen in Settings > Library > Shelf art (cover_style) first: 1 the logo, 2 the
+         * cabinet, 3 the title screen, from Skraper's folders; then (and for 0) the flyers the player saved, and the
+         * rest of the flyer chain below */
+        if (kind == LOCAL_ART_COVER && style >= 1 && style <= 3)
+        {
+            static const char *const KIND_DIRS[3][4] = {{"media/wheels", "media/wheel", "media/marquee", "media/logos"},
+                                                        {"media/support", "media/cabinets", "media/cabinet", NULL},
+                                                        {"media/screenshottitle", "media/titlescreens", "media/titles",
+                                                         NULL}};
+            for (int k = 0; k < 4 && KIND_DIRS[style - 1][k]; ++k)
+            {
+                path_join(dir, sizeof(dir), bases[l], KIND_DIRS[style - 1][k]);
+                if (!dir_exists_cached(dir))
+                    continue;
+                for (int n = 0; n < count; ++n)
+                    if (names[n][0] && (named_image(dir, names[n], out, size, kind, front_size) ||
+                                        hashed_image(dir, names[n], out, size, kind, front_size)))
+                        return true;
+            }
+        }
         if (kind == LOCAL_ART_COVER && flyer_of_game(bases[l], file_name, out, size))
             return true;
 #endif

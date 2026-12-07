@@ -11,7 +11,11 @@ static const Row SUPERMODEL_VERSION[] = {
      K_INFO, APPLY_NOW, SP_VERSION, true, NO_FIELD, NULL, 0, 0, NULL},
 };
 
+static const char *const SUPERMODEL_SHELF_ARTS[] = {"Flyers", "Logos", "Cabinets", "Title screens"};
+
 static const Row SUPERMODEL_COVERS_ALL[] = {
+    {NULL, "Shelf art", "What each game shows on the shelf: its flyer, its logo (Skraper's wheels), its cabinet (Skraper's support art) or its title screen. A game without that art shows its flyer, then Skraper's other art. A cover picked by hand stays.", K_CHOICE,
+     APPLY_NOW, SP_NONE, true, INT_FIELD(cover_style), SUPERMODEL_SHELF_ARTS, 4, 0, NULL},
     {NULL, "Look for missing covers", "Goes through the whole library now, in the background, looking again for each game's cover on the console and your NFS shares: your flyers first (media/flyers, media, flyers), then Skraper's art. Folders added since are seen too. A cover can also be picked by hand: on the shelf, Details, then {Square}.", K_ACTION,
      APPLY_NOW, SP_COVERS_ALL, true, NO_FIELD, NULL, 0, 0, NULL},
 };
