@@ -42,6 +42,7 @@ typedef struct
     bool (*load_state)(const char *path, void *user);
     void (*reset)(void *user);
     void *user;
+    bool in_test;            /* the game is in its board's test menu: Test menu leaves it */
 } EmbedMenu;
 enum
 {

@@ -568,7 +568,12 @@ void menu_screen(uint32_t pressed)
             continue;
         uint32_t c = i == MI_QUIT ? TH_DANGER : TH_TEXT;
         icon_draw(ITEMS[i].icon, x + 22, y + 16, 32, i == MI_QUIT ? TH_DANGER : TH_FOCUS);
-        text_draw(x + 74, y + 17, 28, FONT_REGULAR, c, ALIGN_LEFT, tr(ITEMS[i].name));
+        const char *item_name = ITEMS[i].name;
+#if defined(STATION_EMBEDDED)
+        if (i == MI_TEST && embedded_host_in_test())
+            item_name = "Leave test menu";
+#endif
+        text_draw(x + 74, y + 17, 28, FONT_REGULAR, c, ALIGN_LEFT, tr(item_name));
         char value[64] = "";
         if (i == MI_AUTO && autos > 0)
         {

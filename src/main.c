@@ -79,6 +79,11 @@ bool embedded_host_can_save(void)
     return embedded_menu && embedded_menu->save_states;
 }
 
+bool embedded_host_in_test(void)
+{
+    return embedded_menu && embedded_menu->in_test;
+}
+
 int app_embedded_menu_end(int result)
 {
     embedded_menu_result = result;
