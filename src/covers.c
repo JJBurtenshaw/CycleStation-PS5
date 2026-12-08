@@ -597,7 +597,7 @@ static bool is_checksum_tail(const char *stem, size_t n)
 
 #if defined(STATION_SUPERMODEL)
 /* "-20261207-183512": the date and time after the game's set in the name of a screenshot Supermodel's shelf saves
- * (Screenshots/<set>-<date>-<time>.png) */
+ * (screenshots/<set>-<date>-<time>.png) */
 static bool is_dated_tail(const char *stem, size_t n)
 {
     if (n < 17 || stem[n - 16] != '-' || stem[n - 7] != '-')

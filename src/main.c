@@ -4425,7 +4425,7 @@ int station_embedded_menu(const EmbedMenu *menu)
 #if defined(STATION_EMBEDDED)
 /* What an older build kept in <root>/station, moved up into <root> (the shelf's data folder is Supermodel's own now):
  * each file and folder that isn't there yet, a folder that is merged into it, under Supermodel's names for the
- * folders it has too (Screenshots, Log, Saves). Anything already there stays as it is, and so does its old copy. */
+ * folders it has too (screenshots, log, saves). Anything already there stays as it is, and so does its old copy. */
 static void move_merge(const char *from, const char *to)
 {
     struct stat st;
@@ -4460,8 +4460,8 @@ static void embedded_move_old_data(const char *root)
     path_join(old, sizeof(old), root, "station");
     if (!path_is_dir(old))
         return;
-    static const char *const renamed[][2] = {{"screenshots", STATION_SCREENSHOTS}, {"logs", "Log"}, {"saves", "Saves"},
-                                             {"states", "Saves"}, {"bios", "cache"}, {"cheats", "cache"}};
+    static const char *const renamed[][2] = {{"screenshots", STATION_SCREENSHOTS}, {"logs", "log"}, {"saves", "saves"},
+                                             {"states", "saves"}, {"bios", "cache"}, {"cheats", "cache"}};
     DIR *d = opendir(old);
     if (!d)
         return;

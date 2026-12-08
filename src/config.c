@@ -782,8 +782,8 @@ void config_paths(Paths *p, const char *root)
 #if defined(STATION_EMBEDDED)
     /* inside Supermodel's data folder: its own folders where they are the same thing, and no empty ones of ours
      * (bios, saves, states, cheats: Supermodel keeps its games' saves itself) */
-    path_join(p->logs, sizeof(p->logs), root, "Log");
-    path_join(p->saves, sizeof(p->saves), root, "Saves");
+    path_join(p->logs, sizeof(p->logs), root, "log");
+    path_join(p->saves, sizeof(p->saves), root, "saves");
     str_copy(p->states, sizeof(p->states), p->saves);
     str_copy(p->bios, sizeof(p->bios), p->cache);
     str_copy(p->cheats, sizeof(p->cheats), p->cache);

@@ -643,7 +643,7 @@ int art_export_zip(char *out, size_t size)
             export_add(&x, from, to);
         }
     }
-    /* the game menu's Just save it: Screenshots/<set>-<date>-<time>.png, as they are */
+    /* the game menu's Just save it: screenshots/<set>-<date>-<time>.png, as they are */
     char shots[SwanStationPS5_PATH_MAX];
     path_join(shots, sizeof(shots), app.paths.root, STATION_SCREENSHOTS);
     DIR *d = opendir(shots);

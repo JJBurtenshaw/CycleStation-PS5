@@ -13,8 +13,8 @@
 #define SwanStationPS5_NAME "SupermodelShelf"        /* identifiers: network requests' User-Agent, Vulkan's app name */
 #define SwanStationPS5_TITLE "Supermodel"            /* what is shown on screen */
 #define SwanStationPS5_TITLE_ID "PPSA99033"          /* Supermodel VK's (ps5/vulkan/packages.txt) */
-#define SwanStationPS5_DATA_ROOT "/data/supermodel" /* Supermodel's own data folder (its shots in Screenshots, its log in Log) */
-#define STATION_SCREENSHOTS "Screenshots"          /* Supermodel's screenshots folder, shared */
+#define SwanStationPS5_DATA_ROOT "/data/supermodel" /* Supermodel's own data folder (its shots in screenshots, its log in log) */
+#define STATION_SCREENSHOTS "screenshots"          /* Supermodel's screenshots folder, shared (every folder lowercase) */
 #define SwanStationPS5_VERSION "1.0.0"
 #define STATION_VRR 1 /* 120 Hz and VRR: the game's frames by its own clock (src/main.c, clock_wait) */
 #define STATION_SYSTEM_NAME "Model 3"                   /* the system, in the interface's texts */

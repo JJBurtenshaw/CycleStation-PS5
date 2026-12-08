@@ -528,7 +528,7 @@ void shelf_folder_tag(const Game *g, char *out, size_t size)
 {
     const char *p = g->path;
 #if defined(STATION_EMBEDDED)
-    /* Supermodel's shelf: the game's own folder, as Details shows it ('/data/supermodel/ROMs'), or its NFS server */
+    /* Supermodel's shelf: the game's own folder, as Details shows it ('/data/supermodel/roms'), or its NFS server */
     if (!strncmp(p, "/nfs/", 5))
     {
         const char *server = p + 5, *end = strchr(server, '/');
