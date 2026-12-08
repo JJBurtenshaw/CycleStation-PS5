@@ -339,6 +339,14 @@ static const Row LIBRARY[] = {
     {"Shelf", "Theme", "The look of " SwanStationPS5_TITLE ": colours, fonts and the shelf's background.", K_CHOICE, APPLY_NOW, SP_THEME,
      true, INT_FIELD(theme), THEME_NAMES, THEME_COUNT, 0},
 #endif
+#if SwanStationPS5_STATION
+    {NULL, "Background", "Original: the theme's own background. Cover colour: the background takes on the colours of the selected game's cover. Black: pure black, for OLED screens (with a dark theme such as Midnight).",
+#else
+    {NULL, "Background", "Classic theme: Dark keeps the screen deep navy; Cover colour tints it with the selected game.",
+#endif
+     K_CHOICE, APPLY_NOW, SP_NONE, true, INT_FIELD(background), BACKGROUNDS, BACKGROUND_COUNT, 0},
+    {NULL, "Sort by", "The order of games on the shelf ({Options} on the shelf changes it too).", K_CHOICE,
+     APPLY_NOW, SP_NONE, true, INT_FIELD(sort_mode), SORTS, 4, 0},
     /* the pre-rendered 3D box covers are no longer used: the covers are always flat
     {NULL, "Cover art", "Flat front covers, or 3D boxes.", K_CHOICE, APPLY_NOW, SP_NONE, true,
      INT_FIELD(cover_style), COVER_STYLES, 2, 0},
@@ -373,14 +381,6 @@ static const Row LIBRARY[] = {
     {NULL, "Clear all local covers", "Deletes the covers and pictures this app keeps on the console: the ones it downloaded and its copies of art scraped beside your games. They are fetched again from your share or the internet as the shelf needs them. Covers you picked by hand, your own images in the covers folder and the bezels stay. {Cross}, then {Cross} again to be sure.", K_ACTION,
 #endif
      APPLY_NOW, SP_COVERS_CLEAR, true, NO_FIELD, NULL, 0, 0},
-#if SwanStationPS5_STATION
-    {NULL, "Background", "Original: the theme's own background. Cover colour: the background takes on the colours of the selected game's cover. Black: pure black, for OLED screens (with a dark theme such as Midnight).",
-#else
-    {NULL, "Background", "Classic theme: Dark keeps the screen deep navy; Cover colour tints it with the selected game.",
-#endif
-     K_CHOICE, APPLY_NOW, SP_NONE, true, INT_FIELD(background), BACKGROUNDS, BACKGROUND_COUNT, 0},
-    {NULL, "Sort by", "The order of games on the shelf ({Options} on the shelf changes it too).", K_CHOICE,
-     APPLY_NOW, SP_NONE, true, INT_FIELD(sort_mode), SORTS, 4, 0},
     {"Games", "Your library",
 #if SwanStationPS5_STATION /* no achievements in this version */
      "How much you've played: games, hours, favourites and your most played.",
