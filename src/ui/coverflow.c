@@ -3724,7 +3724,7 @@ void shelf_screen(uint32_t pressed)
             const float fade = fminf(splash / SPLASH_FADE, 1.0f), rise = 1.0f - fminf((SPLASH_TIME - splash) / 0.5f, 1.0f);
             const float a = fade * fade * (3.0f - 2.0f * fade);
             draw_rect(0, 0, plat_width(), plat_height(), argb_alpha(TH_BG | 0xff000000u, a));
-            /* the app's logo (assets/logo.png, from Supermodel's build), else its name */
+            /* the app's wide logo (assets/logo.png, from Supermodel's build; its glow fades into the background), else its name */
             static PlatTexture *logo;
             static bool logo_tried;
             if (!logo_tried)
@@ -3744,7 +3744,7 @@ void shelf_screen(uint32_t pressed)
             {
                 int lw = 1, lh = 1;
                 plat_texture_size(logo, &lw, &lh);
-                const float h = fminf(plat_height() * 0.55f, 600.0f), w = h * lw / lh;
+                const float h = fminf(fminf(plat_height() * 0.6f, 680.0f), plat_width() * 0.7f * lh / lw), w = h * lw / lh;
                 const float top = plat_height() * 0.5f - h * 0.5f - 40.0f + 12.0f * rise;
                 plat_draw_texture(logo, CENTER_X - w * 0.5f, top, w, h, argb_alpha(0xffffffffu, a), true);
                 text_draw(CENTER_X, top + h + 28, 26, FONT_REGULAR, argb_alpha(TH_TEXT_DIM, a), ALIGN_CENTER,
