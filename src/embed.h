@@ -118,6 +118,8 @@ typedef struct
     int rank;         /* the order of the game's sets: 0 its main (parent) set */
     char board[32];   /* its arcade board ("Model 3 Step 2.1", "Model 2B", "System 32") */
     char about[240];  /* a line about the game, for Details ("" for none) */
+    char controls[48]; /* its cabinet's controls, English, a %d the number of buttons ("Joystick, %d buttons") */
+    int buttons;
 } EmbedGame;
 const char *embed_games_dir(void);
 /* The host's own settings, shown in the shelf's Settings (its Display, Controls, Sound and System tabs): each a choice

@@ -14,6 +14,9 @@
 #include "../config.h"
 #include "../core/host.h"
 #include "../covers.h"
+#if defined(STATION_SUPERMODEL)
+#include "../embed.h" /* the host's games: their controls */
+#endif
 #include "../net.h"
 #include "../gamedb.h"
 #include "../saturn_db.h"
@@ -1785,9 +1788,17 @@ static void draw_info(const Game *g, float alpha)
     const char *tags[6] = {shelf_region_name(g), g->serial[0] ? g->serial : STATION_NO_SERIAL_TAG,
                            discs, played_tag, when, source};
 #if defined(STATION_SUPERMODEL)
-    /* an arcade game: its board, not a region (its sets are its regions: the version menu), and no serial */
+    /* an arcade game: its board, not a region (its sets are its regions: the version menu), and no serial; its
+     * cabinet's controls in place of where it's loaded from (Details says that) */
     tags[0] = g->board;
     tags[1] = "";
+    {
+        EmbedGame info;
+        memset(&info, 0, sizeof(info));
+        source[0] = '\0';
+        if (embed_game_info(g->path, &info) && info.controls[0])
+            snprintf(source, sizeof(source), tr(info.controls), info.buttons);
+    }
 #endif
     float widths[6], total = 0;
     for (int i = 0; i < 6; ++i)
