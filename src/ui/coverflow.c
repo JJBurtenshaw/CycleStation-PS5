@@ -523,6 +523,18 @@ const char *shelf_game_title(const Game *g)
     return display_title(g);
 }
 
+#if defined(STATION_SUPERMODEL)
+/* "Joystick, 3 buttons", "Light gun"...: the game's cabinet controls, as the host knows them; "" when unknown */
+void shelf_controls_tag(const Game *g, char *out, size_t size)
+{
+    EmbedGame info;
+    memset(&info, 0, sizeof(info));
+    out[0] = '\0';
+    if (embed_game_info(g->path, &info) && info.controls[0])
+        snprintf(out, size, tr(info.controls), info.buttons);
+}
+#endif
+
 /* "Folder: '/data'": where the game is loaded from ("/data", "/mnt/ext1", "/mnt/usb0"...); "" when unknown */
 void shelf_folder_tag(const Game *g, char *out, size_t size)
 {
@@ -1792,13 +1804,7 @@ static void draw_info(const Game *g, float alpha)
      * cabinet's controls in place of where it's loaded from (Details says that) */
     tags[0] = g->board;
     tags[1] = "";
-    {
-        EmbedGame info;
-        memset(&info, 0, sizeof(info));
-        source[0] = '\0';
-        if (embed_game_info(g->path, &info) && info.controls[0])
-            snprintf(source, sizeof(source), tr(info.controls), info.buttons);
-    }
+    shelf_controls_tag(g, source, sizeof(source));
 #endif
     float widths[6], total = 0;
     for (int i = 0; i < 6; ++i)

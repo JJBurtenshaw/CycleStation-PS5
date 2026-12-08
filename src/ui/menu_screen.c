@@ -710,7 +710,11 @@ void menu_screen(uint32_t pressed)
         text_draw_fit(cx, cy + 20, 32, FONT_BOLD, TH_TEXT, ALIGN_LEFT, px + pw - cx - 40, shelf_game_title(g));
         /* the serial and the storage, as pills like the shelf's (the second wraps if it does not fit) */
         char folder[64];
+#if defined(STATION_SUPERMODEL)
+        shelf_controls_tag(g, folder, sizeof(folder)); /* its controls, as the shelf shows them */
+#else
         shelf_folder_tag(g, folder, sizeof(folder));
+#endif
 #if defined(STATION_EMBEDDED)
         const char *tags[2] = {g->board, folder}; /* its arcade board, as on the shelf */
 #else
