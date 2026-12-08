@@ -1773,7 +1773,7 @@ static void draw_info(const Game *g, float alpha)
         if (sets > 1)
             snprintf(discs, sizeof(discs), tr("%d versions"), sets);
         else
-            str_copy(discs, sizeof(discs), tr("Arcade board"));
+            str_copy(discs, sizeof(discs), tr("1 version"));
     }
 #endif
     if (st)

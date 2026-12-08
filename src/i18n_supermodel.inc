@@ -123,3 +123,6 @@
     {{"Skateboard", "Skateboard", "Skate", "Monopatín", "スケートボード"}},
     {{"Flight stick", "Manche", "Manche", "Palanca de vuelo", "操縦桿"}},
     {{"Flight stick and throttle", "Manche et manette des gaz", "Manche e acelerador", "Palanca de vuelo y acelerador", "操縦桿とスロットル"}},
+    /* the shelf's line under the title: how many versions (sets) of the game */
+    {{"%d versions", "%d versions", "%d versões", "%d versiones", "%dバージョン"}},
+    {{"1 version", "1 version", "1 versão", "1 versión", "1バージョン"}},
