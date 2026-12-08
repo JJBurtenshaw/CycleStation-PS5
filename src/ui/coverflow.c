@@ -3724,11 +3724,40 @@ void shelf_screen(uint32_t pressed)
             const float fade = fminf(splash / SPLASH_FADE, 1.0f), rise = 1.0f - fminf((SPLASH_TIME - splash) / 0.5f, 1.0f);
             const float a = fade * fade * (3.0f - 2.0f * fade);
             draw_rect(0, 0, plat_width(), plat_height(), argb_alpha(TH_BG | 0xff000000u, a));
-            const float cy = plat_height() * 0.5f - 60.0f + 12.0f * rise;
-            text_draw(CENTER_X, cy, 96, FONT_BOLD, argb_alpha(TH_TEXT, a), ALIGN_CENTER, SwanStationPS5_TITLE);
-            draw_rrect(CENTER_X - 90, cy + 128, 180, 6, 3, argb_alpha(TH_FOCUS, a));
-            text_draw(CENTER_X, cy + 156, 26, FONT_REGULAR, argb_alpha(TH_TEXT_DIM, a), ALIGN_CENTER,
-                      tr("Sega Model 1, Model 2, Model 3 and System 32"));
+            /* the app's logo (assets/logo.png, from Supermodel's build), else its name */
+            static PlatTexture *logo;
+            static bool logo_tried;
+            if (!logo_tried)
+            {
+                logo_tried = true;
+                char path[SwanStationPS5_PATH_MAX];
+                plat_asset_path(path, sizeof(path), "logo.png");
+                int lw, lh, ln;
+                uint8_t *rgba = stbi_load(path, &lw, &lh, &ln, 4);
+                if (rgba)
+                {
+                    logo = plat_texture_create(rgba, lw, lh, true);
+                    stbi_image_free(rgba);
+                }
+            }
+            if (logo)
+            {
+                int lw = 1, lh = 1;
+                plat_texture_size(logo, &lw, &lh);
+                const float h = fminf(plat_height() * 0.55f, 600.0f), w = h * lw / lh;
+                const float top = plat_height() * 0.5f - h * 0.5f - 40.0f + 12.0f * rise;
+                plat_draw_texture(logo, CENTER_X - w * 0.5f, top, w, h, argb_alpha(0xffffffffu, a), true);
+                text_draw(CENTER_X, top + h + 28, 26, FONT_REGULAR, argb_alpha(TH_TEXT_DIM, a), ALIGN_CENTER,
+                          tr("Sega Model 1, Model 2, Model 3 and System 32"));
+            }
+            else
+            {
+                const float cy = plat_height() * 0.5f - 60.0f + 12.0f * rise;
+                text_draw(CENTER_X, cy, 96, FONT_BOLD, argb_alpha(TH_TEXT, a), ALIGN_CENTER, SwanStationPS5_TITLE);
+                draw_rrect(CENTER_X - 90, cy + 128, 180, 6, 3, argb_alpha(TH_FOCUS, a));
+                text_draw(CENTER_X, cy + 156, 26, FONT_REGULAR, argb_alpha(TH_TEXT_DIM, a), ALIGN_CENTER,
+                          tr("Sega Model 1, Model 2, Model 3 and System 32"));
+            }
             splash -= fminf(app.dt, 0.05f); /* (a long first frame doesn't skip it) */
         }
     }
