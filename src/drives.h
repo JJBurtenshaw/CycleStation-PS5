@@ -23,6 +23,9 @@ static const char *const drive_paths[DRIVE_COUNT] = {"/mnt/ext0", "/mnt/ext1", "
 #else
 #include <sys/mount.h>
 extern int drives_fstatfs(int, struct statfs *) __asm__("_fstatfs");
+/* libkernel's own open and close: a kernel file descriptor for _fstatfs, whatever the app's open is */
+extern int drives_kopen(const char *, int, int) __asm__("sceKernelOpen");
+extern int drives_kclose(int) __asm__("sceKernelClose");
 #endif
 
 /* A drive's free space and size, MB: its file system's numbers through an open folder (fstatfs). false when that
@@ -65,6 +68,30 @@ static inline bool drive_space(const char *path, long long *free_mb, long long *
     }
     else
         drive_space_errno = errno, drive_space_step = "open";
+#if !defined(__linux__)
+    /* again through libkernel's own open (Supermodel's shelf: its open may not give the kernel's descriptor) */
+    {
+        const int kfd = drives_kopen(path, O_RDONLY, 0);
+        if (kfd >= 0)
+        {
+            struct statfs fs;
+            memset(&fs, 0, sizeof(fs));
+            const int measured = drives_fstatfs(kfd, &fs);
+            const int e = errno;
+            drives_kclose(kfd);
+            if (measured == 0 && fs.f_bsize > 0 && fs.f_blocks > 0)
+            {
+                *free_mb = (long long)((unsigned long long)fs.f_bavail * fs.f_bsize >> 20);
+                *total_mb = (long long)((unsigned long long)fs.f_blocks * fs.f_bsize >> 20);
+                return true;
+            }
+            drive_space_errno = measured == 0 ? 0 : e;
+            drive_space_step = measured == 0 ? "sceKernelOpen, fstatfs (no size)" : "sceKernelOpen, fstatfs";
+        }
+        else
+            drive_space_errno = kfd, drive_space_step = "sceKernelOpen";
+    }
+#endif
     /* No fallback by path: statfs (libkernel_sys's) crashed Supermodel's shelf as it opened, and the libc's statvfs
      * answers a made-up 16 GB free of 64 GB for every path. */
     return false;
