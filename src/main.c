@@ -277,7 +277,18 @@ bool embedded_screenshot(int where, char *msg, size_t size)
         if (!ok)
             remove(path);
         if (ok && where == SHOT_SHELF)
-            covers_reload(app.game_index);
+        {
+            /* every set of the game that shows this picture: the one played can be a version hidden behind the
+             * shelf's own (Air Rescue's arescue under arescueu) */
+            char key[80], other[80];
+            library_cover_key(g, key, sizeof(key));
+            for (int i = 0; i < app.library.count; ++i)
+            {
+                library_cover_key(&app.library.games[i], other, sizeof(other));
+                if (!strcmp(key, other))
+                    covers_reload(i);
+            }
+        }
         if (where == SHOT_SHELF)
             str_copy(msg, size, tr(ok ? "The shelf will show this picture" : "Couldn't keep the picture for the shelf"));
         else if (ok)
