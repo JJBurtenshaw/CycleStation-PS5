@@ -54,6 +54,8 @@ typedef struct
     /* a game on two screens (Multi 32): 1 the left one shown, 2 both; 0 a game on one; set: both or the left alone */
     int screens;
     void (*screens_set)(bool both, void *user);
+    /* a Buttons row's choices: 0 (or no function) the pad's buttons (EMBED_PAD_BUTTONS), 2 Off and On (0 and 1) */
+    int (*button_choices)(int index, void *user);
 } EmbedMenu;
 #define EMBED_PAD_BUTTONS {"Cross", "Circle", "Square", "Triangle", "L1", "R1", "L2", "R2", "None"}
 #define EMBED_PAD_BUTTON_COUNT 9

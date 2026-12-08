@@ -299,7 +299,10 @@ static void buttons_page(uint32_t pressed)
     if (M.button_cursor < count && (left || right || (pressed & BIT(BTN_CROSS))))
     {
         int c = embedded_button_get(M.button_cursor);
-        c = c < 0 ? 0 : (c + (left ? EMBED_PAD_BUTTON_COUNT - 1 : 1)) % EMBED_PAD_BUTTON_COUNT;
+        if (embedded_button_choices(M.button_cursor) == 2)
+            c = c > 0 ? 0 : 1; /* Off and On */
+        else
+            c = c < 0 ? 0 : (c + (left ? EMBED_PAD_BUTTON_COUNT - 1 : 1)) % EMBED_PAD_BUTTON_COUNT;
         embedded_button_set(M.button_cursor, c);
         sfx_play(SFX_CLICK);
     }
@@ -353,7 +356,9 @@ static void buttons_page(uint32_t pressed)
         }
         text_draw_fit(x + 24, y + 17, 28, FONT_REGULAR, TH_TEXT, ALIGN_LEFT, w * 0.55f, embedded_button_name(i));
         const int c = embedded_button_get(i);
-        draw_choice(x + w - 16, y + 12, 42, 22, TH_PILL, TH_TEXT_SOFT, c >= 0 ? tr(PAD[c]) : tr("Other"));
+        const char *pill = embedded_button_choices(i) == 2 ? tr(c > 0 ? "On" : "Off")
+                           : c >= 0 && c < EMBED_PAD_BUTTON_COUNT ? tr(PAD[c]) : tr("Other");
+        draw_choice(x + w - 16, y + 12, 42, 22, TH_PILL, TH_TEXT_SOFT, pill);
     }
     static const int glyphs[] = {GLYPH_CROSS, GLYPH_CIRCLE};
     static const char *const labels[] = {"Change", "Back"};

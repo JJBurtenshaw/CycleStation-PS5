@@ -115,6 +115,11 @@ int embedded_button_get(int index)
     return embedded_menu && embedded_menu->button_get ? embedded_menu->button_get(index, embedded_menu->user) : -1;
 }
 
+int embedded_button_choices(int index)
+{
+    return embedded_menu && embedded_menu->button_choices ? embedded_menu->button_choices(index, embedded_menu->user) : 0;
+}
+
 void embedded_button_set(int index, int choice)
 {
     if (embedded_menu && embedded_menu->button_set)

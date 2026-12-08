@@ -95,6 +95,7 @@ bool embedded_screenshot(int where, char *msg, size_t size);
 const char *embedded_button_name(int index);
 int embedded_button_get(int index);
 void embedded_button_set(int index, int choice);
+int embedded_button_choices(int index); /* 0 the pad's buttons, 2 Off and On */
 void embedded_buttons_reset(void);
 bool embedded_host_save_state(const char *path);
 bool embedded_host_load_state(const char *path);
