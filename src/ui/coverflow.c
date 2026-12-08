@@ -3723,7 +3723,26 @@ void shelf_screen(uint32_t pressed)
         {
             const float fade = fminf(splash / SPLASH_FADE, 1.0f), rise = 1.0f - fminf((SPLASH_TIME - splash) / 0.5f, 1.0f);
             const float a = fade * fade * (3.0f - 2.0f * fade);
-            draw_rect(0, 0, plat_width(), plat_height(), argb_alpha(TH_BG | 0xff000000u, a));
+            /* over the app's background picture (assets/splash_bg.jpg, darkened), else the theme's colour */
+            static PlatTexture *backdrop;
+            static bool backdrop_tried;
+            if (!backdrop_tried)
+            {
+                backdrop_tried = true;
+                char path[SwanStationPS5_PATH_MAX];
+                plat_asset_path(path, sizeof(path), "splash_bg.jpg");
+                int bw, bh, bn;
+                uint8_t *rgba = stbi_load(path, &bw, &bh, &bn, 4);
+                if (rgba)
+                {
+                    backdrop = plat_texture_create(rgba, bw, bh, true);
+                    stbi_image_free(rgba);
+                }
+            }
+            if (backdrop)
+                plat_draw_texture(backdrop, 0, 0, plat_width(), plat_height(), argb_alpha(0xffffffffu, a), true);
+            else
+                draw_rect(0, 0, plat_width(), plat_height(), argb_alpha(TH_BG | 0xff000000u, a));
             /* the app's wide logo (assets/logo.png, from Supermodel's build; its glow fades into the background), else its name */
             static PlatTexture *logo;
             static bool logo_tried;
