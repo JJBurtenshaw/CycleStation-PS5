@@ -1804,6 +1804,7 @@ static void draw_info(const Game *g, float alpha)
      * cabinet's controls in place of where it's loaded from (Details says that) */
     tags[0] = g->board;
     tags[1] = "";
+    tags[4] = ""; /* no "last played" pill (Today, Yesterday...) */
     shelf_controls_tag(g, source, sizeof(source));
 #endif
     float widths[6], total = 0;
