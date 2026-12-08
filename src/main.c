@@ -86,6 +86,7 @@ int embedded_buttons_count(void)
 }
 
 static int embedded_screens_now; /* as chosen while the menu is open (the host's value is as it opened) */
+static bool embedded_game_known; /* the host's game found on the shelf by its file (station_embedded_menu) */
 
 int embedded_screens(void)
 {
@@ -181,7 +182,9 @@ void mz_free(void *p);
 bool embedded_screenshot(int where, char *msg, size_t size)
 {
     const EmbedMenu *m = embedded_menu;
-    const Game *g = app.game_index >= 0 && app.game_index < app.library.count ? &app.library.games[app.game_index] : NULL;
+    const Game *g = embedded_game_known && app.game_index >= 0 && app.game_index < app.library.count
+                        ? &app.library.games[app.game_index]
+                        : NULL;
     if (!m || !m->frame || m->width <= 0 || m->height <= 0)
     {
         str_copy(msg, size, tr("There's no picture of the game to keep"));
@@ -4351,7 +4354,12 @@ int station_embedded_menu(const EmbedMenu *menu)
 {
     if (!embedded_started || !menu)
         return EMBED_MENU_RESUME;
-    int index = menu->game_path && menu->game_path[0] ? game_for_launch_path(menu->game_path) : -1;
+    /* the game the host runs: its file as the shelf knows it, else the shelf's file of the same name (a copy from an
+     * NFS share); no folder of games guessed at (any game in it would do) */
+    int index = -1;
+    for (int i = 0; menu->game_path && i < app.library.count && index < 0; ++i)
+        if (!strcmp(app.library.games[i].path, menu->game_path))
+            index = i;
     if (index < 0 && menu->game_path && menu->game_path[0])
     {
         /* a copy of a game on an NFS share: the shelf's game of the same file */
@@ -4364,8 +4372,16 @@ int station_embedded_menu(const EmbedMenu *menu)
                 index = i;
         }
     }
-    if (index < 0)
+    /* else the last game played, for the menu alone: it could be another game (or another index once the shelf has
+     * been scanned again), so no picture is kept for it (embedded_screenshot) */
+    embedded_game_known = index >= 0;
+    if (index >= 0)
+        SwanStationPS5_log("embedded: %s is the shelf's %s", menu->game_path, app.library.games[index].path);
+    else
+    {
         index = app.global.last_game;
+        SwanStationPS5_log("embedded: %s isn't on the shelf: no pictures are kept for it", menu->game_path ? menu->game_path : "");
+    }
     if (index < 0 || index >= app.library.count)
     {
         SwanStationPS5_log("embedded: the in-game menu: %s isn't on the shelf", menu->game_path ? menu->game_path : "");

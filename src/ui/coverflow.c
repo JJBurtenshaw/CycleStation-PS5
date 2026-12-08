@@ -967,6 +967,12 @@ static float case_base(void)
  * where cases are kept small on the shelf to leave room for tall ones (not TurboStation's, nor CycleStation's boxes) */
 #define DETAILS_ROOM 1.36f /* the tallest a case grows to in Details, over COVER_H: clear of the header */
 static float details_grow_next = 1.0f;
+#if defined(STATION_SUPERMODEL)
+/* the selected picture a tenth larger than the others, coming as it reaches the middle (it may overlap those
+ * beside it: it is drawn last) */
+#define POSTER_SELECTED_GROW 0.10f
+static float poster_grow_next = 1.0f;
+#endif
 
 static float details_grow(const Game *g, PlatTexture *tex, float det)
 {
@@ -1151,7 +1157,9 @@ static void draw_poster(PlatTexture *tex, const Game *g, float cx, float table, 
     const float box_w = box * (4.0f / 3.0f);
     const float aspect = tex && th > 0 && tw > 0 ? (float)tw / (float)th : 4.0f / 3.0f;
     const bool fill = aspect > 1.15f && aspect < 1.6f;
-    const float pw = fill ? box_w : fminf(box_w, box * aspect), ph = fill ? box : pw / aspect;
+    /* a wide one (the Multi 32's two screens): the box's width, black above and below, the same size as the rest */
+    const bool wide = tex && aspect >= 1.6f;
+    const float pw = fill || wide ? box_w : fminf(box_w, box * aspect), ph = fill || wide ? box : pw / aspect;
     const float mid = plat_height() * 0.5f;
     table = mid + ph * 0.5f;
     const float top = table - ph;
@@ -1166,7 +1174,14 @@ static void draw_poster(PlatTexture *tex, const Game *g, float cx, float table, 
             poster_quad(NULL, cx, mid, -pw * 0.5f - grow, pw * 0.5f + grow, top - grow + drop, table + grow + drop,
                         yaw, (sa << 24) | 0x000000u, false, 0.0f);
         }
-        if (tex)
+        if (tex && wide)
+        {
+            const float pic = pw / aspect;
+            poster_quad(NULL, cx, mid, -pw * 0.5f, pw * 0.5f, top, table, yaw, poster_tinted(0xff000000u, ptint), false,
+                        0.0f);
+            poster_quad(tex, cx, mid, -pw * 0.5f, pw * 0.5f, mid - pic * 0.5f, mid + pic * 0.5f, yaw, ptint, false, 0.0f);
+        }
+        else if (tex)
             poster_quad(tex, cx, mid, -pw * 0.5f, pw * 0.5f, top, table, yaw, ptint, false, 0.0f);
         else
         {
@@ -1251,7 +1266,8 @@ static void draw_case(PlatTexture *tex, const Game *g, float cx, float cy, float
     case3d_matte(tex == no_cover_icon()); /* the picture of a game without a cover is lit like paper */
 #if defined(STATION_SUPERMODEL)
     (void)w, (void)pitch;
-    draw_poster(tex, g, cx, table, h, yaw, tint, selected);
+    draw_poster(tex, g, cx, table, h * poster_grow_next, yaw, tint, selected);
+    poster_grow_next = 1.0f;
     return;
 #endif
 #if defined(STATION_BOXES)
@@ -3403,6 +3419,9 @@ void shelf_screen(uint32_t pressed)
                 }
                 if (cases_ && selected)
                     details_grow_next = details_grow(&app.library.games[index], shelf_cover(index), det);
+#if defined(STATION_SUPERMODEL)
+                poster_grow_next = 1.0f + POSTER_SELECTED_GROW * fmaxf(0.0f, 1.0f - me.ad);
+#endif
                 if (cases_)
                     draw_case(shelf_cover(index), &app.library.games[index], CENTER_X + me.ox + (selected ? det_shift : 0.0f), flow_y(),
                               COVER_H * me.scale, me.yaw, me.pitch, me.tint, selected && me.ad < 0.25f && launch < 0.5f);
