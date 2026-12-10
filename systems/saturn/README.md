@@ -46,7 +46,7 @@ YmirStation is built to play Saturn games as the console does:
   lists them, exports and imports `.bup` files, and copies, moves or deletes saves, several at a time.
 - **Save states**, fast forward, screenshots, a speedrun timer, per-game settings, profiles and play time.
 - **Games on an NFS server**, on USB drives and extended storage, as well as on the console.
-- In English, French, Portuguese, Spanish and Japanese.
+- In English, French, Brazilian Portuguese, Spanish and Japanese.
 
 ## Also in the app
 
@@ -54,10 +54,11 @@ YmirStation is built to play Saturn games as the console does:
   console's memory as you play, so a game that jumps across its disc doesn't stutter (Settings > System).
 - **Your scraped art**: covers, box backs, spines, screenshots, title screens and disc scans already scraped with
   Skraper, Skyscraper, ES-DE or RetroArch, beside your games, are used before anything downloaded (Settings > Library >
-  Use scraped art beside games).
+  Use scraped art beside games) (see *Covers: scrape your games with Skraper*).
 - **Settings from your phone**: every setting is also on a page in your phone's or computer's browser, on the same
   network (turn it on in Settings > System > Settings from your phone, and scan its QR code); the first start's setup
-  can be done from there too.
+  can be done from there too, a page at a time (each ends with Continue, the last with Done). A new NFS share
+  starts with your last one's server and folder, as on the console.
 - **Eight themes**: the Saturn's own four (Saturn, Saturn Grey, Dusk and Granite) and Arcade, Bubblegum, Midnight and
   Terminal, each with its own colours, fonts and shelf.
 
@@ -96,7 +97,7 @@ dump".
 
 ## Getting started
 
-1. **Download** `YmirStation-PS5-v<version>.zip` (for example `YmirStation-PS5-v1.0.0.zip`) from the
+1. **Download** `YmirStation-PS5-v<version>.zip` (for example `YmirStation-PS5-v1.1.0.zip`) from the
    [latest release](../../releases/latest) and extract it: it holds the `PPSA98642` folder.
 2. **Install the app**: copy the `PPSA98642` folder to `/data/homebrew/` over FTP, then set its permissions to `777`
    (in FileZilla: right-click the folder → *File permissions* → `777`, recurse into subdirectories). Without this, the PS5
@@ -115,6 +116,7 @@ dump".
    /data/YmirStation/games/Sega Rally Championship (USA).cue                          and its .bin tracks
    ```
 7. **Restart YmirStation.** Covers download, then the shelf opens with your games.
+   Better still: scrape your games with Skraper for their real box art (*Covers: scrape your games with Skraper*, below).
 
 ### Folders
 
@@ -135,6 +137,39 @@ dump".
 
 Also read: `/data/YmirPS5/games/` and `/data/YmirPS5/bios/` (YmirPS5's), and on USB drives and extended storage
 (`/mnt/usb0` to `/mnt/usb7`, `/mnt/ext0`, `/mnt/ext1`) a `YmirStation/games/` or `YmirPS5/games/` folder.
+
+## Covers: scrape your games with Skraper
+
+Your games look their best with real box art, so if you can, scrape them with [Skraper](https://www.skraper.net/) (art
+from [ScreenScraper](https://www.screenscraper.fr/)) and keep its `media` folder beside your games: in the games'
+folder, or the one above it. YmirStation uses it before anything it downloads, with downloads off too, from the console,
+a drive or an NFS share (Settings > Library > Use scraped art beside games, on by default). Select these media in
+Skraper (shown here for OutRun). Skraper's folder names don't always say what they hold, so the table below gives the
+folder each one is saved in and where YmirStation uses it.
+
+<p align="center">
+  <img src="docs/screenshots/skraper-media.png" width="100%" alt="Skraper's media for OutRun: Box 2D, Box 2D (back), Box 2D (side), Support, Screenshot, Title screenshot and Wheel">
+</p>
+
+Set Skraper's image size to fit 1920×1080, keeping the ratio. Big box scans then come down to 1080 pixels high, the
+most YmirStation uses, and smaller pictures stay as they are on ScreenScraper (they are never enlarged).
+
+<p align="center">
+  <img src="docs/screenshots/skraper-resize.png" width="63%" alt="Skraper's image size: Resize width to 1920, Resize height to 1080, Keep image ratio">
+</p>
+
+| In Skraper | Folder in `media` | What's in it | Where it shows |
+|---|---|---|---|
+| Box 2D | `box2dfront` (or `covers`), or `images` in Skraper's Recalbox layout (beside a `mix` folder, or named with a checksum) | box fronts | the front of each case on the shelf |
+| Box 2D (back), Box 2D (side) | `boxes` (or `box2dback`, `box2dside`, `box2dtop`) | box backs and sides | L3 turns a case round to its back; the side goes down its spine (Settings > Library > Box backs, Spines) |
+| Support | `support` | **disc scans** | the disc that comes out of the case when a game starts |
+| Screenshot | `screenshot` | gameplay screenshots | a game's details |
+| Title screenshot | `screenshottitle` (or `sstitle`) | title screens | a game's details |
+| Wheel | `wheels` (or `wheel`) | logos | beside the selected game's name (Settings > Library > Game logos) |
+
+ES-DE's folders (`covers`, `backcovers`, `physicalmedia`, `screenshots`, `titlescreens`, `marquees`) and RetroArch's
+(`Named_Boxarts`, `Named_Snaps`, `Named_Titles`) work too. Anything missing is downloaded from libretro-thumbnails when
+Settings > Library > Download missing covers is on.
 
 ## Controls
 
@@ -162,6 +197,9 @@ touchpad + R3, L3 + R3 or Options + touchpad.
 - **Settings > Controls**: each player's controller (Automatic by default), the Virtua Gun's crosshair (its style,
   colour and size), adaptive triggers (on: the Virtua Gun's trigger clicks; off: the triggers move freely).
 - **Per game**: press the left and right triggers at the top of Settings to change a setting for one game only.
+- **Settings > System > Reset to Factory Settings**: every setting back to how it was when YmirStation was installed,
+  and every game's own settings removed (your games, saves and save states stay). It asks first. After an update
+  your settings are kept; this is the way back if something goes wrong.
 
 ## Known limitations
 

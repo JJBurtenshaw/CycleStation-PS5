@@ -74,6 +74,9 @@ typedef struct
     char folder[SwanStationPS5_PATH_MAX];
     char full_name[160]; /* YmirStation: the disc's Redump name, the name of its box art (copied: gamedb isn't the worker's) */
     int media;           /* library_media: the art list it is looked up in */
+#if defined(STATION_STEREO)
+    bool fds;            /* a Disk System game: its cover's blank bottom strip cut off (fds_crop_bottom) */
+#endif
     bool busy;           /* a worker has it */
 } Slot;
 
@@ -84,6 +87,39 @@ static int style;
 static bool download_enabled;
 static bool local_art_enabled = true; /* Settings > Library > Use scraped art beside games (covers_local_art) */
 static int network_failures;
+
+#if defined(STATION_STEREO)
+/* StereoStation: a Disk System game's cover is its case's insert, often scanned with the blank strip along its bottom
+ * (plain paper, white or grey, where the disk's band shows below the insert): that strip cut off, so the case
+ * (src/ui/case3d.c, the Disk System's) shows the insert as it is and the disk's band below it. A row of the strip:
+ * light, and nearly all of it one shade (within 24 of its middle shade, which drifts with the scan's lighting). At most
+ * the bottom quarter; the new height returned. */
+static int fds_crop_bottom(const uint8_t *px, int w, int h)
+{
+    int y = h - 1;
+    for (; y > h * 3 / 4; --y)
+    {
+        const uint8_t *row = px + (size_t)y * w * 4;
+        unsigned hist[64] = {0};
+        int n = 0;
+        for (int x = w / 20; x < w - w / 20; x += 2, ++n)
+        {
+            const uint8_t *p = row + x * 4;
+            hist[(p[0] * 77 + p[1] * 150 + p[2] * 29) >> 10]++; /* luma / 4 */
+        }
+        int mid = 0;
+        for (unsigned seen = 0; mid < 64 && (seen += hist[mid]) * 2 < (unsigned)n; ++mid)
+            ;
+        unsigned near = 0;
+        for (int b = mid - 6; b <= mid + 6; ++b)
+            if (b >= 0 && b < 64)
+                near += hist[b];
+        if (n == 0 || mid * 4 < 140 || near * 100 < (unsigned)n * 95) /* (a row of the picture: the strip ends) */
+            break;
+    }
+    return h - 1 - y < h / 40 ? h : y + 1; /* (a sliver: kept) */
+}
+#endif
 
 static SDL_Thread *workers[COVER_WORKERS];
 static SDL_mutex *lock;
@@ -1123,15 +1159,14 @@ bool covers_local_art(const char *folder, const char *file_name, const char *dis
 #endif
         /* Skraper's media/images: in its RetroPie and Recalbox defaults the "4 images mix" (a cover, a screenshot and a
          * logo in one picture), so not a cover; with a media/mix folder beside it, the mix went there and images holds
-         * the box (Skraper's Recalbox layout with Box 2D chosen) */
+         * the box (Skraper's Recalbox layout with Box 2D chosen). Without one, the mix is the picture named as the game
+         * (the one its gamelist names), and the box front, when Skraper also kept it there, is the one with the checksum
+         * after the name ("<game> <32 hex digits>.png"): that one alone. */
         if (kind == LOCAL_ART_COVER)
         {
             char mix[SwanStationPS5_PATH_MAX];
             path_join(mix, sizeof(mix), bases[l], "media/mix");
             path_join(dir, sizeof(dir), bases[l], "media/images");
-#if defined(STATION_SUPERMODEL)
-            /* (as StereoStation: without a media/mix folder, the mix is the picture named as the game, and the box
-             * front, when Skraper kept it there too, the one with the checksum after the name: that one alone) */
             if (dir_exists_cached(dir))
             {
                 const bool mix_apart = dir_exists_cached(mix);
@@ -1140,12 +1175,6 @@ bool covers_local_art(const char *folder, const char *file_name, const char *dis
                                                   : hashed_image(dir, names[n], out, size, kind, front_size)))
                         return true;
             }
-#else
-            if (dir_exists_cached(mix) && dir_exists_cached(dir))
-                for (int n = 0; n < count; ++n)
-                    if (names[n][0] && named_image(dir, names[n], out, size, kind, front_size))
-                        return true;
-#endif
         }
 #if defined(STATION_SUPERMODEL)
         if (kind == LOCAL_ART_COVER)
@@ -1311,6 +1340,22 @@ static const char *const BOXARTS_BASES[LIBRARY_MEDIA_COUNT] = {
     THUMBS "Sega_-_32X/master/Named_Boxarts/", THUMBS "Sega_-_Mega-CD_-_Sega_CD/master/Named_Boxarts/"};
 static const char *const BOXARTS_INDEXES[LIBRARY_MEDIA_COUNT] = {"md-boxarts-index.txt", "mdcd-boxarts-index.txt",
                                                                  "32x-boxarts-index.txt", "mdcd-boxarts-index.txt"};
+#define BOXARTS_BASE BOXARTS_BASES[job->media]
+#define BOXARTS_INDEX BOXARTS_INDEXES[job->media]
+#elif defined(STATION_STEREO)
+/* StereoStation: libretro-thumbnails' folders by the game's media (library_media): Master System, NES (the Famicom's
+ * cartridges are in it), Famicom Disk System, and the arcade games (their flyers, in its FBNeo folder: the sets' names
+ * are MAME's too); lists written by tools/make-art-index.py --stereo */
+#define ART_BY_NAME 1
+#define THUMBS "https://raw.githubusercontent.com/libretro-thumbnails/"
+static const char *const BOXARTS_BASES[LIBRARY_MEDIA_COUNT] = {
+    THUMBS "Sega_-_Master_System_-_Mark_III/master/Named_Boxarts/",
+    THUMBS "Nintendo_-_Nintendo_Entertainment_System/master/Named_Boxarts/",
+    THUMBS "Nintendo_-_Family_Computer_Disk_System/master/Named_Boxarts/",
+    THUMBS "FBNeo_-_Arcade_Games/master/Named_Boxarts/"};
+#undef THUMBS
+static const char *const BOXARTS_INDEXES[LIBRARY_MEDIA_COUNT] = {"sms-boxarts-index.txt", "nes-boxarts-index.txt",
+                                                                 "fds-boxarts-index.txt", "fbneo-boxarts-index.txt"};
 #define BOXARTS_BASE BOXARTS_BASES[job->media]
 #define BOXARTS_INDEX BOXARTS_INDEXES[job->media]
 #elif defined(STATION_ART_PREFIX)
@@ -1682,6 +1727,10 @@ static int worker_main(void *unused)
             slots[index].busy = false;
         if (index < slot_count && slots[index].state == SLOT_QUEUED && px)
         {
+#if defined(STATION_STEREO)
+            if (slots[index].fds)
+                h = fds_crop_bottom(px, w, h); /* (the rows below stay in the buffer, unused) */
+#endif
             slots[index].pixels = px;
             slots[index].w = w;
             slots[index].h = h;
@@ -1759,6 +1808,9 @@ void covers_start(const Library *lib, const Paths *p, const Settings *settings)
         str_copy(slots[i].disc_name, sizeof(slots[i].disc_name), lib->games[i].disc_name);
         str_copy(slots[i].folder, sizeof(slots[i].folder), lib->games[i].folder);
         covers_file_name(&lib->games[i], slots[i].file_name, sizeof(slots[i].file_name));
+#if defined(STATION_STEREO)
+        slots[i].fds = !str_icmp(path_ext(lib->games[i].path), "fds");
+#endif
         const GameInfo *info = gamedb_get(lib->games[i].serial);
         if (info)
             str_copy(slots[i].full_name, sizeof(slots[i].full_name), info->full_name);
@@ -2051,8 +2103,9 @@ bool covers_fetch_candidate(int index, const char *name, char *path, size_t size
     return ok;
 }
 
-/* Settings > Library > Download missing covers: every game's cover looked up (and downloaded) in turn, on a thread of
- * its own, one at a time beside the shelf's workers; a game whose cover arrives shows it */
+/* Settings > Library > Look for every missing cover: every game's cover looked up in turn (beside the game first, then
+ * downloaded when downloads are on), on a thread of its own, one at a time beside the shelf's workers; a game whose
+ * cover arrives shows it */
 static SDL_atomic_t fetch_all_done, fetch_all_total, fetch_all_found, fetch_all_running, fetch_all_again;
 
 /* a cover picked on the shelf: what it shows whatever is downloaded */
@@ -2166,15 +2219,14 @@ int covers_clear_local(void)
 
 bool covers_fetch_all(bool again)
 {
+    /* no network needed: the art beside the games (on the console, a drive or an NFS share) comes first, and downloads
+     * are only tried when they're on and the network is there (produce) */
+    if (!slots || !SDL_AtomicCAS(&fetch_all_running, 0, 1))
+        return false;
 #if defined(STATION_SUPERMODEL)
     /* Supermodel's shelf: no downloads, every game's flyer and scraped art looked for again, on the console and the
      * shares (their folders listed again too) */
-    if (!slots || !SDL_AtomicCAS(&fetch_all_running, 0, 1))
-        return false;
     covers_local_forget();
-#else
-    if (!slots || !net_available() || !SDL_AtomicCAS(&fetch_all_running, 0, 1))
-        return false;
 #endif
     misses_forget(); /* asked for: every cover looked for again */
     SDL_AtomicSet(&fetch_all_again, again);

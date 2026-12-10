@@ -45,6 +45,10 @@
 #include "ui/sfx.h"
 #include "ui/text.h"
 #include "ui/theme.h"
+#if defined(STATION_VR)
+#include "platform/vk/vk_present.h"
+#include "platform/vr/vr.h"
+#endif
 
 #include <dirent.h>
 #include <stdio.h>
@@ -1523,8 +1527,8 @@ static void screen_saw_vrr(bool vrr)
 
 /* ---------------------------------------------------------------- the update question */
 
-/* After an update the first screen asks whether to start from the new version's factory settings: X does, Circle
- * keeps the settings as they are (the answer is saved, so it is asked once). */
+/* After an update the first screen says so: the version now, the settings kept, and where to reset them if something
+ * goes wrong (Settings > System > Reset to Factory Settings). X goes on; shown once (the settings then carry the version). */
 static bool question_open;
 static float question_t;
 
@@ -1612,51 +1616,37 @@ static void reset_question_open(void)
     question_t = 0.0f;
 }
 
-/* true while it is up: the screens below get no buttons */
+/* true while it is up: the screens below get no buttons. X (or Circle) goes on with the settings as they are */
 static bool question_input(uint32_t *pressed)
 {
     if (!question_open)
         return false;
-    if (*pressed & BIT(BTN_CROSS))
+    if (*pressed & (BIT(BTN_CROSS) | BIT(BTN_CIRCLE)))
     {
         question_open = false;
         sfx_play(SFX_SELECT);
-        reset_to_factory(false);
-        if (!app.game)
-            setup_open(SCREEN_LIBRARY); /* everything back to the factory's: the setup again, language first */
-    }
-    else if (*pressed & BIT(BTN_TRIANGLE))
-    {
-        question_open = false;
-        sfx_play(SFX_SELECT);
-        reset_to_factory(true);
-    }
-    else if (*pressed & BIT(BTN_CIRCLE))
-    {
-        question_open = false;
-        sfx_play(SFX_BACK);
         app_save_settings(); /* the settings stay; the file now carries this version */
     }
     *pressed = 0;
     return true;
 }
 
-static void question_draw(void)
+/* A card in the middle of the screen over the rest, darkened: an icon, a title, a few lines word-wrapped, and the
+ * buttons' answers along its bottom (the first in the theme's colour). `t` (0..1) fades and lifts it in. */
+static void draw_card(float t, int icon, const char *title, const char *message, int count, const int *glyphs,
+                      const char *const *labels)
 {
-    if (!question_open)
-        return;
-    question_t = fminf(question_t + app.dt * 8.0f, 1.0f);
-    const float w = 1320, h = 600, pad = 56, size = 30;
-    float x = (plat_width() - w) * 0.5f, y = (plat_height() - h) * 0.5f + (1.0f - question_t) * 24.0f;
-    draw_rect(0, 0, plat_width(), plat_height(), argb_alpha(0xa0000000u, question_t));
-    draw_rrect(x, y, w, h, TH_RADIUS, argb_alpha(TH_PILL_A(0xf8), question_t));
-    icon_draw(ICON_REFRESH, x + (w - 64) * 0.5f, y + pad, 64, argb_alpha(TH_FOCUS, question_t));
-    text_draw_fit(x + w * 0.5f, y + pad + 64 + 18, 38, FONT_BOLD, argb_alpha(TH_TEXT, question_t), ALIGN_CENTER, w - 2 * pad,
-                  tr(SwanStationPS5_TITLE " was updated to the latest version!"));
-    /* the question, word-wrapped and centred */
+    const float w = 1320, h = 560, pad = 56, size = 30;
+    float x = (plat_width() - w) * 0.5f, y = (plat_height() - h) * 0.5f + (1.0f - t) * 24.0f;
+    draw_rect(0, 0, plat_width(), plat_height(), argb_alpha(0xa0000000u, t));
+    draw_rrect(x, y, w, h, TH_RADIUS, argb_alpha(TH_PILL_A(0xf8), t));
+    icon_draw(icon, x + (w - 64) * 0.5f, y + pad, 64, argb_alpha(TH_FOCUS, t));
+    text_draw_fit(x + w * 0.5f, y + pad + 64 + 18, 38, FONT_BOLD, argb_alpha(TH_TEXT, t), ALIGN_CENTER, w - 2 * pad,
+                  title);
+    /* the message, word-wrapped and centred */
     char line[256];
     float yy = y + pad + 64 + 18 + 38 + 26;
-    const char *m = tr("Resetting to the factory settings is recommended because of the new improvements. Do you want to do it? Or reset everything but your setup: NFS shares, drives, BIOS choices, language, theme and refresh rate.");
+    const char *m = message;
     while (*m && yy < y + h - 130)
     {
         size_t best = 0, i = 0;
@@ -1679,30 +1669,117 @@ static void question_draw(void)
             best = strlen(m) < sizeof(line) - 1 ? strlen(m) : sizeof(line) - 1;
         memcpy(line, m, best);
         line[best] = '\0';
-        text_draw(x + w * 0.5f, yy, size, FONT_REGULAR, argb_alpha(TH_TEXT, question_t), ALIGN_CENTER, line);
+        text_draw(x + w * 0.5f, yy, size, FONT_REGULAR, argb_alpha(TH_TEXT, t), ALIGN_CENTER, line);
         yy += size * 1.45f;
         m += best;
         while (*m == ' ')
             ++m;
     }
-    /* the three answers, each with its button: (X) Reset to factory settings  (/\) Reset, keep my setup  (O) Keep my
-     * settings */
-    const float hs = 28, gap = hs * 0.4f;
-    const char *yes = tr("Reset to factory settings"), *keep = tr("Reset, keep my setup"), *no = tr("Keep my settings");
-    const float gw1 = pad_glyph_width(GLYPH_CROSS, hs), gw2 = pad_glyph_width(GLYPH_CIRCLE, hs),
-                gw3 = pad_glyph_width(GLYPH_TRIANGLE, hs);
-    const float w1 = gw1 + gap + text_width(hs, FONT_BOLD, yes), w2 = gw2 + gap + text_width(hs, FONT_REGULAR, no),
-                w3 = gw3 + gap + text_width(hs, FONT_REGULAR, keep);
-    const float space = 48, hy = y + h - pad - hs, total = w1 + space + w3 + space + w2;
+    /* the answers, each with its button, centred along the bottom */
+    const float hs = 28, gap = hs * 0.4f, space = 56, hy = y + h - pad - hs;
+    float widths[4], total = 0;
+    for (int i = 0; i < count && i < 4; ++i)
+    {
+        widths[i] = pad_glyph_width(glyphs[i], hs) + gap + text_width(hs, i ? FONT_REGULAR : FONT_BOLD, labels[i]);
+        total += widths[i] + (i ? space : 0);
+    }
     float hx = x + (w - total) * 0.5f;
-    draw_pad_glyph(GLYPH_CROSS, hx + gw1 * 0.5f, hy + hs * 0.6f, hs);
-    text_draw(hx + gw1 + gap, hy, hs, FONT_BOLD, argb_alpha(TH_FOCUS, question_t), ALIGN_LEFT, yes);
-    hx += w1 + space;
-    draw_pad_glyph(GLYPH_TRIANGLE, hx + gw3 * 0.5f, hy + hs * 0.6f, hs);
-    text_draw(hx + gw3 + gap, hy, hs, FONT_REGULAR, argb_alpha(TH_TEXT, question_t), ALIGN_LEFT, keep);
-    hx += w3 + space;
-    draw_pad_glyph(GLYPH_CIRCLE, hx + gw2 * 0.5f, hy + hs * 0.6f, hs);
-    text_draw(hx + gw2 + gap, hy, hs, FONT_REGULAR, argb_alpha(TH_TEXT, question_t), ALIGN_LEFT, no);
+    for (int i = 0; i < count && i < 4; ++i)
+    {
+        const float gw = pad_glyph_width(glyphs[i], hs);
+        draw_pad_glyph(glyphs[i], hx + gw * 0.5f, hy + hs * 0.6f, hs);
+        text_draw(hx + gw + gap, hy, hs, i ? FONT_REGULAR : FONT_BOLD, argb_alpha(i ? TH_TEXT : TH_FOCUS, t), ALIGN_LEFT,
+                  labels[i]);
+        hx += widths[i] + space;
+    }
+}
+
+static void question_draw(void)
+{
+    if (!question_open)
+        return;
+    question_t = fminf(question_t + app.dt * 8.0f, 1.0f);
+    char message[512];
+    snprintf(message, sizeof(message),
+             tr("Current version: %s. Your settings will be imported. If you encounter any problems, please use the "
+                "\"Reset to Factory Settings\" option in the Settings -> System menu."),
+             SwanStationPS5_VERSION);
+    const int glyphs[1] = {GLYPH_CROSS};
+    const char *const labels[1] = {tr("Continue")};
+    draw_card(question_t, ICON_REFRESH, tr(SwanStationPS5_TITLE " was updated to the latest version!"), message, 1,
+              glyphs, labels);
+}
+
+/* ---------------------------------------------------------------- confirmations */
+
+/* app_confirm_open: a question over whatever is on screen, X to go ahead (its action runs), Circle to leave it */
+static struct
+{
+    bool open;
+    float t;
+    int icon;
+    char title[128], message[512], yes[64];
+    void (*action)(void);
+} confirm;
+
+void app_confirm_open(int icon, const char *title, const char *message, const char *yes, void (*action)(void))
+{
+    confirm.open = true;
+    confirm.t = 0.0f;
+    confirm.icon = icon;
+    str_copy(confirm.title, sizeof(confirm.title), tr(title));
+    str_copy(confirm.message, sizeof(confirm.message), tr(message));
+    str_copy(confirm.yes, sizeof(confirm.yes), tr(yes));
+    confirm.action = action;
+    sfx_play(SFX_SELECT);
+}
+
+static bool confirm_input(uint32_t *pressed)
+{
+    if (!confirm.open)
+        return false;
+    if (*pressed & BIT(BTN_CROSS))
+    {
+        confirm.open = false;
+        sfx_play(SFX_SELECT);
+        if (confirm.action)
+            confirm.action();
+    }
+    else if (*pressed & BIT(BTN_CIRCLE))
+    {
+        confirm.open = false;
+        sfx_play(SFX_BACK);
+    }
+    *pressed = 0;
+    return true;
+}
+
+static void confirm_draw(void)
+{
+    if (!confirm.open)
+        return;
+    confirm.t = fminf(confirm.t + app.dt * 8.0f, 1.0f);
+    const int glyphs[2] = {GLYPH_CROSS, GLYPH_CIRCLE};
+    const char *const labels[2] = {confirm.yes, tr("Cancel")};
+    draw_card(confirm.t, confirm.icon, confirm.title, confirm.message, 2, glyphs, labels);
+}
+
+/* Settings > System > Reset to Factory Settings, once confirmed: every setting the factory's, and from the shelf the
+ * setup again, language first (the games, saves and states stay) */
+static void factory_reset_confirmed(void)
+{
+    reset_to_factory(false);
+    if (!app.game)
+        setup_open(SCREEN_LIBRARY);
+}
+
+void app_factory_reset_ask(void)
+{
+    app_confirm_open(ICON_REFRESH, "Reset to Factory Settings?",
+                     "Every setting goes back to how it was when " SwanStationPS5_TITLE " was first installed, and every "
+                     "game's own settings are removed. Your games, saves and save states are kept. The setup starts "
+                     "again.",
+                     "Reset", factory_reset_confirmed);
 }
 
 /* ---------------------------------------------------------------- achievements banner */
@@ -1957,6 +2034,15 @@ void app_draw_game(uint8_t dim)
     int w, h, fmt;
     size_t pitch;
     bool fresh;
+#if defined(STATION_VB) && defined(STATION_VR)
+    /* with PS VR2 on, the 3D is the headset's: the TV in 2D (Settings locks the 3D view meanwhile) */
+    host_vb_view(app.global.vr_enabled ? 0 /* STEREO_VIEW_2D */ : app.settings.vb_view, app.settings.vb_colour);
+#elif defined(STATION_VB)
+    host_vb_view(app.settings.vb_view, app.settings.vb_colour);
+#elif defined(STATION_STEREO)
+    /* the 3D games' view on the TV; with PS VR2 on, 2D (the 3D is the headset's) */
+    host_stereo_view(app.global.vr_enabled ? 0 : app.settings.vb_view);
+#endif
     const void *pixels = host_frame(&w, &h, &pitch, &fmt, &fresh);
     if (pixels && fresh)
         plat_upload_game(pixels, w, h, pitch, fmt, app.settings.upscale, app.settings.upscale_filter);
@@ -2000,7 +2086,9 @@ void app_draw_game(uint8_t dim)
     bezel_draw(&view, dim);
     if (app.screen == SCREEN_GAME)
     {
+#if !defined(STATION_STEREO) /* (StereoStation's: Gearsystem draws it into each eye's picture) */
         controls_draw_crosshair(&app.settings, gx, gy, gw, gh); /* the app draws it: every core, every style */
+#endif
         draw_timer();
     }
 }
@@ -3139,6 +3227,10 @@ void app_start_game(int index, bool resume)
     app.play_seconds = 0;
     host_set_gun(controls_gun_for(g, &app.settings));
     host_set_special(controls_special_for(g, &app.settings));
+#if defined(STATION_MD) && defined(STATION_VR)
+    /* the Sega VR headset in port 2 for a game made for it, with PS VR2 on (Nuclear Rush: the only one known) */
+    host_set_segavr(app.global.vr_enabled && strstr(g->title, "Nuclear Rush") != NULL);
+#endif
     {
         const GameInfo *info = gamedb_get(g->serial);
         unsigned fixes = info && app.settings.game_fixes ? info->flags & GDB_FIXES : 0;
@@ -3257,6 +3349,9 @@ void app_start_bios(void)
     app.play_seconds = 0;
     host_set_gun(0);
     host_set_special(0);
+#if defined(STATION_MD) && defined(STATION_VR)
+    host_set_segavr(false);
+#endif
     host_set_fixes(0, NULL);
     static const char *const boot_regions[] = {"NTSC-U", "NTSC-J", "PAL"};
     const char *boot_region = boot_regions[app.global.bios_start >= 0 && app.global.bios_start < 3 ? app.global.bios_start : 0];
@@ -3833,7 +3928,14 @@ static void game_screen(PadState *pads)
         runs = 0;
     /* Video sync: one core frame per refresh (every other refresh for BFI). */
     double sound_ratio = 1.0;
-    const bool fast_forward = fast && !ra_hardcore();
+#if defined(STATION_MD) && defined(STATION_VR)
+    /* Nuclear Rush's "Checking for head tracker": the Sega VR driver's own 5-second wait after resetting the headset,
+     * a busy loop with nothing on screen moving, run through fast */
+    const bool segavr_wait = host_segavr_waiting();
+#else
+    const bool segavr_wait = false;
+#endif
+    const bool fast_forward = (fast && !ra_hardcore()) || segavr_wait;
     bool optimal_active = false;
     bool bfi_active = false;
     {
@@ -3970,7 +4072,7 @@ static void game_screen(PadState *pads)
     }
     else if (fast_forward)
     {
-        runs = 4;
+        runs = segavr_wait ? 8 : 4;
         if (queued > per_frame * 3)
             plat_audio_clear(); /* keep up instead of queueing sound */
     }
@@ -4251,6 +4353,54 @@ static int stop_services(void *done)
     covers_stop();
     SDL_AtomicSet((SDL_atomic_t *)done, 1);
     return 0;
+}
+#endif
+
+#if defined(STATION_VR)
+/* RedStation, with the PS VR2's screen fixed in the room: Options held for a second puts it in front of you again, as
+ * in the headset's own games. Held back while it's down, so the hold reaches nothing else; a shorter press reaches the
+ * game (Start) or the screen when it's let go, as a press of a few frames. Touchpad + Options (the game menu) is let
+ * through as it is. */
+static void vr_options_hold(PadState *pads)
+{
+    static uint64_t since[SwanStationPS5_MAX_PADS];
+    static bool done[SwanStationPS5_MAX_PADS];
+    static int pulse[SwanStationPS5_MAX_PADS];
+    const bool active = vr_state() == VR_ON && !app.global.vr_follow;
+    const uint64_t now = plat_ticks_us();
+    for (int i = 0; i < SwanStationPS5_MAX_PADS; ++i)
+    {
+        uint32_t *b = &pads[i].buttons;
+        const bool down = (*b & BIT(BTN_START)) != 0;
+        if (down && active && !(*b & BIT(BTN_MENU)) && (since[i] || !pulse[i]))
+        {
+            if (!since[i])
+                since[i] = now, done[i] = false;
+            if (!done[i] && now - since[i] >= 1000000)
+            {
+                done[i] = true;
+                vr_recentre();
+                app_toast("PS VR2: the screen is in front of you");
+                sfx_play(SFX_CLICK);
+            }
+            *b &= ~BIT(BTN_START);
+            continue;
+        }
+        if (since[i] && !down && !done[i])
+            pulse[i] = 6; /* a short press: let go, so it goes on now */
+        if (since[i] && down)
+        {
+            done[i] = true; /* the touchpad came down too (the game menu), or the headset went: Options as it is, and
+                             * nothing more when it's let go */
+            continue;
+        }
+        since[i] = 0;
+        if (pulse[i] > 0)
+        {
+            *b |= BIT(BTN_START);
+            --pulse[i];
+        }
+    }
 }
 #endif
 
@@ -4541,6 +4691,11 @@ int main(int argc, char **argv)
     str_copy(app.paths.games, sizeof(app.paths.games), embed_games_dir()); /* the host's ROM folder */
 #endif
 
+#if defined(STATION_VR)
+    /* RedStation: the PS VR2 system modules loaded before the storage is unlocked: after it, loading them fails
+     * (HLA-PSVR2's finding; the headset view then can't start) */
+    vr_preload();
+#endif
     /* Unlock before SDL starts any thread: the HEN changes this process's
      * credentials, which Porpoise did not survive with threads running. */
 #if defined(STATION_EMBEDDED)
@@ -4556,8 +4711,8 @@ int main(int argc, char **argv)
     const bool settings_reset = path_exists(reset_marker);
     if (settings_reset)
         remove(app.paths.config);
-    /* A new version after settings written by another: the first screen asks whether to start from its factory
-     * settings (the files of versions before 1.1.4 carry no version). */
+    /* A new version after settings written by another: the first screen says so, the settings kept (the files of
+     * versions before 1.1.4 carry no version). */
     char saved_version[32] = "";
     const bool version_changed =
         !settings_reset && path_exists(app.paths.config) &&
@@ -4637,6 +4792,14 @@ int main(int argc, char **argv)
                           app.paths.covers, app.paths.logs,   app.paths.cache};
     for (size_t i = 0; i < sizeof(dirs) / sizeof(dirs[0]); ++i)
         make_dirs(dirs[i]);
+#if defined(STATION_STEREO)
+    {
+        /* the arcade games' samples (MAME's sets, SubRoc-3D's), when they aren't beside the games */
+        char samples[SwanStationPS5_PATH_MAX];
+        path_join(samples, sizeof(samples), app.paths.root, "samples");
+        make_dirs(samples);
+    }
+#endif
     bios_use_legacy_dir();
     bios_choices_scan(app.paths.bios); /* before the settings are read: the BIOS options list the folder's files */
     char probe[SwanStationPS5_PATH_MAX];
@@ -4876,6 +5039,9 @@ resume:;
         part_end(0, &part_t);
         const uint64_t p1_cpu = thread_cpu_us();
         plat_poll(pads, &quit);
+#if defined(STATION_VR)
+        vr_options_hold(pads);
+#endif
         {
             static uint64_t poll_worst_local;
             const uint64_t polled = plat_ticks_us() - part_t;
@@ -4892,7 +5058,7 @@ resume:;
         uint32_t pressed = nav_pressed(pads);
         disc_auto_frame();
         const uint64_t p1_disc = plat_ticks_us();
-        if (!question_input(&pressed) && !sbi_check_input(&pressed) && !disc_ask_input(&pressed) && !play_input(&pressed) && !import_input(&pressed))
+        if (!confirm_input(&pressed) && !question_input(&pressed) && !sbi_check_input(&pressed) && !disc_ask_input(&pressed) && !play_input(&pressed) && !import_input(&pressed))
             message_box_input(&pressed);
         const uint64_t p1_menus = plat_ticks_us();
         /* the shelf and settings paint a full-screen backdrop: no clear needed */
@@ -4947,6 +5113,44 @@ resume:;
             plat_want_fps_limit(0.0);
 #endif
         const bool part_game = app.screen == SCREEN_GAME;
+#if defined(STATION_VR)
+        /* RedStation: the headset's settings to its thread (src/platform/vr/vr.cpp), and a word when the game goes into
+         * the headset or comes out of it */
+        {
+            /* the game in 3D while it's on screen; anything else (the shelf, Settings, the game menu over the game) the
+             * TV's picture, mirrored into the headset flat (vk_mirror.inc) */
+            const bool interface = app.screen != SCREEN_GAME;
+            vr_configure(app.global.vr_enabled, app.global.vr_size, app.global.vr_distance, app.settings.vb_colour,
+                         interface, app.global.vr_follow);
+            vkp_mirror_want(interface && vr_state() == VR_ON);
+            vkp_mirror_stereo(app.global.vr_shelf3d); /* (only where nothing but the interface is on the screen) */
+            static VrState told = VR_OFF;
+            const VrState now = vr_state();
+#if defined(STATION_STEREO)
+            host_set_vr(now == VR_ON); /* StereoStation: the eyes to the headset while it's on */
+#endif
+#if defined(STATION_MD)
+            /* MegaStation: the game's frames to the headset while it's on; and where the head points, to the Sega VR
+             * headset (Nuclear Rush) */
+            host_set_vr(now == VR_ON);
+            {
+                float right, up;
+                if (host_segavr() && vr_head(&right, &up))
+                    host_segavr_head(right, up);
+            }
+#endif
+            if (now != told)
+            {
+                if (now == VR_ON)
+                    app_toast("PS VR2: the game is in the headset");
+                else if (told == VR_ON && now == VR_LOOKING)
+                    app_toast("PS VR2: headset switched off, the game is on the TV");
+                else if (now == VR_UNSUPPORTED)
+                    app_toast_for("PS VR2: this console's firmware isn't supported yet, so the game stays on the TV", 6.0f);
+                told = now;
+            }
+        }
+#endif
 #if defined(STATION_TEST_CORE) && !defined(STATION_EMBEDDED)
         /* StubStation: what it is, the first time the shelf shows (Settings > About > Startup notice) */
         static bool test_told;
@@ -5202,6 +5406,7 @@ resume:;
         disc_ask_draw();
         message_box_draw();
         question_draw();
+        confirm_draw();
         toast_render();
         draw_speed_icon();
 #if defined(STATION_EMBEDDED)
@@ -5245,6 +5450,9 @@ resume:;
         app_stop_game();
     state_save_shutdown();
     config_save(&app.global, app.paths.config);
+#if defined(STATION_VR)
+    vr_shutdown(); /* the headset's session closed (VR mode off) before the title goes */
+#endif
     stats_shutdown();
     SwanStationPS5_log("shutdown: settings and stats saved");
 #if !defined(__PROSPERO__)

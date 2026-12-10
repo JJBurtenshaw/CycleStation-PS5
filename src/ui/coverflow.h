@@ -27,6 +27,9 @@ enum ShelfCategory
     CAT_MODEL3,
     CAT_SYSTEM32,
     CAT_PRO1000,
+    CAT_SEGA,        /* StereoStation: the Master System's games (Gearsystem), and the NES's, Famicom's and Disk System's */
+    CAT_NINTENDO,
+    CAT_ARCADE, /* StereoStation's arcade games */
     CAT_COUNT
 };
 

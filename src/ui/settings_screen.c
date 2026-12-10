@@ -94,6 +94,7 @@ enum Special
     SP_CREDITS_PAGE, /* Station: opens the page of credits and licences (CREDITS_PAGE), Circle back */
     SP_DRIVES_PAGE,  /* opens the Drives page: each drive, its free space and size, its games (drives_page_fill) */
     SP_SETUP,        /* the first start's setup again (ui/setup_screen.c) */
+    SP_FACTORY,      /* every setting the factory's, once confirmed (main.c, app_factory_reset_ask) */
     SP_COVERS_ALL,   /* looks for every game's missing cover now, in the background (covers_fetch_all) */
     SP_EXPORT_ART,   /* Supermodel's shelf: every game's pictures in a zip of media/ folders (art_export_zip) */
     SP_COVERS_CLEAR, /* deletes the covers kept on the console (covers_clear_local, art_clear_local): {Cross} twice */
@@ -230,7 +231,7 @@ static const Row DISPLAY[] = {
     {NULL, "Smooth final scaling", "Softens the last step up to your TV's resolution.", K_TOGGLE,
      APPLY_NOW, SP_NONE, false, BOOL_FIELD(smooth), OFF_ON, 2, 0},
     {NULL, "Video output",
-     "The refresh rate the picture is sent to your TV at. Automatic: 120 Hz when the TV (and the console's settings) offer it, else 60 Hz (this row then shows which). 60 Hz or 120 Hz: that one (120 Hz falls back to 60 Hz without it). It takes effect the next time the app starts.",
+     "The refresh rate the picture is sent to your TV at. Automatic: 120 Hz when the TV (and the console's settings) offer it, else 60 Hz (this row then shows which). 60 Hz or 120 Hz: that one (120 Hz falls back to 60 Hz without it). It takes effect the next time the app starts. With VRR on (in the PS5's settings and on your TV), the console gives the app its VRR modes instead, which show as 60 Hz: the TV then follows each game's own frame rate, smoother for games than 120 Hz, so keep VRR on if you have it.",
      K_CHOICE, APPLY_NEXT_LAUNCH, SP_NONE, true, INT_FIELD(video_out), VIDEO_OUTS, 3, 0, VIDEO_OUT_VALUES},
     {NULL, "Video sync", "On: the game is synchronised to the screen: one frame per refresh, so motion is smoother, and the sound is sped up or slowed down by a hair (under 0.5 %), which may bring a barely noticeable change in pitch. Off: it is synchronised to the sound: the audio is exact, but now and then a frame is repeated or skipped. It only works when the screen's rate and the game's are nearly equal (60 Hz screen and an NTSC game); otherwise the sound sync is used.",
      K_TOGGLE, APPLY_NOW, SP_NONE, false, BOOL_FIELD(frame_pacing), OFF_ON, 2, 0},
@@ -365,7 +366,7 @@ static const Row LIBRARY[] = {
 #endif
     {NULL, "Download missing covers", "Fetches covers for new games over the internet.", K_TOGGLE,
      APPLY_NOW, SP_NONE, true, BOOL_FIELD(cover_download), OFF_ON, 2, 0},
-    {"Scraped art", "Use scraped art beside games", "Covers, screenshots, title screens and disc scans already scraped for RetroPie, ES-DE or RetroArch (Skraper's and Skyscraper's media folders, Named_Boxarts...), in the game's folder or the one above it, are used before any download, and a copy sized for the screen is kept on the console. Off: those folders aren't looked in, which saves a few trips to a network share.", K_TOGGLE,
+    {"Scraped art", "Use scraped art beside games", "Covers, screenshots, title screens and cartridge and disc scans (Skraper's support folder) already scraped for RetroPie, ES-DE or RetroArch (Skraper's and Skyscraper's media folders, Named_Boxarts...), in the game's folder or the one above it, are used before any download, and a copy sized for the screen is kept on the console. Off: those folders aren't looked in, which saves a few trips to a network share.", K_TOGGLE,
      APPLY_NOW, SP_NONE, true, BOOL_FIELD(local_art), OFF_ON, 2, 0},
     {NULL, "Game logos", "On: the selected game's logo beside its name, at the right, when a library scraped for another frontend has one beside the game (Skraper's wheel pictures: media/wheel or media/wheels; marquees); just the name otherwise. Off: just the name, and no looking for logos.", K_TOGGLE,
      APPLY_NOW, SP_NONE, true, BOOL_FIELD(art_logos), OFF_ON, 2, 0},
@@ -373,7 +374,7 @@ static const Row LIBRARY[] = {
      APPLY_NOW, SP_NONE, true, BOOL_FIELD(art_backs), OFF_ON, 2, 0},
     {NULL, "Spines", "On: the selected case's spine is the game's own when a library scraped for another frontend has one beside the game (Skraper's box side pictures: media/box2dside or media/boxes), and a cardboard box's top end too (Skraper's box top); the app's spine otherwise. Off: always the app's spine, and none looked for.", K_TOGGLE,
      APPLY_NOW, SP_NONE, true, BOOL_FIELD(art_spines), OFF_ON, 2, 0},
-    {NULL, "Look for every missing cover", "Goes through the whole library now, in the background, downloading each game's cover that isn't here yet (the shelf only fetches the ones near the cursor). A cover that still can't be found can be picked by hand: on the shelf, Details, then {Square}, where Search online lists box art with names like the game's.", K_ACTION,
+    {NULL, "Look for every missing cover", "Goes through the whole library now, in the background, for each game's cover that isn't here yet (the shelf only looks for the ones near the cursor): first beside the game, on the console, a drive or an NFS share (your own pictures, then art scraped by Skraper, ES-DE or RetroArch), then, with Download missing covers on, online. A cover that still can't be found can be picked by hand: on the shelf, Details, then {Square}, where Search online lists box art with names like the game's.", K_ACTION,
      APPLY_NOW, SP_COVERS_ALL, true, NO_FIELD, NULL, 0, 0},
 #if defined(STATION_EMBEDDED)
     {NULL, "Clear all local covers", "Deletes the covers and pictures this app keeps on the console: the ones it downloaded, its copies of art scraped beside your games, and the covers you picked by hand. They are fetched again from your share or the internet as the shelf needs them. Your own images in the covers folder and the bezels stay. {Cross}, then {Cross} again to be sure.", K_ACTION,
@@ -451,6 +452,8 @@ static const Row SYSTEM[] = {
      K_TOGGLE, APPLY_NEXT_LAUNCH, SP_UNLOCK, true, NO_FIELD, OFF_ON, 2, 0},
     {NULL, "Allow " SwanStationPS5_TITLE " in PS5SX2 Helper", "PS5SX2 Helper only unlocks the apps listed in /data/whitelist.txt. This adds " SwanStationPS5_TITLE "; reload the helper (or restart the console) afterwards.",
      K_ACTION, APPLY_NOW, SP_WHITELIST, true, NO_FIELD, NULL, 0, 0},
+    {NULL, "Reset to Factory Settings", "Every setting back to how it was when " SwanStationPS5_TITLE " was first installed, and every game's own settings removed: a fresh start if something goes wrong after an update. Your games, saves and save states are kept. Asks first.",
+     K_ACTION, APPLY_NOW, SP_FACTORY, true, NO_FIELD, NULL, 0, 0},
 };
 
 static const Row ABOUT[] = {
@@ -476,6 +479,38 @@ static const Row ABOUT[] = {
      SP_NONE, true, BOOL_FIELD(update_check), OFF_ON, 2, 0},
 };
 
+#if defined(STATION_VR_UI)
+/* Settings > PS VR2: the game in a PS VR2 headset (src/platform/vr/vr.cpp), its screen's size and distance only
+ * changeable while it's on (vr_waiting). StubStation has the tab without the headset code (STATION_VR). */
+#if defined(STATION_VR)
+#define VR_HELP_EXTRA ""
+#else
+#define VR_HELP_EXTRA " " SwanStationPS5_TITLE " has no headset code yet: the settings are kept for when it does."
+#endif
+static const char *const VR_SIZES[] = {"Small", "Medium", "Large", "Huge"};
+static const char *const VR_DISTANCES[] = {"Near (1 m)", "Middle (2 m)", "Far (4 m)"};
+static const char *const VR_PLACES[] = {"Fixed in the room", "Follows your head"};
+static const char *const VR_BACKGROUNDS[] = {"Black", "As on the TV"};
+static const Row VR_ROWS[] = {
+#if defined(STATION_MD)
+    {"PS VR2", "Use PS VR2", "On: whenever a PS VR2 headset is plugged in and switched on, the game is on a big screen in it, in the dark; the TV goes on showing it too. Nuclear Rush, made for Sega's unreleased VR headset, is in 3D and looks where you turn your head (start it with this on). Switching the headset off (or this) goes back to the TV alone; the game never stops. The shelf and the menus are in it too.",
+#else
+    {"PS VR2", "Use PS VR2", "On: whenever a PS VR2 headset is plugged in and switched on, the game is in it, each eye on its own screen in the dark; the TV goes on showing it too. Switching the headset off (or this) goes back to the TV alone; the game never stops. The shelf and the menus are in it too." VR_HELP_EXTRA,
+#endif
+     K_TOGGLE, APPLY_NOW, SP_NONE, true, BOOL_FIELD(vr_enabled), OFF_ON, 2, 0, NULL},
+    {NULL, "Screen size", "How wide the screen is in the headset: Small (36 degrees) to Huge (72 degrees).",
+     K_CHOICE, APPLY_NOW, SP_NONE, true, INT_FIELD(vr_size), VR_SIZES, 4, 0, NULL},
+    {NULL, "Distance", "How far away the screen is. The game's own 3D is in front of it and behind it: Near brings all of it closer.",
+     K_CHOICE, APPLY_NOW, SP_NONE, true, INT_FIELD(vr_distance), VR_DISTANCES, 3, 0, NULL},
+    {NULL, "Screen", "Fixed in the room: the screen stays where it is when you turn your head, in front of where you faced when the headset came on; hold {Options} for a second to bring it in front of you again. Follows your head: it stays in front of your eyes wherever you look.",
+     K_CHOICE, APPLY_NOW, SP_NONE, true, BOOL_FIELD(vr_follow), VR_PLACES, 2, 0, NULL},
+    {NULL, "3D shelf", "On: in the headset, the shelf's boxes are in 3D, each eye seeing them from where it is, and the boxes beside the middle one stand further back. Off: the shelf is flat, as on the TV. The menus and the text are flat either way.",
+     K_TOGGLE, APPLY_NOW, SP_NONE, true, BOOL_FIELD(vr_shelf3d), OFF_ON, 2, 0, NULL},
+    {NULL, "Background", "With the 3D shelf: black behind the shelf in the headset, so the covers stand out in the dark (the TV keeps the theme's background), or the theme's background as on the TV.",
+     K_CHOICE, APPLY_NOW, SP_NONE, true, BOOL_FIELD(vr_theme_bg), VR_BACKGROUNDS, 2, 0, NULL},
+};
+#endif
+
 typedef struct
 {
     const char *name;
@@ -499,6 +534,9 @@ static Tab TABS[] = {
     HOST_TAB("Controls", ICON_DEVICE_GAMEPAD_2, HOST_CONTROLS),
 #else
     TAB("Display", ICON_DEVICE_TV, DISPLAY),
+#if defined(STATION_VR_UI)
+    TAB("PS VR2", ICON_CARDBOARDS, VR_ROWS),
+#endif
     TAB("Graphics", ICON_SPARKLES, GRAPHICS),
     TAB("Controls", ICON_DEVICE_GAMEPAD_2, CONTROLS),
 #endif
@@ -923,6 +961,10 @@ static const Row __attribute__((unused)) STATION_CREDITS_FIRST[] = {
 #define CREDITS_EMULATOR_HELP "Supermodel, the Sega Model 3 arcade emulator, by Bart Trzynadlowski, Nik Henson, Ian Curtis and others. GNU GPL v3 or later."
 #elif defined(STATION_SNES)
 #define CREDITS_EMULATOR_HELP "The Super Nintendo emulator (bsnes 115), with its libretro core and libco. GNU GPL v3 or later."
+#elif defined(STATION_STEREO)
+#define CREDITS_EMULATOR_HELP "Gearsystem (Ignacio Sanchez): the Master System emulator, its SegaScope 3-D Glasses support giving each eye. Mesen (Sour): the NES and Famicom emulator, with StereoStation's Famicom 3D System. MAME (MAMEdev): the arcade emulator, with just its four 3D games, each frame's eye from their shutters. Each with its libretro core; Gearsystem and Mesen GNU GPL v3, MAME GNU GPL v2 or later."
+#elif defined(STATION_VB)
+#define CREDITS_EMULATOR_HELP "The Virtual Boy emulator (Mednafen's, as Beetle VB), with its libretro core. GNU GPL v2 or later, used under v3. With SoftFloat (its own permissive licence) and Blip_Buffer (LGPL 2.1 or later)."
 #else
 #define CREDITS_EMULATOR_HELP "A core that comes with the app, to try it."
 #endif
@@ -948,6 +990,12 @@ static const Row CREDITS_PAGE[] = {
 #endif
 #if !defined(STATION_SUPERMODEL)
     CREDIT(NULL, "Interface", "SwanStationPS5, by AngelXex", "The interface every Station app shares: github.com/darkxex/SwanStationPS5. GNU GPL v3 or later."),
+#if defined(STATION_VR)
+    CREDIT(NULL, "PS VR2", "hmd2, from Photo Splat VR by Papyszoo", "The headset library (GNU GPL v3 or later). In it: the headset's setup and frame submission from PS5VR (Husam Osman), the frame pacing from HLA-PSVR2 (theghostonline), and the eye buffers' tiled memory layout from ps5-vulkan (mpereiraesaa), which the app's own eye drawing uses too."),
+#endif
+#if defined(STATION_MD) && defined(STATION_VR)
+    CREDIT(NULL, "Sega VR", "Sega of America's driver, Rich Whitehouse's research", "The Sega VR headset in port 2, for Nuclear Rush: written from Sega of America's own headset driver, in the game's source as its developer Kenneth Hurley released it, and Rich Whitehouse's account of the headset. The game's prototype was released by the Video Game History Foundation and Gaming Alexandria."),
+#endif
 #endif
     CREDIT(NULL, "3D case", "sodaraptor", "\"Hypnagogia Boundless Dreams Jewel Case\", on Sketchfab. CC BY 4.0; its printing replaced with the app's own art."),
     CREDIT(NULL, "Covers and pictures", "libretro-thumbnails", "Covers, title screens and gameplay pictures, downloaded as the shelf needs them."),
@@ -960,6 +1008,10 @@ static const Row CREDITS_PAGE[] = {
     CREDIT(NULL, "Theme fonts", "Exo 2, Titillium Web, Rajdhani, Saira", "Cut and renamed for MegaStation's themes. SIL Open Font License 1.1."),
 #elif defined(STATION_SNES)
     CREDIT(NULL, "Theme fonts", "Rubik, Nunito, Lexend, Barlow", "Cut and renamed for CycleStation's themes. SIL Open Font License 1.1."),
+#elif defined(STATION_STEREO)
+    CREDIT(NULL, "Theme fonts", "Space Grotesk, Outfit, Tomorrow, Jura", "Cut and renamed for StereoStation's themes. SIL Open Font License 1.1."),
+#elif defined(STATION_VB)
+    CREDIT(NULL, "Theme fonts", "Chakra Petch, Sora, Oxanium, Red Hat Display", "Cut and renamed for RedStation's themes. SIL Open Font License 1.1."),
 #elif defined(STATION_PCE)
     CREDIT(NULL, "Theme fonts", "Archivo, Source Sans 3, TeX Gyre Adventor, Poppins, Bitter", "Cut and renamed for TurboStation's themes. SIL Open Font License 1.1; TeX Gyre Adventor: GUST Font License."),
 #endif
@@ -1447,12 +1499,55 @@ static bool needs_120_missing(const Row *r)
     return hz > 1.0 && hz < 100.0;
 }
 
+/* Settings > PS VR2's Screen size and Distance: locked while PS VR2 is off ("behind its switch") */
+static bool vr_waiting(const Row *r)
+{
+#if defined(STATION_VR_UI)
+    return !app.global.vr_enabled &&
+           (r->offset == (int)offsetof(Settings, vr_size) || r->offset == (int)offsetof(Settings, vr_distance) ||
+            r->offset == (int)offsetof(Settings, vr_follow) || r->offset == (int)offsetof(Settings, vr_shelf3d) ||
+            r->offset == (int)offsetof(Settings, vr_theme_bg));
+#else
+    (void)r;
+    return false;
+#endif
+}
+
+/* RedStation's 3D view (2D, red/cyan, ... on the TV): locked while PS VR2 is on, the 3D being in the headset (the TV
+ * shows 2D then: app_draw_game) */
+static bool vr_owns(const Row *r)
+{
+#if defined(STATION_VR) && (defined(STATION_VB) || defined(STATION_STEREO))
+    return app.global.vr_enabled && r->offset == (int)offsetof(Settings, vb_view);
+#else
+    (void)r;
+    return false;
+#endif
+}
+
 static bool bulk_reset; /* every row is being put back to default: the running game is told once, at the end */
 
 static void write_value(const Row *r, int v)
 {
     if (row_locked(r) || value_conflicts(r, v))
         return;
+    if (vr_waiting(r) && !bulk_reset)
+    {
+        app_toast("Turn on Use PS VR2 first");
+        return;
+    }
+#if defined(STATION_MD) && defined(STATION_VR)
+    if (r->offset == (int)offsetof(Settings, stereo_shift) && !host_segavr() && !bulk_reset)
+    {
+        app_toast("For Nuclear Rush only: set it from the game menu while it runs, with Use PS VR2 on");
+        return;
+    }
+#endif
+    if (vr_owns(r) && !bulk_reset)
+    {
+        app_toast("PS VR2 is on: the 3D is in the headset, the TV shows 2D. Turn off Use PS VR2 to choose a 3D view.");
+        return;
+    }
     if (needs_120_missing(r) && !bulk_reset && (v || r->offset == (int)offsetof(Settings, black_frame_intensity)))
     {
         app_toast(app_vrr_package() ? "Black frame insertion needs a fixed 120 Hz: install the release's -120hz package"
@@ -2164,6 +2259,23 @@ static void nfs_put(int index, const char *text)
     settings_nfs_shares_set(list);
 }
 
+/* What a new share starts as, typed or on the phone page (remote.html): the last share's address up to its last folder
+ * (nfs://server/path/), or with none the Synology NAS's first volume */
+static void nfs_new_start(char *out, size_t size)
+{
+    static char shares[NFS_MAX_SHARES][NFS_PATH_MAX];
+    const int have = nfs_list(shares);
+    str_copy(out, size, have ? shares[have - 1] : "");
+    size_t n = strlen(out);
+    while (n && out[n - 1] == '/')
+        out[--n] = '\0';
+    char *slash = strrchr(out, '/');
+    if (slash && slash - out > 6) /* past nfs:// */
+        slash[1] = '\0';
+    else
+        str_copy(out, size, "nfs://192.168.1.171/volume1/STORAGE/"); /* a Synology NAS's first volume */
+}
+
 static void nfs_edited(const char *text)
 {
     nfs_put(S.nfs_editing, text);
@@ -2198,18 +2310,7 @@ static void nfs_page(uint32_t pressed)
         if (S.nfs_cursor < have)
             str_copy(start, sizeof(start), shares[S.nfs_cursor]);
         else
-        {
-            /* the last share's address up to its last folder: nfs://server/path/ */
-            str_copy(start, sizeof(start), have ? shares[have - 1] : "");
-            size_t n = strlen(start);
-            while (n && start[n - 1] == '/')
-                start[--n] = '\0';
-            char *slash = strrchr(start, '/');
-            if (slash && slash - start > 6) /* past nfs:// */
-                slash[1] = '\0';
-            else
-                str_copy(start, sizeof(start), "nfs://192.168.1.171/volume1/STORAGE/"); /* a Synology NAS's first volume */
-        }
+            nfs_new_start(start, sizeof(start));
         sfx_play(SFX_SELECT);
         textinput_open(SCREEN_SETTINGS, S.nfs_cursor < have ? "NFS shares" : "Add an NFS share",
                        "Type the share's nfs:// address. Example: nfs://192.168.1.85/" STATION_USB_FOLDER, start, nfs_edited);
@@ -2468,14 +2569,31 @@ static void draw_help(const Row *r)
         const char *lines[3][2] = {{"Mode in use", now}, {NULL, NULL}, {NULL, NULL}};
         int count = 1;
 #if defined(STATION_VRR)
+        /* a VRR package: no refresh shown (the PS5 gives it 60 Hz modes the TV then follows up to its own rate, so a
+         * 120 Hz TV would look wrong at "59.94 Hz"); the mode's size only */
+        if (app_vrr_package())
+        {
+            int mw = 0, mh = 0;
+            if (sscanf(now, "%dx%d", &mw, &mh) == 2)
+                snprintf(now, sizeof(now), "%dx%d", mw, mh);
+            else
+                count = 0;
+        }
         lines[count][0] = "Package";
-        lines[count++][1] = tr(app_vrr_package() ? "VRR (60 Hz modes the TV follows)" : "120 Hz (no VRR)");
-        const int vrr = app_screen_vrr();
+        lines[count++][1] = tr(app_vrr_package() ? "VRR: the TV follows each game's own frame rate" : "120 Hz (no VRR)");
         lines[count][0] = "VRR";
+#if defined(STATION_PRESENT_TIMING)
+        const int vrr = app_screen_vrr();
         lines[count++][1] = tr(!app_vrr_package() ? "Not used by this package"
                                : vrr < 0          ? "Not checked yet: start a game"
                                : vrr              ? "Detected: the TV follows the game"
                                                   : "Not detected: fixed refresh");
+#else
+        /* the app can't see whether the TV follows (vk_present.c: the PS5's driver reports presents in bursts, so the
+         * check is off): the package asks for VRR and games are paced for it; the TV knows */
+        lines[count++][1] = tr(!app_vrr_package() ? "Not used by this package"
+                                                  : "Asked for: games are paced for it, and your TV's info screen shows whether it's on");
+#endif
 #endif
         for (int i = 0; i < count && y + 56 < top + 630; ++i, y += 62)
         {
@@ -2686,15 +2804,15 @@ static void draw_rows(void)
         bool sel = i == S.cursor;
         bool dimmed = r->global_only && S.game_scope && scope_game();
         const bool locked = row_locked(r);
-        const bool no_120 = needs_120_missing(r);
-        text_draw(x + 30, ry + 21, 28, FONT_REGULAR, ((dimmed && (locked || !sel)) || no_120) ? TH_TEXT_DIM : TH_TEXT,
+        const bool no_120 = needs_120_missing(r), no_vr = vr_waiting(r), vr_on = vr_owns(r);
+        text_draw(x + 30, ry + 21, 28, FONT_REGULAR, ((dimmed && (locked || !sel)) || no_120 || no_vr || vr_on) ? TH_TEXT_DIM : TH_TEXT,
                   ALIGN_LEFT, tr(row_name(r)));
         if (dimmed)
             icon_draw(ICON_WORLD, x + 40 + text_width(28, FONT_REGULAR, tr(row_name(r))), ry + 24, 24,
                       TH_TEXT_DIM);
         float right = x + w - 28;
         char buf[SwanStationPS5_PATH_MAX + 64];
-        if (locked || no_120)
+        if (locked || no_120 || no_vr || vr_on)
         {
             /* greyed out, with a lock: not editable here */
             /* 120 Hz chosen since the start (Video output applies the next time the app starts): say so */
@@ -2703,7 +2821,9 @@ static void draw_rows(void)
                 str_copy(needs, sizeof(needs), tr("Needs the -120hz package"));
             else if (no_120)
                 snprintf(needs, sizeof(needs), "%s (%.0f Hz)", tr("Needs 120 Hz"), plat_display_hz());
-            const char *label = !no_120 ? tr("Global setting.")
+            const char *label = vr_on     ? tr("PS VR2 is on")
+                                : no_vr     ? tr("Turn on Use PS VR2 first")
+                                : !no_120 ? tr("Global setting.")
                                 : app.global.video_out != 0 && video_out_at_start == 0 ? tr("Needs a restart for 120 Hz")
                                                                                         : needs;
             float pw = text_width(22, FONT_REGULAR, label) + 84;
@@ -2899,14 +3019,10 @@ static void activate(const Row *r)
         sfx_play(SFX_SELECT);
         return;
 #endif
-        if (!app.global.cover_download)
-        {
-            sfx_play(SFX_BACK);
-            app_toast("Turn on Download missing covers first");
-            return;
-        }
+        /* beside the games first (shares included), then online only when downloads are on and the network is there:
+         * downloads off is not an error, the search just stays local (covers.c, produce) */
         sfx_play(SFX_SELECT);
-        app_toast(covers_fetch_all(false) ? "Looking for every missing cover" : "Already looking, or no network");
+        app_toast(covers_fetch_all(false) ? "Looking for every missing cover" : "Already looking for the missing covers");
         return;
 #if defined(STATION_EMBEDDED)
     case SP_HOST_ACTION:
@@ -2958,6 +3074,9 @@ static void activate(const Row *r)
         first_selectable();
         S.scroll = 0;
         S.sel_y = -1;
+        return;
+    case SP_FACTORY:
+        app_factory_reset_ask();
         return;
     case SP_SETUP:
         if (app.game)
@@ -3475,9 +3594,20 @@ int settings_json(char *out, size_t size)
     for (int t = 0; t < TAB_COUNT; ++t)
         if (TABS[t].base == SYSTEM)
             nfs_tab = t;
+#if defined(STATION_NO_SAVES_SCREEN)
+    const char *saves_json = "\"saves\":false,"; /* no Saves tab on the phone either */
+#else
+    const char *saves_json = "";
+#endif
     PUT("],\"nfs\":{\"tab\":%d,\"shares\":", nfs_tab);
     at = json_text(out, size, at, app.global.nfs_shares);
-    PUT("},\"ra\":{\"tab\":%d,\"signed_in\":%s,\"user\":", ra_tab, ra_signed_in() ? "true" : "false");
+    {
+        char start[NFS_PATH_MAX];
+        nfs_new_start(start, sizeof(start)); /* the phone's "Add a share" box starts with it, as the console's does */
+        PUT(",\"start\":");
+        at = json_text(out, size, at, start);
+    }
+    PUT("},%s\"ra\":{\"tab\":%d,\"signed_in\":%s,\"user\":", saves_json, ra_tab, ra_signed_in() ? "true" : "false");
     at = json_text(out, size, at, ra_user());
     PUT(",\"profile\":");
     at = json_text(out, size, at, profiles_name(profiles_current()));
