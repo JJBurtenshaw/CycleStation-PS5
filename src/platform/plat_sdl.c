@@ -137,6 +137,8 @@ static void vkp_ui_begin(uint32_t clear_argb) { (void)clear_argb; }
 static void vkp_ui_game_here(void) {}
 static void vkp_ui_blend(bool on) { (void)on; }
 static void vkp_ui_clip(int x, int y, int w, int h) { (void)x, (void)y, (void)w, (void)h; }
+static void vkp_ui_view(int view) { (void)view; }
+static bool vkp_ui_stereo(void) { return false; }
 static int vkp_ui_texture_create(const uint8_t *rgba, int w, int h, bool smooth, bool mips, bool copy)
 {
     (void)rgba, (void)w, (void)h, (void)smooth, (void)mips, (void)copy;
@@ -2486,6 +2488,17 @@ void plat_fill_rectf(float x, float y, float w, float h, uint32_t argb)
     SDL_SetRenderDrawBlendMode(renderer, (argb >> 24) == 0xff ? SDL_BLENDMODE_NONE : SDL_BLENDMODE_BLEND);
     set_draw_color(argb);
     SDL_RenderFillRect(renderer, &r);
+}
+
+bool plat_draw_eyes(void)
+{
+    return gpu_ui && vkp_ui_stereo();
+}
+
+void plat_draw_view(int view)
+{
+    if (gpu_ui)
+        vkp_ui_view(view); /* (the views' numbers are vk_present.h's UI_VIEW_*) */
 }
 
 void plat_set_clip(int x, int y, int w, int h)
