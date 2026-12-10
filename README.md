@@ -74,6 +74,26 @@ tall case (Saturn and Sega CD games with tall covers), a DVD case (Settings > Li
 case, a 32X one, and a Super Nintendo or Super Famicom cardboard box. Open a game's details to see its case: L3 turns
 it round to its back, Triangle opens it.
 
+## What's new
+
+The interface's latest round of improvements, shared by every Station app:
+
+- **Brazilian Portuguese** throughout: the Portuguese translation is Português (Brasil), every line reread (tela,
+  console, arquivo, controle, salvar).
+- **Battery saves written on a thread of their own**: a game that changes its save often no longer delays a frame each
+  time it's written.
+- **Video output** says plainly what's known about VRR, without the 60 Hz figures that made a 120 Hz TV look as if it
+  weren't working.
+- **Covers**: Skraper's box fronts in `media/images` (its Recalbox layout) are found, and *Look for every missing cover*
+  looks beside your games first, so it works with downloads off too.
+- A zipped folder of scraped pictures beside the games (`media.zip`, `images.zip`...) is no longer listed as a game.
+- **After an update**, a notice gives the new version and says your settings were kept; *Reset to Factory Settings* is
+  in Settings > System, asked first. The game menu's *Reset* asks first too, so a stray press doesn't lose your
+  progress.
+- **The shelf's tabs**: the chosen tab says how many games it holds, whichever tab it is.
+- **Settings from your phone**: a page at a time, each ending with Continue and the last with Done; the keyboard stays
+  open while you type, and a new NFS share starts with your last one's server and folder.
+
 ## Also in the app
 
 - **Built for NFS shares**: games play straight from a NAS or PC on your network; a disc is read ahead into the
