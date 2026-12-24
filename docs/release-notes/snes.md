@@ -1,7 +1,11 @@
-## 1.2.0
+## 1.3.0
 
-- Settings > System > Games folders: folders of your own to look for games in, by their full path, on the console
-  (`/data/roms`) or on a drive (`/mnt/usb0/roms/snes`), up to 8. The first-start setup adds them too.
-- Games folder on drives leaves Settings: each drive's `snes/` folder is still looked through, and a folder name chosen
-  before is kept, so no game leaves the shelf.
-- The home screen icon on a transparent background.
+- A second light gun: with the Justifier in Lethal Enforcers, player 2 aims a gun of their own with the second
+  controller's motion sensor.
+- A "Players" pill under each game on the shelf, for the games whose number of players is known.
+- A simpler shelf: All games shows only each game's region and players. Play time and last played are on Recently played,
+  and the folder is in the game's details.
+- Settings > Library > Clear all local covers also clears the covers and screenshots you picked yourself. The images you
+  put in the covers folder stay.
+- Confirmation cards show only the buttons that work while they're open.
+- Games installed to extended storage go to the drive's `CycleStation/games/`, the folder the shelf looks in.
