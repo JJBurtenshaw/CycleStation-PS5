@@ -1,3 +1,7 @@
+## 1.3.1
+
+- Adding an NFS share starts from a plain example address, the one the help text shows.
+
 ## 1.3.0
 
 - A second light gun: with the Justifier in Lethal Enforcers, player 2 aims a gun of their own with the second
